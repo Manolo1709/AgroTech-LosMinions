@@ -13,7 +13,7 @@ Tilth es una aplicación web de monitorización de sensores de suelo, clima y lu
 ├── landing/            Landing de presentación (prototipo HTML)
 │   ├── index.html
 │   └── media/          Vídeo, imágenes y modelo 3D que usa la landing
-├── marca/              Logotipo e icono en SVG
+├── marca/              Ficha de diseño (DESIGN.md + ficha-diseno.html), tokens y logotipos
 ├── originales/         Vídeo y foto originales de los que salen los recursos del hero
 ├── LICENSE             GNU GPL v3
 └── README.md
@@ -56,6 +56,8 @@ python3 -m http.server 8000
 | Ritmo de la hoja de tierras | `STEPS` |
 
 ## Marca
+
+La guía completa para el frontend está en [`marca/DESIGN.md`](marca/DESIGN.md), y en visual en `marca/ficha-diseno.html`. Los valores están listos para usar en `marca/tokens.css`, `marca/tokens.py` (Reflex) y `marca/tokens.json`.
 
 | Token | Color | Uso |
 |---|---|---|
