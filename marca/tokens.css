@@ -27,6 +27,10 @@
   --tilth-ok:#6cc24a;           /* en su punto */
   --tilth-warn:#e8b04a;         /* vigilar */
   --tilth-alert:#e5734a;        /* alerta (seco, fuera de rango) */
+  /* Los mismos estados sobre fondo cal (tarjetas de sensor): más oscuros para pasar AA */
+  --tilth-ok-cal:#367024;
+  --tilth-warn-cal:#8a5d0c;
+  --tilth-alert-cal:#a63f18;
 
   /* ---- Tipografía ---- */
   --tilth-display:"Familjen Grotesk",system-ui,sans-serif;  /* titulares y cifras grandes */
@@ -75,14 +79,40 @@
 
 .tilth-eyebrow{font:500 .75rem/1.3 var(--tilth-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tilth-agua);margin:0}
 
-.tilth-sensor{display:inline-block;background:#0e1215cc;backdrop-filter:blur(6px);border:1px solid #e8eef033;
-  border-radius:var(--tilth-radius-md);padding:.45rem .65rem;font-size:var(--tilth-text-sm);line-height:1.25;color:var(--tilth-bruma)}
-.tilth-sensor__id{display:block;font:400 var(--tilth-text-xs)/1.2 var(--tilth-mono);color:var(--tilth-bruma-muted)}
-.tilth-sensor__valor{display:block;font:600 var(--tilth-text-xl)/1.1 var(--tilth-display);letter-spacing:-.03em}
-.tilth-sensor__estado{font-size:var(--tilth-text-xs);font-weight:600}
-.tilth-sensor__estado--ok{color:var(--tilth-ok)}
-.tilth-sensor__estado--warn{color:var(--tilth-warn)}
-.tilth-sensor__estado--alert{color:var(--tilth-alert)}
+/* ---- Tarjeta de sensor "Surco" ----
+   Color cal, forma de hoja (dos esquinas redondeadas), cifra grande, estado con icono,
+   y la gráfica de las últimas 6 h atravesando la franja rayada del tempero (rango óptimo).
+   La gráfica la dibuja surco.js (o surco_svg() en tokens.py). Estructura:
+
+   <article class="tilth-surco" data-estado="ok|vigilar|alerta">
+     <p class="tilth-surco__nombre">Humedad del suelo</p>
+     <p class="tilth-surco__sensor">Sensor 14 · Olivar norte</p>
+     <div class="tilth-surco__fila">
+       <p class="tilth-surco__valor">41<span>%</span></p>
+       <p class="tilth-surco__estado"><svg>…icono…</svg>En su punto</p>
+     </div>
+     <p class="tilth-surco__tendencia"><b>Sube 3 puntos</b> en las últimas 6 horas</p>
+     <svg class="tilth-surco__grafica"></svg>
+     <div class="tilth-surco__eje"><span>Hace 6 h</span><span>Tempero, 30–60 %</span><span>Ahora</span></div>
+   </article>
+*/
+.tilth-surco{--estado:var(--tilth-ok-cal);background:var(--tilth-cal);color:var(--tilth-tinta);border-radius:20px 4px 34px 4px;padding:20px 20px 16px;max-width:22rem}
+.tilth-surco[data-estado="vigilar"]{--estado:var(--tilth-warn-cal)}
+.tilth-surco[data-estado="alerta"]{--estado:var(--tilth-alert-cal)}
+.tilth-surco p{margin:0}
+.tilth-surco__nombre{font:600 1.1875rem/1.1 var(--tilth-display);letter-spacing:-.02em}
+.tilth-surco__sensor{font:400 .8125rem/1.3 var(--tilth-sans);color:var(--tilth-tinta-muted);margin-top:3px!important}
+.tilth-surco__fila{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:14px}
+.tilth-surco__valor{font:600 4rem/.9 var(--tilth-display);letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.tilth-surco__valor span{font-size:1.625rem;letter-spacing:-.03em;color:var(--tilth-tinta-muted);margin-left:4px}
+.tilth-surco:not([data-estado="ok"]) .tilth-surco__valor{color:var(--estado)}
+.tilth-surco__estado{display:inline-flex;align-items:center;gap:6px;font:500 .9375rem/1.3 var(--tilth-sans);color:var(--estado)}
+.tilth-surco__estado svg{width:18px;height:18px;flex:none}
+.tilth-surco__tendencia{font:400 .9375rem/1.4 var(--tilth-sans);color:var(--tilth-tinta-muted);margin:4px 0 14px!important}
+.tilth-surco__tendencia b{font-weight:500;color:var(--tilth-tinta)}
+.tilth-surco__grafica{display:block;width:100%;height:76px}
+.tilth-surco__eje{display:flex;justify-content:space-between;margin-top:8px;font:400 .8125rem/1.3 var(--tilth-sans);color:var(--tilth-tinta-muted)}
+.tilth-surco__eje span:nth-child(2){color:var(--tilth-ok-cal)}
 
 @media (prefers-reduced-motion:reduce){
   .tilth-btn{transition:none}

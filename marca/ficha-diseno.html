@@ -79,9 +79,15 @@ p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
     </div>
     <p class="group">Estados de sensor</p>
     <div class="grid">
-      <div class="sw"><i style="background:var(--tilth-ok)"></i><div><b>OK</b><code>#6cc24a</code><small>● En su punto</small></div></div>
-      <div class="sw"><i style="background:var(--tilth-warn)"></i><div><b>Warn</b><code>#e8b04a</code><small>● Vigilar</small></div></div>
-      <div class="sw"><i style="background:var(--tilth-alert)"></i><div><b>Alert</b><code>#e5734a</code><small>● Fuera de rango</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-ok)"></i><div><b>OK</b><code>#6cc24a</code><small>En su punto</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-warn)"></i><div><b>Warn</b><code>#e8b04a</code><small>Vigilar</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-alert)"></i><div><b>Alert</b><code>#e5734a</code><small>Fuera de rango</small></div></div>
+    </div>
+    <p class="group">Estados sobre cal (tarjeta de sensor)</p>
+    <div class="grid">
+      <div class="sw"><i style="background:var(--tilth-ok-cal)"></i><div><b>OK sobre cal</b><code>#367024</code><small>En su punto</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-warn-cal)"></i><div><b>Warn sobre cal</b><code>#8a5d0c</code><small>Vigilar</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-alert-cal)"></i><div><b>Alert sobre cal</b><code>#a63f18</code><small>Seco</small></div></div>
     </div>
   </section>
 
@@ -90,12 +96,13 @@ p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
     <h2>Tres familias, cada una con su trabajo</h2>
     <div class="type-row"><span class="mono">3xl · 56 · Familjen 600</span><span style="font:600 3.5rem/.95 var(--tilth-display);letter-spacing:-.04em">Tu parcela</span></div>
     <div class="type-row"><span class="mono">2xl · 32 · Familjen 600</span><span style="font:600 2rem/1 var(--tilth-display);letter-spacing:-.04em">Humedad del suelo</span></div>
-    <div class="type-row"><span class="mono">xl · 22 · Familjen 600</span><span style="font:600 1.4rem/1.1 var(--tilth-display);letter-spacing:-.03em">23,4 °C · 41 %</span></div>
+    <div class="type-row"><span class="mono">valor · 64 · Familjen 600</span><span style="font:600 4rem/.9 var(--tilth-display);letter-spacing:-.05em">41<span style="font-size:1.625rem;letter-spacing:-.03em;color:var(--tilth-bruma-muted);margin-left:4px">%</span></span></div>
+    <div class="type-row"><span class="mono">xl · 22 · Familjen 600</span><span style="font:600 1.4rem/1.1 var(--tilth-display);letter-spacing:-.03em">Humedad del suelo</span></div>
     <div class="type-row"><span class="mono">lg · 20 · Inter 400</span><span style="font-size:1.25rem;line-height:1.5">Tilth te dice cuándo regar, cuándo esperar y cuándo algo se sale de su punto.</span></div>
     <div class="type-row"><span class="mono">base · 16 · Inter 400</span><span>Sensores de suelo, clima y luz en tu parcela, actualizados cada pocos minutos.</span></div>
     <div class="type-row"><span class="mono">sm · 13 · Inter 400</span><span style="font-size:.8125rem">Última lectura hace 3 minutos</span></div>
     <div class="type-row"><span class="mono">eyebrow · 12 · Mono 500</span><span class="tilth-eyebrow">01 · Tu parcela, en 3D</span></div>
-    <div class="type-row"><span class="mono">xs · 11 · Mono 400</span><span class="mono" style="font-size:.6875rem">SNS-014 · Suelo · 19/11/2026 13:42</span></div>
+    <div class="type-row"><span class="mono">xs · 11 · Inter 400</span><span style="font-size:.6875rem;color:var(--tilth-bruma-muted)">Datos actualizados el 19/11/2026 a las 13:42</span></div>
   </section>
 
   <section>
@@ -120,13 +127,35 @@ p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
 
   <section>
     <p class="tilth-eyebrow">04 · Tarjetas</p>
-    <h2>Sensores</h2>
-    <div class="field">
-      <span class="tilth-sensor"><span class="tilth-sensor__id">SNS-014 · Suelo</span><span class="tilth-sensor__valor">41 %</span><span class="tilth-sensor__estado tilth-sensor__estado--ok">● En su punto</span></span>
-      <span class="tilth-sensor"><span class="tilth-sensor__id">SNS-019 · Temperatura</span><span class="tilth-sensor__valor">23,4 °C</span><span class="tilth-sensor__estado tilth-sensor__estado--warn">● Vigilar</span></span>
-      <span class="tilth-sensor"><span class="tilth-sensor__id">SNS-022 · Suelo</span><span class="tilth-sensor__valor">19 %</span><span class="tilth-sensor__estado tilth-sensor__estado--alert">● Alerta: seco</span></span>
+    <h2>Sensores: el Surco</h2>
+    <p class="lead" style="margin-bottom:1.5rem">Cuánto hay, si está bien y hacia dónde va. La línea son las últimas 6 horas; la franja rayada es el tempero. Pasa el ratón por la gráfica para ver cada hora.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:1.25rem;align-items:start">
+      <article class="tilth-surco" id="s1" data-estado="ok">
+        <p class="tilth-surco__nombre">Humedad del suelo</p>
+        <p class="tilth-surco__sensor">Sensor 14 · Olivar norte</p>
+        <div class="tilth-surco__fila"><p class="tilth-surco__valor">41<span>%</span></p><p class="tilth-surco__estado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 12l2 2l4 -4"/></svg>En su punto</p></div>
+        <p class="tilth-surco__tendencia"><b>Sube 3 puntos</b> en las últimas 6 horas</p>
+        <svg class="tilth-surco__grafica"></svg>
+        <div class="tilth-surco__eje"><span>Hace 6 h</span><span>Tempero, 30–60 %</span><span>Ahora</span></div>
+      </article>
+      <article class="tilth-surco" id="s2" data-estado="vigilar">
+        <p class="tilth-surco__nombre">Temperatura</p>
+        <p class="tilth-surco__sensor">Sensor 19 · Olivar norte</p>
+        <div class="tilth-surco__fila"><p class="tilth-surco__valor">31,6<span>°C</span></p><p class="tilth-surco__estado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/></svg>Vigilar</p></div>
+        <p class="tilth-surco__tendencia"><b>Sube 7,6 grados</b> en las últimas 6 horas</p>
+        <svg class="tilth-surco__grafica"></svg>
+        <div class="tilth-surco__eje"><span>Hace 6 h</span><span>Tempero, 16–28 °C</span><span>Ahora</span></div>
+      </article>
+      <article class="tilth-surco" id="s3" data-estado="alerta">
+        <p class="tilth-surco__nombre">Humedad del suelo</p>
+        <p class="tilth-surco__sensor">Sensor 22 · Olivar sur</p>
+        <div class="tilth-surco__fila"><p class="tilth-surco__valor">19<span>%</span></p><p class="tilth-surco__estado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"/><path d="M12 16h.01"/></svg>Seco</p></div>
+        <p class="tilth-surco__tendencia"><b>Baja 12 puntos</b> en las últimas 6 horas</p>
+        <svg class="tilth-surco__grafica"></svg>
+        <div class="tilth-surco__eje"><span>Hace 6 h</span><span>Tempero, 30–60 %</span><span>Ahora</span></div>
+      </article>
     </div>
-    <p class="lead" style="margin-top:1rem">Sobre foto, mapa o 3D: fondo translúcido con desenfoque. En una lista: fondo <code class="mono">panel</code>. El estado siempre lleva punto y texto, nunca solo color.</p>
+    <p class="lead" style="margin-top:1rem">Fondo cal sin borde, forma de hoja, cifra en Familjen y estado con icono de línea (nunca emojis). Sin letra mono dentro de la tarjeta.</p>
   </section>
 
   <section>
@@ -146,12 +175,18 @@ p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
     <ul class="rules">
       <li><b>Oscuro por defecto</b><span>La app vive sobre noche. Cal solo para marca o impresión.</span></li>
       <li><b>Agua es acción</b><span>Si se pulsa, es agua. El verde es marca y estado, no botón.</span></li>
-      <li><b>Cifras grandes</b><span>Valor en Familjen; unidad e ID pequeños y en mono.</span></li>
+      <li><b>Cifras grandes</b><span>Valor en Familjen; la unidad, más pequeña y en gris.</span></li>
       <li><b>Sin palabras resaltadas</b><span>Un titular va en un solo color y una sola fuente.</span></li>
       <li><b>Fotos sin filtros</b><span>Color original, nada de virados fríos.</span></li>
       <li><b>Movimiento corto</b><span>Ease-out, 160–300ms, solo transform y opacity.</span></li>
     </ul>
   </section>
 </main>
+<script src="surco.js"></script>
+<script>
+  tilthSurco(document.getElementById('s1'),{datos:[33,34,34,36,35,37,38,38,37,39,40,40,41],rango:[30,60],escala:[10,70]});
+  tilthSurco(document.getElementById('s2'),{datos:[24,24.5,25,26,26.4,27,27.8,28.4,29.1,29.9,30.6,31.1,31.6],rango:[16,28],escala:[10,36]});
+  tilthSurco(document.getElementById('s3'),{datos:[31,31,30,29,28,27,26,25,24,23,21,20,19],rango:[30,60],escala:[10,70]});
+</script>
 </body>
 </html>
