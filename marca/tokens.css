@@ -1,0 +1,120 @@
+/* Tilth · tokens de diseño
+   Importar al principio de la hoja de estilos de la app:  @import "tokens.css";
+   Fuentes (Google Fonts):
+   https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap
+*/
+:root{
+  /* ---- Color: superficies ---- */
+  --tilth-noche:#0e1215;        /* fondo principal de la app */
+  --tilth-panel:#171e23;        /* tarjetas, paneles */
+  --tilth-panel-2:#1f2a30;      /* tarjeta elevada, hover de fila */
+  --tilth-linea:#2a363d;        /* bordes y separadores */
+  --tilth-cal:#e9e3d8;          /* fondo claro (secciones de marca, impresión) */
+
+  /* ---- Color: texto ---- */
+  --tilth-bruma:#e8eef0;        /* texto principal sobre oscuro */
+  --tilth-bruma-muted:#a9b6bc;  /* texto secundario sobre oscuro */
+  --tilth-tinta:#1d2326;        /* texto principal sobre cal */
+  --tilth-tinta-muted:#5b6366;  /* texto secundario sobre cal */
+
+  /* ---- Color: marca y acción ---- */
+  --tilth-verde:#6cc24a;        /* hoja del logo, acento de marca */
+  --tilth-agua:#4fa3c7;         /* acción principal: botones, enlaces, foco */
+  --tilth-agua-hover:#6bb6d6;
+  --tilth-sobre-agua:#06141b;   /* texto encima de un botón agua */
+
+  /* ---- Color: estados de los sensores ---- */
+  --tilth-ok:#6cc24a;           /* en su punto */
+  --tilth-warn:#e8b04a;         /* vigilar */
+  --tilth-alert:#e5734a;        /* alerta (seco, fuera de rango) */
+  /* Los mismos estados sobre fondo cal (tarjetas de sensor): más oscuros para pasar AA */
+  --tilth-ok-cal:#367024;
+  --tilth-warn-cal:#8a5d0c;
+  --tilth-alert-cal:#a63f18;
+
+  /* ---- Tipografía ---- */
+  --tilth-display:"Familjen Grotesk",system-ui,sans-serif;  /* titulares y cifras grandes */
+  --tilth-sans:"Inter",system-ui,sans-serif;                 /* texto e interfaz */
+  --tilth-mono:"JetBrains Mono",ui-monospace,monospace;      /* etiquetas, IDs, unidades */
+
+  --tilth-text-xs:.6875rem;   /* 11px  ids de sensor, estados */
+  --tilth-text-sm:.8125rem;   /* 13px  texto de tarjeta */
+  --tilth-text-base:1rem;     /* 16px  cuerpo */
+  --tilth-text-lg:1.25rem;    /* 20px  entradilla */
+  --tilth-text-xl:1.4rem;     /* 22px  valor de sensor */
+  --tilth-text-2xl:2rem;      /* 32px  título de sección */
+  --tilth-text-3xl:3.5rem;    /* 56px  título grande */
+
+  /* ---- Espaciado (múltiplos de 4px) ---- */
+  --tilth-space-1:.25rem; --tilth-space-2:.5rem; --tilth-space-3:.75rem; --tilth-space-4:1rem;
+  --tilth-space-6:1.5rem; --tilth-space-8:2rem; --tilth-space-12:3rem; --tilth-space-16:4rem;
+
+  /* ---- Radios ---- */
+  --tilth-radius-sm:6px;      /* inputs, chips */
+  --tilth-radius-md:10px;     /* tarjetas de sensor */
+  --tilth-radius-lg:20px;     /* paneles grandes */
+  --tilth-radius-pill:999px;  /* botones */
+
+  /* ---- Movimiento ---- */
+  --tilth-ease-out:cubic-bezier(0.23,1,0.32,1);
+  --tilth-dur-press:160ms;    /* pulsar botón */
+  --tilth-dur-ui:200ms;       /* aparecer tarjeta, tooltip */
+  --tilth-dur-panel:300ms;    /* paneles, modales */
+}
+
+/* ---- Componentes base ---- */
+.tilth-btn{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;min-height:48px;padding:1rem 1.4rem;
+  font:600 1rem/1 var(--tilth-sans);border-radius:var(--tilth-radius-pill);border:1px solid transparent;cursor:pointer;
+  text-decoration:none;transition:transform var(--tilth-dur-press) var(--tilth-ease-out),background-color 150ms ease,border-color 150ms ease}
+.tilth-btn:active{transform:scale(.97)}
+.tilth-btn:focus-visible{outline:2px solid var(--tilth-agua);outline-offset:3px}
+.tilth-btn--primario{background:var(--tilth-agua);color:var(--tilth-sobre-agua)}
+.tilth-btn--secundario{background:transparent;color:var(--tilth-bruma);border-color:#e8eef066}
+.tilth-btn--sm{min-height:44px;padding:.7rem 1.1rem;font-size:.9375rem}
+.tilth-btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+@media (hover:hover){
+  .tilth-btn--primario:hover{background:var(--tilth-agua-hover)}
+  .tilth-btn--secundario:hover{border-color:var(--tilth-bruma)}
+}
+
+.tilth-eyebrow{font:500 .75rem/1.3 var(--tilth-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tilth-agua);margin:0}
+
+/* ---- Tarjeta de sensor "Surco" ----
+   Color cal, forma de hoja (dos esquinas redondeadas), cifra grande, estado con icono,
+   y la gráfica de las últimas 6 h atravesando la franja rayada del tempero (rango óptimo).
+   La gráfica la dibuja surco.js (o surco_svg() en tokens.py). Estructura:
+
+   <article class="tilth-surco" data-estado="ok|vigilar|alerta">
+     <p class="tilth-surco__nombre">Humedad del suelo</p>
+     <p class="tilth-surco__sensor">Sensor 14 · Olivar norte</p>
+     <div class="tilth-surco__fila">
+       <p class="tilth-surco__valor">41<span>%</span></p>
+       <p class="tilth-surco__estado"><svg>…icono…</svg>En su punto</p>
+     </div>
+     <p class="tilth-surco__tendencia"><b>Sube 3 puntos</b> en las últimas 6 horas</p>
+     <svg class="tilth-surco__grafica"></svg>
+     <div class="tilth-surco__eje"><span>Hace 6 h</span><span>Tempero, 30–60 %</span><span>Ahora</span></div>
+   </article>
+*/
+.tilth-surco{--estado:var(--tilth-ok-cal);background:var(--tilth-cal);color:var(--tilth-tinta);border-radius:20px 4px 34px 4px;padding:20px 20px 16px;max-width:22rem}
+.tilth-surco[data-estado="vigilar"]{--estado:var(--tilth-warn-cal)}
+.tilth-surco[data-estado="alerta"]{--estado:var(--tilth-alert-cal)}
+.tilth-surco p{margin:0}
+.tilth-surco__nombre{font:600 1.1875rem/1.1 var(--tilth-display);letter-spacing:-.02em}
+.tilth-surco__sensor{font:400 .8125rem/1.3 var(--tilth-sans);color:var(--tilth-tinta-muted);margin-top:3px!important}
+.tilth-surco__fila{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:14px}
+.tilth-surco__valor{font:600 4rem/.9 var(--tilth-display);letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.tilth-surco__valor span{font-size:1.625rem;letter-spacing:-.03em;color:var(--tilth-tinta-muted);margin-left:4px}
+.tilth-surco:not([data-estado="ok"]) .tilth-surco__valor{color:var(--estado)}
+.tilth-surco__estado{display:inline-flex;align-items:center;gap:6px;font:500 .9375rem/1.3 var(--tilth-sans);color:var(--estado)}
+.tilth-surco__estado svg{width:18px;height:18px;flex:none}
+.tilth-surco__tendencia{font:400 .9375rem/1.4 var(--tilth-sans);color:var(--tilth-tinta-muted);margin:4px 0 14px!important}
+.tilth-surco__tendencia b{font-weight:500;color:var(--tilth-tinta)}
+.tilth-surco__grafica{display:block;width:100%;height:76px}
+.tilth-surco__eje{display:flex;justify-content:space-between;margin-top:8px;font:400 .8125rem/1.3 var(--tilth-sans);color:var(--tilth-tinta-muted)}
+.tilth-surco__eje span:nth-child(2){color:var(--tilth-ok-cal)}
+
+@media (prefers-reduced-motion:reduce){
+  .tilth-btn{transition:none}
+  .tilth-btn:active{transform:none}
+}
