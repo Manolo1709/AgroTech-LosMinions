@@ -1,0 +1,143 @@
+# AgroTech - Monitorización de parcelas
+# Copyright (C) 2026 Los Minions
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Rutas REST de la API (/api/...)."""
+
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlmodel import Session, func, select
+
+from backend import services
+from backend.api.deps import current_user, reader
+from backend.db import get_session
+from backend.live import broadcaster
+from backend.models import Alert, Parcel, Sensor, User
+from backend.schemas import (
+    AlertOut,
+    DashboardOut,
+    DataIn,
+    DataOut,
+    DataPostOut,
+    LoginIn,
+    ParcelOut,
+    SensorOut,
+    TokenOut,
+)
+from backend.security import create_token, verify_password
+
+router = APIRouter(prefix="/api")
+
+
+@router.get("/health", tags=["sistema"])
+def health():
+    return {"status": "ok"}
+
+
+# --- Autenticación ---------------------------------------------------------
+
+
+@router.post("/auth/login", response_model=TokenOut, tags=["auth"])
+def login(body: LoginIn, session: Session = Depends(get_session)):
+    user = session.exec(select(User).where(User.username == body.username)).first()
+    if user is None or not verify_password(body.password, user.password_hash):
+        raise HTTPException(401, "Usuario o contraseña incorrectos")
+    return TokenOut(access_token=create_token(user.username, user.role), role=user.role)
+
+
+# --- Parcelas y sensores ---------------------------------------------------
+
+
+@router.get("/parcels", response_model=list[ParcelOut], tags=["parcelas"])
+def list_parcels(session: Session = Depends(get_session), _=Depends(reader)):
+    counts = dict(
+        session.exec(select(Sensor.parcel_id, func.count(Sensor.id)).group_by(Sensor.parcel_id)).all()
+    )
+    parcels = session.exec(select(Parcel).order_by(Parcel.id)).all()
+    return [ParcelOut(id=p.id, name=p.name, location=p.location, sensor_count=counts.get(p.id, 0)) for p in parcels]
+
+
+@router.get("/parcels/{parcel_id}/sensors", response_model=list[SensorOut], tags=["parcelas"])
+def parcel_sensors(parcel_id: int, session: Session = Depends(get_session), _=Depends(reader)):
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    return session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id).order_by(Sensor.id)).all()
+
+
+def _sensor_or_404(session: Session, sensor_id: str) -> Sensor:
+    sensor = session.get(Sensor, sensor_id)
+    if sensor is None:
+        raise HTTPException(404, "Sensor no encontrado")
+    return sensor
+
+
+# --- Datos de sensores -----------------------------------------------------
+
+
+@router.post("/sensors/{sensor_id}/data", response_model=DataPostOut, status_code=201, tags=["datos"])
+async def post_data(
+    sensor_id: str,
+    body: DataIn,
+    session: Session = Depends(get_session),
+    _user: User = Depends(current_user),
+):
+    """Recibe una lectura de un sensor (dispositivo real o simulador)."""
+    sensor = _sensor_or_404(session, sensor_id)
+    row, alert = services.add_reading(session, sensor, body.value, body.timestamp, body.raw)
+    out = DataPostOut(
+        data=services.data_out(row, sensor),
+        alert=services.alert_out(alert, sensor.parcel_id) if alert else None,
+    )
+    await broadcaster.publish(sensor.parcel_id, {"event": "data", **out.model_dump()})
+    return out
+
+
+@router.get("/sensors/{sensor_id}/data", response_model=list[DataOut], tags=["datos"])
+def get_data(
+    sensor_id: str,
+    date_from: Optional[datetime] = Query(None, alias="from", description="ISO 8601, p. ej. 2026-11-19T00:00:00Z"),
+    date_to: Optional[datetime] = Query(None, alias="to", description="ISO 8601"),
+    limit: int = Query(100, ge=1, le=5000),
+    session: Session = Depends(get_session),
+    _=Depends(reader),
+):
+    """Histórico de un sensor, de la lectura más reciente a la más antigua."""
+    sensor = _sensor_or_404(session, sensor_id)
+    return services.history(session, sensor, date_from, date_to, limit)
+
+
+# --- Resumen y alertas -----------------------------------------------------
+
+
+@router.get("/dashboard", response_model=DashboardOut, tags=["resumen"])
+def get_dashboard(session: Session = Depends(get_session), _=Depends(reader)):
+    return services.dashboard(session)
+
+
+@router.get("/alerts", response_model=list[AlertOut], tags=["alertas"])
+def list_alerts(
+    acknowledged: Optional[bool] = None,
+    limit: int = Query(100, ge=1, le=1000),
+    session: Session = Depends(get_session),
+    _=Depends(reader),
+):
+    q = select(Alert, Sensor.parcel_id).join(Sensor, Sensor.id == Alert.sensor_id)
+    if acknowledged is not None:
+        q = q.where(Alert.acknowledged == acknowledged)
+    q = q.order_by(Alert.timestamp.desc()).limit(limit)
+    return [services.alert_out(a, pid) for a, pid in session.exec(q)]
+
+
+@router.post("/alerts/{alert_id}/ack", response_model=AlertOut, tags=["alertas"])
+def ack_alert(alert_id: int, session: Session = Depends(get_session), _user: User = Depends(current_user)):
+    alert = session.get(Alert, alert_id)
+    if alert is None:
+        raise HTTPException(404, "Alerta no encontrada")
+    alert.acknowledged = True
+    session.add(alert)
+    session.commit()
+    session.refresh(alert)
+    sensor = session.get(Sensor, alert.sensor_id)
+    return services.alert_out(alert, sensor.parcel_id if sensor else None)
+
