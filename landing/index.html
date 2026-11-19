@@ -14,6 +14,7 @@
   --noche:#0e1215;--panel:#171e23;--panel-2:#1f2a30;--bruma:#e8eef0;--bruma-muted:#a9b6bc;
   --agua:#4fa3c7;--agua-hover:#6bb6d6;--verde:#6cc24a;--seco:#e5734a;--linea:#2a363d;
   --ok:#6cc24a;--warn:#e8b04a;--alert:#e5734a;
+  --cal:#e9e3d8;--tinta:#1d2326;--tinta-muted:#5b6366;--ok-cal:#367024;--warn-cal:#8a5d0c;--alert-cal:#a63f18;
   --display:"Familjen Grotesk",system-ui,sans-serif;--sans:"Inter",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
   color-scheme:dark;
 }
@@ -147,12 +148,20 @@ a{color:inherit}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 .p3d .fallback{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
 .pins{position:absolute;inset:0;pointer-events:none}
-.pin{position:absolute;left:0;top:0;white-space:nowrap;font-size:.8125rem;line-height:1.25}
-.pin-in{display:block;background:#0e1215cc;backdrop-filter:blur(6px);border:1px solid #e8eef033;border-radius:10px;padding:.45rem .65rem;opacity:0;transform:scale(.95);transform-origin:50% 100%;transition:opacity 200ms var(--ease-out),transform 200ms var(--ease-out)}
+.pin{position:absolute;left:0;top:0;white-space:nowrap}
+/* Tarjeta "Surco" compacta: color cal, forma de hoja, rango (franja rayada de tempero) y tendencia (línea de 6 h) */
+.pin-in{display:block;width:13rem;background:var(--cal);color:var(--tinta);border-radius:14px 3px 22px 3px;padding:.7rem .8rem .55rem;opacity:0;transform:scale(.95);transform-origin:50% 100%;transition:opacity 200ms var(--ease-out),transform 200ms var(--ease-out)}
 .pin.on .pin-in{opacity:1;transform:none}
-.pin b{display:block;font-family:var(--display);font-weight:600;font-size:1.4rem;letter-spacing:-.03em}
-.pin .id{font:400 .6875rem/1.2 var(--mono);color:var(--bruma-muted)}
-.pin .st{font-size:.6875rem;font-weight:600}
+.pin .nm{display:block;font:600 .875rem/1.1 var(--display);letter-spacing:-.02em}
+.pin .sb{display:block;font:400 .6875rem/1.3 var(--sans);color:var(--tinta-muted);margin-top:1px}
+.pin .rw{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin-top:.45rem}
+.pin b{font:600 2rem/.9 var(--display);letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.pin b small{font-size:.9rem;letter-spacing:-.03em;color:var(--tinta-muted);margin-left:2px}
+.pin .st{display:inline-flex;align-items:center;gap:4px;font:500 .75rem/1 var(--sans)}
+.pin .st svg{width:14px;height:14px;flex:none}
+.pin svg.sg{display:block;width:100%;height:40px;margin-top:.5rem}
+.pin .ax{display:flex;justify-content:space-between;font:400 .625rem/1.3 var(--sans);color:var(--tinta-muted);margin-top:2px}
+.pin .ax span:first-child{color:var(--ok-cal)}
 .steps{position:absolute;left:clamp(1rem,5vw,5rem);top:50%;transform:translateY(-50%);max-width:26rem;display:flex;flex-direction:column;gap:1.75rem}
 .step{opacity:.28;transition:opacity 250ms var(--ease-out)}
 .step.on{opacity:1}
@@ -290,12 +299,31 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
 
   /* ---------- 3 escena 3D ---------- */
   var p3=0, glOK=false, pinsEls=[], sensors=[
-    {x:-9,z:3,id:'SNS-011 · Suelo',v:'38 %',st:'En su punto',c:'var(--ok)'},
-    {x:-3,z:-9,id:'SNS-014 · Suelo',v:'41 %',st:'En su punto',c:'var(--ok)'},
-    {x:15,z:-15,id:'SNS-019 · Temperatura',v:'23,4 °C',st:'Correcto',c:'var(--ok)'},
-    {x:9,z:3,id:'SNS-022 · Suelo',v:'19 %',st:'Alerta: seco',c:'var(--alert)'},
-    {x:3,z:15,id:'SNS-027 · Luz',v:'850 lx',st:'Aviso',c:'var(--warn)'}
+    {x:-9,z:3,nm:'Humedad del suelo',sb:'Sensor 11 · Olivar oeste',v:'38',u:'%',e:'ok',st:'En su punto',r:[30,60],sc:[10,70],ru:' %',d:[35,35,36,36,35,36,37,37,36,37,38,38,38],c:'var(--ok)'},
+    {x:-3,z:-9,nm:'Humedad del suelo',sb:'Sensor 14 · Olivar norte',v:'41',u:'%',e:'ok',st:'En su punto',r:[30,60],sc:[10,70],ru:' %',d:[33,34,34,36,35,37,38,38,37,39,40,40,41],c:'var(--ok)'},
+    {x:15,z:-15,nm:'Temperatura',sb:'Sensor 19 · Olivar norte',v:'31,6',u:'°C',e:'warn',st:'Vigilar',r:[16,28],sc:[10,36],ru:' °C',d:[24,24.5,25,26,26.4,27,27.8,28.4,29.1,29.9,30.6,31.1,31.6],c:'var(--warn)'},
+    {x:9,z:3,nm:'Humedad del suelo',sb:'Sensor 22 · Olivar sur',v:'19',u:'%',e:'alert',st:'Seco',r:[30,60],sc:[10,70],ru:' %',d:[31,31,30,29,28,27,26,25,24,23,21,20,19],c:'var(--alert)'},
+    {x:3,z:15,nm:'Luz',sb:'Sensor 27 · Olivar sur',v:'48',u:'klx',e:'ok',st:'En su punto',r:[20,70],sc:[0,90],ru:' klx',d:[22,26,30,33,36,38,41,43,44,46,47,48,48],c:'var(--ok)'}
   ];
+  // Iconos de línea (Tabler Icons, MIT)
+  var ICON={ok:'<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 12l2 2l4 -4"/>',
+            warn:'<path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>',
+            alert:'<path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"/><path d="M12 16h.01"/>'};
+  var EST={ok:'var(--ok-cal)',warn:'var(--warn-cal)',alert:'var(--alert-cal)'};
+  function surcoHTML(s,i){
+    var W=182,H=40,M=4,lo=s.sc[0],hi=s.sc[1];function y(v){return (M+(H-2*M)*(1-(v-lo)/(hi-lo))).toFixed(1);}
+    var pts=s.d.map(function(v,k){return (M+k/(s.d.length-1)*(W-2*M)).toFixed(1)+','+y(v);}),last=pts[pts.length-1].split(',');
+    var top=y(s.r[1]),bot=y(s.r[0]),col=EST[s.e];
+    var sg='<svg class="sg" viewBox="0 0 '+W+' '+H+'" aria-hidden="true"><defs><pattern id="tp'+i+'" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="2.5" height="6" fill="#367024" opacity=".3"/></pattern></defs>'+
+      '<rect x="0" y="'+top+'" width="'+W+'" height="'+(bot-top).toFixed(1)+'" fill="url(#tp'+i+')"/>'+
+      '<line x1="0" x2="'+W+'" y1="'+top+'" y2="'+top+'" stroke="#367024" stroke-opacity=".6" stroke-dasharray="2 3" /><line x1="0" x2="'+W+'" y1="'+bot+'" y2="'+bot+'" stroke="#367024" stroke-opacity=".6" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>'+
+      '<polyline points="'+pts.join(' ')+'" fill="none" stroke="#1d2326" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'+
+      '<circle cx="'+last[0]+'" cy="'+last[1]+'" r="3" fill="'+col+'" stroke="#e9e3d8" stroke-width="1.5"/></svg>';
+    return '<span class="pin-in"><span class="nm">'+s.nm+'</span><span class="sb">'+s.sb+'</span>'+
+      '<span class="rw"><b'+(s.e==='ok'?'':' style="color:'+col+'"')+'>'+s.v+'<small>'+s.u+'</small></b>'+
+      '<span class="st" style="color:'+col+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[s.e]+'</svg>'+s.st+'</span></span>'+
+      sg+'<span class="ax"><span>Tempero, '+s.r[0]+'–'+s.r[1]+s.ru+'</span><span>Últimas 6 h</span></span></span>';
+  }
   var canvas=document.getElementById('gl');
   function heightAt(x,z){return Math.sin(x*0.055)*2.2+Math.cos(z*0.045+1.3)*1.7+Math.sin((x+z)*0.03)*1.4;}
   function initGL(){
@@ -373,7 +401,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
       var ring=new THREE.Mesh(new THREE.RingGeometry(0.6,0.8,48),new THREE.MeshBasicMaterial({color:color,transparent:true,opacity:.7,side:THREE.DoubleSide}));
       ring.rotation.x=-Math.PI/2;ring.position.set(s.x,y+0.08,s.z);scene.add(ring);rings.push(ring);
       var el=document.createElement('div');el.className='pin';
-      el.innerHTML='<span class="pin-in"><span class="id">'+s.id+'</span><b>'+s.v+'</b><span class="st" style="color:'+s.c+'">● '+s.st+'</span></span>';
+      el.innerHTML=surcoHTML(s,sensors.indexOf(s));
       document.getElementById('pins').appendChild(el);pinsEls.push(el);
     });
 
@@ -399,7 +427,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
       sensors.forEach(function(s,i){
         v.set(s.x,s.y+2.75,s.z).project(camera);
         var sx=(v.x*.5+.5)*w,el=pinsEls[i],on=p>0.33+i*0.06&&v.z<1&&(w<=760||sx>w*0.42);
-        el.style.transform='translate('+Math.min(Math.max(sx,80),w-80)+'px,'+((-v.y*.5+.5)*h)+'px) translate(-50%,-100%)';
+        el.style.transform='translate('+Math.min(Math.max(sx,100),w-100)+'px,'+((-v.y*.5+.5)*h)+'px) translate(-50%,-100%)';
         el.classList.toggle('on',!!(reduce||on));
       });
       if(!reduce)requestAnimationFrame(loop);
