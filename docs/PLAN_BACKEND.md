@@ -1,0 +1,52 @@
+# Plan del backend
+
+Entrega: **8 de diciembre de 2026**. Gran Final: **16 de diciembre**.
+Cada tarea = una rama + un Pull Request revisado por otro miembro.
+
+## Hecho (PR #1, rama `feature/esqueleto-backend`)
+
+- [x] Estructura del proyecto Reflex + paquete `backend/`
+- [x] Tablas users, parcels, sensors, sensor_data, alerts (SQLModel + SQLite)
+- [x] `POST /api/auth/login` con JWT y contraseñas bcrypt
+- [x] `GET /api/parcels`, `GET /api/parcels/{id}/sensors`
+- [x] `POST` y `GET /api/sensors/{id}/data` con filtros `from`, `to`, `limit`
+- [x] Alertas LOW/HIGH automáticas por umbral, sin duplicar las abiertas
+- [x] `GET /api/alerts`, `POST /api/alerts/{id}/ack`
+- [x] `GET /api/dashboard`
+- [x] `WS /ws/parcels/{id}` (opcional en las bases)
+- [x] Simulador de sensores con ciclo diario y picos para la demo
+- [x] Datos de ejemplo (`python -m backend.seed --history`)
+- [x] 10 tests con pytest, licencia GPLv3, README con ejemplos, arquitectura
+
+## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
+
+- [ ] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (el fichero está preparado en la carpeta del proyecto)
+- [ ] Acordar con frontend qué datos necesita cada pantalla y ajustar `/api/dashboard`
+- [ ] `feature/historico-agregado` · `GET /api/sensors/{id}/stats?interval=hour|day` (media, mín, máx) para gráficas rápidas
+- [ ] `feature/crud-parcelas` · crear/editar/borrar parcelas y sensores, y cambiar umbrales (solo rol admin)
+
+## Semana 2 (26 nov – 2 dic): robustez
+
+- [ ] `feature/roles` · permisos por rol (admin gestiona, técnico reconoce alertas, agricultor solo ve)
+- [ ] `feature/ingesta-lote` · `POST /api/sensors/data/batch` para que un dispositivo envíe varias lecturas a la vez
+- [ ] `feature/token-dispositivo` · clave por sensor para dispositivos, en vez de usuario/contraseña
+- [ ] Validar rangos físicos (p. ej. humedad 0–100 %) y rechazar lecturas imposibles
+- [ ] Limpieza: borrar lecturas de más de N días o agregarlas
+
+## Semana 3 (3–8 dic): entrega
+
+- [ ] Despliegue (Docker + VPS o Reflex Cloud) y prueba con el simulador encendido
+- [ ] Revisar README, arquitectura y evolución; capturas de la app
+- [ ] Ensayo de la demo: simulador con `--spike` para enseñar alertas en directo
+
+## Ideas si sobra tiempo (puntúan en innovación)
+
+- Recomendación de riego según humedad del suelo y previsión (API AEMET u Open-Meteo)
+- Avisos por Telegram o correo cuando salta una alerta
+- Exportar histórico a CSV
+- Detección de sensor caído (sin datos en X minutos → alerta)
+
+## Decisiones abiertas
+
+- Motor de base de datos final: SQLite vale para la demo; PostgreSQL si se despliega.
+- Dónde se despliega para la final.

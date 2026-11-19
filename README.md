@@ -1,0 +1,161 @@
+# AgroTech · Los Minions
+
+Aplicación web para que un agricultor o técnico monitorice en tiempo real los
+sensores de sus parcelas (temperatura, humedad del suelo, luminosidad, humedad
+ambiente) y reciba alertas cuando un valor sale de sus umbrales.
+
+Proyecto para el **II Reto Agrotech 2026**. Hecho con Python, [Reflex](https://reflex.dev)
+y FastAPI, con base de datos SQLite (cambiable a PostgreSQL/MySQL/MariaDB).
+
+Licencia: **GPL-3.0-or-later** (ver [LICENSE](LICENSE)).
+
+## Estructura
+
+```
+agrotech/      App Reflex (interfaz). Monta la API dentro con api_transformer.
+backend/       Base de datos, API REST, alertas y WebSocket.
+  models.py      Tablas: users, parcels, sensors, sensor_data, alerts
+  services.py    Lógica (guardar lecturas, alertas, histórico, resumen)
+  api/           Rutas /api/... y /ws/...
+  seed.py        Datos de ejemplo
+simulator/     Simulador de sensores que envía datos a la API
+tests/         Tests de la API (pytest)
+docs/          Arquitectura, plan del backend y evolución del trabajo
+```
+
+## Instalación
+
+Requisitos: Python 3.11 o superior. Reflex descarga Node/Bun la primera vez que arranca.
+
+```bash
+git clone https://github.com/Manolo1709/AgroTech-LosMinions.git
+cd AgroTech-LosMinions
+python -m venv .venv
+# Linux/macOS:  source .venv/bin/activate
+# Windows:      .venv\Scripts\activate
+pip install -r requirements.txt
+python -m backend.seed --history   # crea la BD con datos de ejemplo
+```
+
+## Ejecución
+
+```bash
+reflex run
+```
+
+- Web: http://localhost:3000
+- API: http://localhost:8000/api/...
+- Documentación interactiva de la API (Swagger): http://localhost:8000/docs
+
+En otra terminal, el simulador de sensores (envía una lectura de cada sensor cada 5 s):
+
+```bash
+python -m simulator.simulate                # --interval 2 --spike 0.1 para ver más alertas
+```
+
+Solo la API, sin la interfaz: `uvicorn backend.main:app --reload --port 8000`.
+
+Tests: `pytest`
+
+### Usuarios de ejemplo
+
+| Usuario   | Contraseña   | Rol     |
+|-----------|--------------|---------|
+| admin     | admin123     | admin   |
+| tecnico   | tecnico123   | tecnico |
+| simulador | simulador123 | tecnico |
+
+### Configuración (variables de entorno)
+
+| Variable            | Por defecto                 | Para qué |
+|---------------------|-----------------------------|----------|
+| `AGRO_DATABASE_URL` | `sqlite:///agrotech.db`     | Base de datos (p. ej. `postgresql+psycopg://user:pass@host/agrotech`) |
+| `AGRO_SECRET_KEY`   | clave de desarrollo         | Firma de los tokens. **Cámbiala en producción** |
+| `AGRO_TOKEN_MINUTES`| `720`                       | Duración del token |
+| `AGRO_PUBLIC_READ`  | `1`                         | Si es `1`, las rutas GET no piden token |
+
+## API
+
+Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). Las rutas que escriben
+(`POST`) piden `Authorization: Bearer <token>`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/auth/login` | Obtener token |
+| GET | `/api/parcels` | Listar parcelas |
+| GET | `/api/parcels/{id}/sensors` | Sensores de una parcela |
+| POST | `/api/sensors/{sensor_id}/data` | Enviar una lectura (dispositivo o simulador) |
+| GET | `/api/sensors/{sensor_id}/data?from=&to=&limit=` | Histórico (más reciente primero) |
+| GET | `/api/dashboard` | Resumen: último valor y estado de cada sensor, alertas abiertas |
+| GET | `/api/alerts?acknowledged=false` | Listar alertas |
+| POST | `/api/alerts/{id}/ack` | Marcar una alerta como reconocida |
+| WS | `/ws/parcels/{id}` | Lecturas y alertas de una parcela en tiempo real |
+| GET | `/api/health` | Comprobar que el servidor está vivo |
+
+### Ejemplos con curl
+
+```bash
+# 1. Login
+curl -X POST http://localhost:8000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "tecnico", "password": "tecnico123"}'
+# {"access_token":"eyJhbGciOi...","token_type":"bearer","role":"tecnico"}
+
+TOKEN=eyJhbGciOi...   # el access_token de arriba
+
+# 2. Parcelas y sensores
+curl http://localhost:8000/api/parcels
+# [{"id":1,"name":"Finca El Aguacate","location":"Motril (Granada)","sensor_count":4}, ...]
+curl http://localhost:8000/api/parcels/1/sensors
+# [{"id":"t001","parcel_id":1,"type":"temperatura","unit":"ºC","threshold_low":5.0,"threshold_high":35.0, ...}, ...]
+
+# 3. Enviar una lectura (timestamp y raw son opcionales)
+curl -X POST http://localhost:8000/api/sensors/t001/data \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"value": 23.7, "timestamp": "2026-11-19T12:34:56Z", "raw": {"battery": 87}}'
+# {"data":{"sensor_id":"t001","timestamp":"2026-11-19T12:34:56Z","type":"temperatura","value":23.7,"unit":"ºC"},"alert":null}
+
+# Si el valor sale del umbral, la respuesta trae la alerta creada:
+# "alert":{"id":1,"sensor_id":"t001","parcel_id":1,"type":"HIGH","message":"temperatura 40.0 ºC por encima del umbral 35.0 ºC", ...}
+
+# 4. Histórico con filtros
+curl "http://localhost:8000/api/sensors/t001/data?from=2026-11-19T00:00:00Z&to=2026-11-19T23:59:59Z&limit=50"
+# [{"sensor_id":"t001","timestamp":"2026-11-19T12:34:56Z","type":"temperatura","value":23.7,"unit":"ºC"}, ...]
+
+# 5. Resumen para el panel
+curl http://localhost:8000/api/dashboard
+
+# 6. Reconocer una alerta
+curl -X POST http://localhost:8000/api/alerts/1/ack -H "Authorization: Bearer $TOKEN"
+```
+
+### Tiempo real (WebSocket)
+
+```js
+const ws = new WebSocket("ws://localhost:8000/ws/parcels/1");
+ws.onmessage = (e) => console.log(JSON.parse(e.data));
+// {"event":"hello","parcel_id":1}
+// {"event":"data","data":{"sensor_id":"t001",...},"alert":null}
+```
+
+### Desde Python
+
+```python
+import httpx
+
+api = httpx.Client(base_url="http://localhost:8000")
+token = api.post("/api/auth/login", json={"username": "tecnico", "password": "tecnico123"}).json()["access_token"]
+api.headers["Authorization"] = f"Bearer {token}"
+api.post("/api/sensors/hs001/data", json={"value": 31.5})
+print(api.get("/api/sensors/hs001/data", params={"limit": 5}).json())
+```
+
+## Cómo trabajamos con git
+
+- `main` siempre funciona. Nadie sube directamente a `main`.
+- Una rama por funcionalidad: `feature/<algo>`, `fix/<algo>`, `docs/<algo>`.
+- Cada rama entra por Pull Request, con al menos una revisión de otro miembro y los tests en verde.
+- Mensajes de commit en presente y descriptivos: `Añade filtro por fechas al histórico`.
+
+Más detalle en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md), el plan en
+[docs/PLAN_BACKEND.md](docs/PLAN_BACKEND.md) y la evolución en [docs/EVOLUCION.md](docs/EVOLUCION.md).

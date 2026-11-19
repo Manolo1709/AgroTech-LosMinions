@@ -1,0 +1,18 @@
+# AgroTech - Monitorización de parcelas
+# Copyright (C) 2026 Los Minions
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Configuración leída de variables de entorno (con valores por defecto para desarrollo)."""
+
+import os
+
+# Motor de base de datos. Por defecto SQLite en un fichero local.
+# Para PostgreSQL/MySQL basta con cambiar la URL, p. ej.:
+#   postgresql+psycopg://usuario:clave@localhost/agrotech
+DATABASE_URL = os.getenv("AGRO_DATABASE_URL", "sqlite:///agrotech.db")
+
+# Clave para firmar los tokens JWT. En producción hay que cambiarla.
+SECRET_KEY = os.getenv("AGRO_SECRET_KEY", "cambia-esta-clave-en-produccion-por-una-larga")
+TOKEN_MINUTES = int(os.getenv("AGRO_TOKEN_MINUTES", "720"))
+
+# Si es "1", las rutas GET no exigen token (útil para la demo y el frontend).
+PUBLIC_READ = os.getenv("AGRO_PUBLIC_READ", "1") == "1"

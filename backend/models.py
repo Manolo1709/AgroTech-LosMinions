@@ -1,0 +1,65 @@
+# AgroTech - Monitorización de parcelas
+# Copyright (C) 2026 Los Minions
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tablas de la base de datos, siguiendo el modelo de las bases técnicas del reto."""
+
+from datetime import datetime, timezone
+from typing import Optional
+
+from sqlmodel import Field, SQLModel
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class User(SQLModel, table=True):
+    __tablename__ = "users"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True, unique=True)
+    password_hash: str
+    role: str = "tecnico"  # "admin" | "tecnico" | "agricultor"
+
+
+class Parcel(SQLModel, table=True):
+    __tablename__ = "parcels"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str
+    location: str = ""
+
+
+class Sensor(SQLModel, table=True):
+    __tablename__ = "sensors"
+
+    id: str = Field(primary_key=True)  # p. ej. "t001"
+    parcel_id: int = Field(foreign_key="parcels.id", index=True)
+    type: str  # temperatura, humedad_suelo, luminosidad, humedad_ambiente...
+    unit: str
+    description: str = ""
+    threshold_low: Optional[float] = None
+    threshold_high: Optional[float] = None
+
+
+class SensorData(SQLModel, table=True):
+    __tablename__ = "sensor_data"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    sensor_id: str = Field(foreign_key="sensors.id", index=True)
+    # Siempre en UTC; la API lo devuelve en ISO 8601 con "Z".
+    timestamp: datetime = Field(default_factory=utcnow, index=True)
+    value: float
+    raw: Optional[str] = None  # JSON original recibido, opcional
+
+
+class Alert(SQLModel, table=True):
+    __tablename__ = "alerts"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    sensor_id: str = Field(foreign_key="sensors.id", index=True)
+    timestamp: datetime = Field(default_factory=utcnow, index=True)
+    type: str  # "LOW" | "HIGH"
+    message: str
+    value: Optional[float] = None
+    acknowledged: bool = False
