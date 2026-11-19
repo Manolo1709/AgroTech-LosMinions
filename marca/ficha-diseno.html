@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tilth · Ficha de diseño</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--tilth-noche);color:var(--tilth-bruma);font:400 1rem/1.6 var(--tilth-sans);-webkit-font-smoothing:antialiased}
+main{max-width:72rem;margin:0 auto;padding:clamp(2rem,6vw,5rem) clamp(1rem,5vw,5rem)}
+header.top{display:flex;justify-content:space-between;align-items:center;gap:2rem;flex-wrap:wrap;margin-bottom:4rem}
+header.top img{height:40px}
+h1{font:600 clamp(2.5rem,6vw,4.5rem)/.95 var(--tilth-display);letter-spacing:-.045em;margin:.6rem 0 1rem}
+h2{font:600 2rem/1 var(--tilth-display);letter-spacing:-.04em;margin:.5rem 0 1.5rem}
+section{padding:3rem 0;border-top:1px solid var(--tilth-linea)}
+p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(10.5rem,1fr));gap:1rem}
+.sw{border-radius:var(--tilth-radius-md);overflow:hidden;border:1px solid var(--tilth-linea);background:var(--tilth-panel)}
+.sw i{display:block;height:5.5rem}
+.sw div{padding:.6rem .75rem}
+.sw b{display:block;font-weight:600;font-size:.9375rem}
+.sw code,.mono{font:400 .75rem/1.4 var(--tilth-mono);color:var(--tilth-bruma-muted)}
+.sw small{display:block;color:var(--tilth-bruma-muted);font-size:.8125rem;line-height:1.35;margin-top:.25rem}
+.group{font:500 .75rem/1 var(--tilth-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tilth-bruma-muted);margin:2rem 0 .8rem}
+.type-row{display:grid;grid-template-columns:9rem 1fr;gap:1.5rem;align-items:baseline;padding:1rem 0;border-bottom:1px solid var(--tilth-linea)}
+.row{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
+.demo{background:var(--tilth-panel);border:1px solid var(--tilth-linea);border-radius:var(--tilth-radius-lg);padding:1.5rem}
+.labels{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:1rem;margin-top:1.25rem}
+.field{background:url('../landing/media/hero-end.jpg') center 70%/cover;border-radius:var(--tilth-radius-lg);padding:2rem;display:flex;gap:1rem;flex-wrap:wrap;min-height:12rem;align-items:flex-end}
+.logos{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1rem}
+.logos figure{margin:0;border-radius:var(--tilth-radius-lg);border:1px solid var(--tilth-linea);padding:2rem;display:flex;flex-direction:column;gap:1.25rem;justify-content:space-between;min-height:11rem}
+.logos img{max-height:56px;max-width:100%;align-self:flex-start}
+.logos figcaption{font:400 .75rem/1.4 var(--tilth-mono);color:inherit;opacity:.75}
+.rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem;list-style:none;padding:0;margin:0}
+.rules li{background:var(--tilth-panel);border:1px solid var(--tilth-linea);border-radius:var(--tilth-radius-lg);padding:1.25rem}
+.rules b{display:block;font:600 1.1rem/1.2 var(--tilth-display);letter-spacing:-.02em;margin-bottom:.35rem}
+.rules span{color:var(--tilth-bruma-muted);font-size:.9375rem}
+@media(max-width:640px){.type-row{grid-template-columns:1fr;gap:.25rem}}
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <img src="tilth-logo-fondo-oscuro.svg" alt="Tilth">
+    <span class="mono">Ficha de diseño · v1 · II Reto Agrotech 2026</span>
+  </header>
+
+  <p class="tilth-eyebrow">Guía para el frontend</p>
+  <h1>La tierra, en su punto.</h1>
+  <p class="lead">Colores, tipografía, botones y tarjetas de Tilth. Esta página usa <code class="mono">tokens.css</code>, así que lo que ves aquí es exactamente lo que da ese archivo.</p>
+
+  <section>
+    <p class="tilth-eyebrow">01 · Color</p>
+    <h2>Paleta</h2>
+    <p class="group">Superficies</p>
+    <div class="grid">
+      <div class="sw"><i style="background:var(--tilth-noche)"></i><div><b>Noche</b><code>#0e1215</code><small>Fondo principal</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-panel)"></i><div><b>Panel</b><code>#171e23</code><small>Tarjetas y paneles</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-panel-2)"></i><div><b>Panel 2</b><code>#1f2a30</code><small>Elevado, hover</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-linea)"></i><div><b>Línea</b><code>#2a363d</code><small>Bordes de 1px</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-cal)"></i><div><b>Cal</b><code>#e9e3d8</code><small>Fondo claro de marca</small></div></div>
+    </div>
+    <p class="group">Texto</p>
+    <div class="grid">
+      <div class="sw"><i style="background:var(--tilth-bruma)"></i><div><b>Bruma</b><code>#e8eef0</code><small>Texto sobre oscuro</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-bruma-muted)"></i><div><b>Bruma muted</b><code>#a9b6bc</code><small>Secundario sobre oscuro</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-tinta)"></i><div><b>Tinta</b><code>#1d2326</code><small>Texto sobre cal</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-tinta-muted)"></i><div><b>Tinta muted</b><code>#5b6366</code><small>Secundario sobre cal</small></div></div>
+    </div>
+    <p class="group">Marca y acción</p>
+    <div class="grid">
+      <div class="sw"><i style="background:var(--tilth-verde)"></i><div><b>Verde</b><code>#6cc24a</code><small>Hoja del logo, marca</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-agua)"></i><div><b>Agua</b><code>#4fa3c7</code><small>Botones, enlaces, foco</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-agua-hover)"></i><div><b>Agua hover</b><code>#6bb6d6</code><small>Hover del primario</small></div></div>
+    </div>
+    <p class="group">Estados de sensor</p>
+    <div class="grid">
+      <div class="sw"><i style="background:var(--tilth-ok)"></i><div><b>OK</b><code>#6cc24a</code><small>● En su punto</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-warn)"></i><div><b>Warn</b><code>#e8b04a</code><small>● Vigilar</small></div></div>
+      <div class="sw"><i style="background:var(--tilth-alert)"></i><div><b>Alert</b><code>#e5734a</code><small>● Fuera de rango</small></div></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="tilth-eyebrow">02 · Tipografía</p>
+    <h2>Tres familias, cada una con su trabajo</h2>
+    <div class="type-row"><span class="mono">3xl · 56 · Familjen 600</span><span style="font:600 3.5rem/.95 var(--tilth-display);letter-spacing:-.04em">Tu parcela</span></div>
+    <div class="type-row"><span class="mono">2xl · 32 · Familjen 600</span><span style="font:600 2rem/1 var(--tilth-display);letter-spacing:-.04em">Humedad del suelo</span></div>
+    <div class="type-row"><span class="mono">xl · 22 · Familjen 600</span><span style="font:600 1.4rem/1.1 var(--tilth-display);letter-spacing:-.03em">23,4 °C · 41 %</span></div>
+    <div class="type-row"><span class="mono">lg · 20 · Inter 400</span><span style="font-size:1.25rem;line-height:1.5">Tilth te dice cuándo regar, cuándo esperar y cuándo algo se sale de su punto.</span></div>
+    <div class="type-row"><span class="mono">base · 16 · Inter 400</span><span>Sensores de suelo, clima y luz en tu parcela, actualizados cada pocos minutos.</span></div>
+    <div class="type-row"><span class="mono">sm · 13 · Inter 400</span><span style="font-size:.8125rem">Última lectura hace 3 minutos</span></div>
+    <div class="type-row"><span class="mono">eyebrow · 12 · Mono 500</span><span class="tilth-eyebrow">01 · Tu parcela, en 3D</span></div>
+    <div class="type-row"><span class="mono">xs · 11 · Mono 400</span><span class="mono" style="font-size:.6875rem">SNS-014 · Suelo · 19/11/2026 13:42</span></div>
+  </section>
+
+  <section>
+    <p class="tilth-eyebrow">03 · Botones</p>
+    <h2>Un color para actuar</h2>
+    <div class="demo">
+      <div class="row">
+        <button class="tilth-btn tilth-btn--primario">Ver demo</button>
+        <button class="tilth-btn tilth-btn--secundario">Ver cómo funciona</button>
+        <button class="tilth-btn tilth-btn--primario tilth-btn--sm">Ver demo</button>
+        <button class="tilth-btn tilth-btn--primario" disabled>Desactivado</button>
+      </div>
+      <div class="labels mono">
+        <span>Primario · agua · texto #06141b</span>
+        <span>Secundario · borde #e8eef066</span>
+        <span>Pequeño (header) · 44px</span>
+        <span>Desactivado · opacidad 45 %</span>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:1rem">Píldora, 48px de alto, Inter 600. Al pulsar: <code class="mono">scale(.97)</code> en 160ms. Prueba a pulsarlos o a moverte con Tab para ver el foco.</p>
+  </section>
+
+  <section>
+    <p class="tilth-eyebrow">04 · Tarjetas</p>
+    <h2>Sensores</h2>
+    <div class="field">
+      <span class="tilth-sensor"><span class="tilth-sensor__id">SNS-014 · Suelo</span><span class="tilth-sensor__valor">41 %</span><span class="tilth-sensor__estado tilth-sensor__estado--ok">● En su punto</span></span>
+      <span class="tilth-sensor"><span class="tilth-sensor__id">SNS-019 · Temperatura</span><span class="tilth-sensor__valor">23,4 °C</span><span class="tilth-sensor__estado tilth-sensor__estado--warn">● Vigilar</span></span>
+      <span class="tilth-sensor"><span class="tilth-sensor__id">SNS-022 · Suelo</span><span class="tilth-sensor__valor">19 %</span><span class="tilth-sensor__estado tilth-sensor__estado--alert">● Alerta: seco</span></span>
+    </div>
+    <p class="lead" style="margin-top:1rem">Sobre foto, mapa o 3D: fondo translúcido con desenfoque. En una lista: fondo <code class="mono">panel</code>. El estado siempre lleva punto y texto, nunca solo color.</p>
+  </section>
+
+  <section>
+    <p class="tilth-eyebrow">05 · Logotipo</p>
+    <h2>La hoja, siempre verde</h2>
+    <div class="logos">
+      <figure style="background:var(--tilth-noche)"><img src="tilth-logo-fondo-oscuro.svg" alt="Tilth sobre oscuro"><figcaption>tilth-logo-fondo-oscuro.svg</figcaption></figure>
+      <figure style="background:var(--tilth-cal);color:var(--tilth-tinta)"><img src="tilth-logo-fondo-claro.svg" alt="Tilth sobre claro"><figcaption>tilth-logo-fondo-claro.svg</figcaption></figure>
+      <figure style="background:var(--tilth-panel)"><img src="tilth-simbolo.svg" alt="Símbolo" style="height:56px"><figcaption>tilth-simbolo.svg</figcaption></figure>
+      <figure style="background:var(--tilth-panel)"><img src="tilth-icono-app.svg" alt="Icono de app" style="height:56px"><figcaption>tilth-icono-app.svg</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <p class="tilth-eyebrow">06 · Reglas</p>
+    <h2>Lo que no se negocia</h2>
+    <ul class="rules">
+      <li><b>Oscuro por defecto</b><span>La app vive sobre noche. Cal solo para marca o impresión.</span></li>
+      <li><b>Agua es acción</b><span>Si se pulsa, es agua. El verde es marca y estado, no botón.</span></li>
+      <li><b>Cifras grandes</b><span>Valor en Familjen; unidad e ID pequeños y en mono.</span></li>
+      <li><b>Sin palabras resaltadas</b><span>Un titular va en un solo color y una sola fuente.</span></li>
+      <li><b>Fotos sin filtros</b><span>Color original, nada de virados fríos.</span></li>
+      <li><b>Movimiento corto</b><span>Ease-out, 160–300ms, solo transform y opacity.</span></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
