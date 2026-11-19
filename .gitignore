@@ -1,0 +1,19 @@
+# Reflex
+.web
+.states
+assets/external/
+reflex.lock
+
+# Python
+*.py[cod]
+__pycache__/
+.venv/
+venv/
+.pytest_cache/
+
+# Base de datos local
+*.db
+*.sqlite3
+
+# Entorno
+.env
