@@ -186,6 +186,19 @@ def tarjeta(nombre, sensor, valor, unidad, estado, tendencia, datos, rango, esca
 
 Fondo `panel`, borde 1px `linea`, radio 20px, relleno 24px. Para agrupar contenido sobre el fondo oscuro (listas, ajustes), no para los sensores.
 
+### Avisos (notificaciones push)
+
+Las notificaciones de Tilth siguen siempre el mismo patrón, para que se entiendan sin abrir la app:
+
+| Parte | Contenido | Ejemplo |
+|---|---|---|
+| Título | La acción recomendada o el problema, en 2–3 palabras | **Riego recomendado** · **Temperatura alta** |
+| Texto | Parcela · medida y valor · tendencia | Finca del sur · Humedad del suelo al 19 % y bajando 12 puntos en 6 h. |
+
+- Tono serio y concreto: sin bromas ni exclamaciones (el humor es de la landing, no de la app).
+- Siempre la cifra con su unidad y la tendencia de las últimas 6 h, igual que la tarjeta Surco.
+- El icono de la app es la hoja verde sobre fondo noche.
+
 ## 6. Espaciado y radios
 
 - Espaciado en múltiplos de 4px: 4, 8, 12, 16, 24, 32, 48, 64.
