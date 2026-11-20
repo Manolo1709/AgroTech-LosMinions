@@ -21,7 +21,7 @@ Tilth es una aplicación web de monitorización de sensores de suelo, clima y lu
 ├── docs/               Arquitectura, plan del backend y evolución del trabajo
 ├── landing/            Landing de presentación (prototipo HTML)
 │   ├── index.html
-│   └── media/          Vídeo, imágenes y modelo 3D que usa la landing
+│   └── media/          Vídeo e imágenes que usa la landing
 ├── marca/              Ficha de diseño (DESIGN.md + ficha-diseno.html), tokens y logotipos
 ├── originales/         Vídeo y foto originales de los que salen los recursos del hero
 ├── LICENSE             GNU GPL v3
@@ -34,10 +34,13 @@ La landing es un prototipo en un solo `index.html`, con *scrollytelling*:
 
 1. **Hero:** el logo es una ventana a la tierra. Al hacer scroll, el vídeo avanza y la cámara sube hasta Sierra Nevada.
 2. **El nombre:** explicación de *tilth*. La hoja del logo pasa por varias tierras hasta quedarse en verde.
-3. **Tu parcela en 3D:** olivar en three.js con los sensores.
-4. **Cierre:** llamada a probar la demo.
+3. **«Si el suelo hablara…»:** maqueta 3D de una finca simulada (olivar, almendros, aguacates, maíz, tierra labrada y una finca seca) en three.js.
+   - Al pasar el ratón por una parcela, se levanta y muestra su lectura; al hacer clic, sube girando 180° y abre un panel con humedad, temperatura y luz.
+   - Al hacer scroll, la cámara pasa a vista cenital y la finca se convierte en un mapa de humedad con la cifra de cada parcela. Aparece el remate *«ahora lo hace.»* y cada parcela "habla" con un bocadillo (una de ellas encharcada, otra seca).
+4. **Y si se queja, te avisa:** el bocadillo de la finca seca vuela hasta un iPhone 17 Pro y se convierte en una notificación real de la app, sobre una pantalla de bloqueo de iOS 26.
+5. **Cierre:** el lema y los botones para probar la demo y ver el código.
 
-Cada paso entre secciones tiene su propia transición, y el scroll se asienta en cada pantalla completa.
+Cada paso entre secciones tiene su propia transición, y el scroll se para en cada pantalla completa (también en la vista de datos y en la del móvil).
 
 ### Ejecutarla en local
 
@@ -52,8 +55,8 @@ python3 -m http.server 8080
 ### Dependencias (por CDN)
 
 - [GSAP 3.12 + ScrollTrigger](https://gsap.com/) para las animaciones de scroll
-- [three.js r128 + GLTFLoader](https://threejs.org/) para la parcela 3D
-- Google Fonts: Familjen Grotesk, Inter y JetBrains Mono
+- [three.js r128](https://threejs.org/) para la maqueta 3D (todo el modelado está hecho en código, sin modelos externos)
+- Google Fonts: Familjen Grotesk, Inter, JetBrains Mono e Instrument Serif (cursiva, solo para la frase «Si el suelo hablara…» y los bocadillos)
 
 ### Ajustes rápidos (en `index.html`)
 
@@ -63,6 +66,15 @@ python3 -m http.server 8080
 | Cuánto cuesta salir de cada pantalla | `UMBRAL_BAJAR` / `UMBRAL_SUBIR` |
 | Recorrido extra de "El nombre" | `--hold` (CSS, `120vh`) |
 | Ritmo de la hoja de tierras | `STEPS` |
+| Fincas de la maqueta (posición y tamaño) | `FINCAS` |
+| Lecturas de cada parcela (panel y mapa de humedad) | `LECTURAS` |
+| Frase que "dice" cada parcela | `DICE` |
+| Texto de las notificaciones del iPhone | HTML de `#aviso` y `#vuelo` |
+
+### Recursos de terceros
+
+- `landing/media/iphone.png`: marco del iPhone 17 Pro de [Apple Design Resources](https://developer.apple.com/design/resources/) (*Product Bezels*), usado para mostrar la app según los términos de Apple.
+- Iconos de estado y de la pantalla de bloqueo: [Tabler Icons](https://tabler.io/icons) (MIT).
 
 ## Marca
 
