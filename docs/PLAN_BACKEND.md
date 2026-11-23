@@ -26,6 +26,13 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] Datos de ejemplo con las 6 parcelas de la landing y sensores en distintos estados
 - [x] 16 tests
 
+## Hecho (PR #3, rama `feature/frontend-reflex`)
+
+- [x] Tablero en Reflex con la marca Tilth: resumen, filtro por parcela, tarjetas Surco, avisos
+- [x] Login en `/entrar` y botón para marcar avisos como vistos
+- [x] Actualización automática cada 5 s
+- [x] 22 tests (6 nuevos para lo que pinta la interfaz)
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
 - [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)
@@ -43,7 +50,7 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 
 ## Semana 3 (3–8 dic): entrega
 
-- [ ] Despliegue (Docker + VPS o Reflex Cloud) y prueba con el simulador encendido
+- [x] Despliegue con Docker (ver docs/DESPLIEGUE.md) · falta elegir servidor y probar con el simulador encendido
 - [ ] Revisar README, arquitectura y evolución; capturas de la app
 - [ ] Ensayo de la demo: simulador con `--spike` para enseñar alertas en directo
 

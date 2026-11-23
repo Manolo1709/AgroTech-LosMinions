@@ -1,0 +1,16 @@
+/* Tilth · estilos globales mínimos. El resto va en los componentes (ver marca/DESIGN.md). */
+:root { color-scheme: dark; }
+html, body {
+  margin: 0;
+  background: #13140e;
+  color: #f4f3e8;
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: #6cc24a; color: #13140e; }
+a { color: inherit; }
+button, input { font-family: inherit; }
+*:focus-visible { outline: 2px solid #f4f3e8; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

@@ -89,3 +89,40 @@ def alert_message(
         amount = abs(round(delta)) if unit == "%" else abs(delta)
         msg += f" y {gerundio} {fmt(amount)} {delta_unit(unit, delta)} en {hours} h"
     return msg + "."
+
+
+# Palabra corta del estado "alerta" según el sensor y hacia dónde se ha salido.
+ALERTA_TEXTOS = {
+    ("humedad_suelo", "LOW"): "Seco",
+    ("humedad_suelo", "HIGH"): "Encharcado",
+    ("temperatura", "LOW"): "Helada",
+    ("temperatura", "HIGH"): "Calor",
+    ("humedad_ambiente", "LOW"): "Aire seco",
+    ("humedad_ambiente", "HIGH"): "Muy húmedo",
+    ("luminosidad", "LOW"): "Poca luz",
+    ("luminosidad", "HIGH"): "Exceso de luz",
+}
+
+
+def estado_texto(state: str, kind: str, side: Optional[str] = None) -> str:
+    """Una o dos palabras para la tarjeta: 'En su punto', 'Vigilar', 'Seco'..."""
+    if state == "ok":
+        return "En su punto"
+    if state == "vigilar":
+        return "Vigilar"
+    if state == "alerta":
+        return ALERTA_TEXTOS.get((kind, side or ""), "Alerta")
+    return "Sin datos"
+
+
+def hace(segundos: float) -> str:
+    """'hace 5 min', 'hace 2 h', 'hace 3 días'."""
+    s = max(0, int(segundos))
+    if s < 60:
+        return "ahora"
+    if s < 3600:
+        return f"hace {s // 60} min"
+    if s < 86400:
+        return f"hace {s // 3600} h"
+    d = s // 86400
+    return f"hace {d} día" + ("" if d == 1 else "s")

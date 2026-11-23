@@ -1,0 +1,120 @@
+# AgroTech - Monitorización de parcelas
+# Copyright (C) 2026 Los Minions
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Estado de la app Reflex: lo que ve cada navegador y lo que puede hacer."""
+
+from datetime import datetime
+
+import reflex as rx
+from sqlmodel import Session, select
+
+from agrotech import datos
+from backend import db
+from backend.models import Alert, User
+from backend.security import create_token, decode_token, verify_password
+
+MAX_AVISOS = 6
+
+
+class Panel(rx.State):
+    # Datos del tablero (se rellenan en cargar)
+    parcelas: list[datos.TarjetaParcela] = []
+    avisos: list[datos.Aviso] = []
+    n_ok: int = 0
+    n_vigilar: int = 0
+    n_alerta: int = 0
+    actualizado: str = ""
+    # "todas" o el id de una parcela
+    seleccion: str = "todas"
+    # Sesión: el token se guarda en el navegador
+    token: str = rx.LocalStorage("", name="tilth_token")
+    error_entrada: str = ""
+
+    # --- Variables calculadas ---------------------------------------------
+
+    @rx.var
+    def visibles(self) -> list[datos.TarjetaParcela]:
+        if self.seleccion == "todas":
+            return self.parcelas
+        return [p for p in self.parcelas if p["id"] == self.seleccion]
+
+    @rx.var
+    def usuario(self) -> str:
+        payload = decode_token(self.token) if self.token else None
+        return payload["sub"] if payload else ""
+
+    @rx.var
+    def con_sesion(self) -> bool:
+        return self.usuario != ""
+
+    @rx.var
+    def hay_avisos(self) -> bool:
+        return len(self.avisos) > 0
+
+    @rx.var
+    def avisos_visibles(self) -> list[datos.Aviso]:
+        """Los 6 más recientes; el resto se cuenta aparte para no alargar la página."""
+        return self.avisos[:MAX_AVISOS]
+
+    @rx.var
+    def avisos_ocultos(self) -> int:
+        return max(0, len(self.avisos) - MAX_AVISOS)
+
+    # --- Datos --------------------------------------------------------------
+
+    def _recargar(self):
+        with Session(db.engine) as session:
+            t = datos.tablero(session)
+        self.parcelas = t["parcelas"]
+        self.avisos = t["avisos"]
+        self.n_ok = t["n_ok"]
+        self.n_vigilar = t["n_vigilar"]
+        self.n_alerta = t["n_alerta"]
+        self.actualizado = datetime.now().strftime("%H:%M:%S")
+
+    @rx.event
+    def cargar(self):
+        self._recargar()
+
+    @rx.event
+    def refrescar(self, _fecha: str):
+        """Lo llama el reloj de la página cada pocos segundos."""
+        self._recargar()
+
+    @rx.event
+    def elegir_parcela(self, valor: str):
+        self.seleccion = valor
+
+    # --- Sesión y avisos ----------------------------------------------------
+
+    @rx.event
+    def entrar(self, formulario: dict):
+        nombre = str(formulario.get("usuario", "")).strip()
+        clave = str(formulario.get("clave", ""))
+        with Session(db.engine) as session:
+            user = session.exec(select(User).where(User.username == nombre)).first()
+            ok = user is not None and verify_password(clave, user.password_hash)
+            token = create_token(user.username, user.role) if ok else ""
+        if not ok:
+            self.error_entrada = "Usuario o contraseña incorrectos"
+            return
+        self.error_entrada = ""
+        self.token = token
+        return rx.redirect("/")
+
+    @rx.event
+    def salir(self):
+        self.token = ""
+        return rx.redirect("/")
+
+    @rx.event
+    def reconocer(self, aviso_id: int):
+        if not self.con_sesion:
+            return rx.redirect("/entrar")
+        with Session(db.engine) as session:
+            alerta = session.get(Alert, aviso_id)
+            if alerta is not None:
+                alerta.acknowledged = True
+                session.add(alerta)
+                session.commit()
+        self._recargar()

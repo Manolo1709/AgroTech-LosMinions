@@ -23,6 +23,26 @@ monta dentro de Reflex con `rx.App(api_transformer=create_api())`, así que no
 hay dos servidores que coordinar. La API también se puede arrancar sola con
 `uvicorn backend.main:app` (útil para probar el backend sin la interfaz).
 
+## Interfaz (Reflex)
+
+```
+ navegador ── eventos (websocket de Reflex) ──► Panel (agrotech/estado.py)
+                                                    │  cada 5 s y al abrir
+                                                    ▼
+                                         agrotech/datos.py  ──►  backend/services.py ──► SQLite
+                                                    │
+                                                    ▼
+                                  vistas.py pinta tarjetas Surco con marca/tokens.py
+```
+
+- **Una pantalla de trabajo** (`/`): resumen (en su punto, vigilar, en alerta), filtro por parcela, avisos abiertos y una tarjeta Surco por sensor. **Login** en `/entrar`, solo hace falta para marcar avisos como vistos.
+- **Sin pasar por HTTP:** la interfaz lee la base de datos con las mismas funciones que usa la API (`services.trend`, `services.state_of`...). Así hay una sola fuente de verdad y los números de la web y de la API coinciden.
+- **`datos.py` no depende de Reflex:** convierte la base de datos en diccionarios con los textos ya escritos ("Sube 6 puntos en las últimas 6 horas", "Tempero, 30–60 %"). Se prueba con pytest (`tests/test_tablero.py`).
+- **Actualización en vivo:** un reloj de la página (`rx.moment`) lanza `Panel.refrescar` cada 5 s. Es más simple que mantener un WebSocket por parcela y sobra para la demo. El WebSocket `/ws/parcels/{id}` sigue disponible para otros clientes.
+- **Marca:** colores, tipografías, botones y la tarjeta Surco salen de `marca/tokens.py`, el archivo que mantiene diseño. La interfaz no define colores propios.
+- **Sesión:** el token JWT se guarda en el navegador (`rx.LocalStorage`); si caduca, la interfaz lo trata como sin sesión.
+- **Primer arranque:** si la base de datos está vacía, `agrotech.py` crea usuarios, parcelas y sensores. Las lecturas llegan con el simulador o con `python -m backend.seed --history`.
+
 ## Decisiones
 
 | Decisión | Motivo | Alternativa |

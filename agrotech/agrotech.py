@@ -1,84 +1,40 @@
 # AgroTech - Monitorización de parcelas
 # Copyright (C) 2026 Los Minions
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Aplicación Reflex.
+"""Aplicación Reflex (Tilth).
 
-La API REST de backend/ se monta dentro de Reflex con `api_transformer`,
-así `reflex run` sirve a la vez la web (puerto 3000) y la API (puerto 8000).
-
-Esta página es solo una comprobación de que el backend responde: el
-frontend de verdad lo construye el equipo de interfaz sobre esta base.
-Desde un State se puede usar la lógica del backend directamente:
-
-    with rx.session() as s:
-        resumen = services.dashboard(s)
+La API REST de backend/ se monta dentro de Reflex con `api_transformer`, así
+`reflex run` sirve a la vez la web (puerto 3000) y la API (puerto 8000).
+Las pantallas leen la base de datos con las funciones de backend/services.py.
 """
 
 import reflex as rx
+from sqlmodel import Session, select
 
-from backend import services
+from agrotech import vistas
+from agrotech.estado import Panel
+from backend import db
 from backend.api import create_api
+from backend.models import Parcel
+from backend.seed import seed
+from marca.tokens import FONT, FONT_URL
 
 
-class DashboardState(rx.State):
-    rows: list[dict] = []
-    open_alerts: int = 0
-
-    @rx.event
-    def load(self):
-        with rx.session() as session:
-            d = services.dashboard(session)
-        self.open_alerts = len(d.open_alerts)
-        self.rows = [
-            {
-                "parcel": p.name,
-                "sensor": s.id,
-                "type": s.type,
-                "value": f"{s.last.value} {s.unit}" if s.last else "-",
-                "status": s.state,
-            }
-            for p in d.parcels
-            for s in p.sensors
-        ]
+def preparar_base_de_datos() -> None:
+    """Crea las tablas y, si la base está vacía, los usuarios, parcelas y sensores."""
+    db.init_db()
+    with Session(db.engine) as session:
+        if session.exec(select(Parcel)).first() is None:
+            seed(session)
 
 
-def index() -> rx.Component:
-    return rx.container(
-        rx.vstack(
-            rx.heading("AgroTech · estado del backend", size="7"),
-            rx.text("Alertas abiertas: ", DashboardState.open_alerts),
-            rx.button("Actualizar", on_click=DashboardState.load),
-            rx.table.root(
-                rx.table.header(
-                    rx.table.row(
-                        rx.table.column_header_cell("Parcela"),
-                        rx.table.column_header_cell("Sensor"),
-                        rx.table.column_header_cell("Tipo"),
-                        rx.table.column_header_cell("Último valor"),
-                        rx.table.column_header_cell("Estado"),
-                    )
-                ),
-                rx.table.body(
-                    rx.foreach(
-                        DashboardState.rows,
-                        lambda r: rx.table.row(
-                            rx.table.cell(r["parcel"]),
-                            rx.table.cell(r["sensor"]),
-                            rx.table.cell(r["type"]),
-                            rx.table.cell(r["value"]),
-                            rx.table.cell(r["status"]),
-                        ),
-                    )
-                ),
-                width="100%",
-            ),
-            rx.link("Documentación de la API (Swagger)", href="http://localhost:8000/docs", is_external=True),
-            spacing="4",
-            padding_y="2em",
-        ),
-        on_mount=DashboardState.load,
-    )
+preparar_base_de_datos()
 
-
-app = rx.App(api_transformer=create_api())
-app.add_page(index, title="AgroTech")
+app = rx.App(
+    api_transformer=create_api(),
+    stylesheets=[FONT_URL, "/app.css"],
+    head_components=[rx.el.link(rel="icon", type="image/svg+xml", href="/tilth-simbolo.svg")],
+    style={"font_family": FONT["sans"]},
+)
+app.add_page(vistas.tablero, route="/", title="Tilth · Tus parcelas", on_load=Panel.cargar)
+app.add_page(vistas.entrar, route="/entrar", title="Tilth · Entrar")

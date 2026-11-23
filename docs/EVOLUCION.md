@@ -7,6 +7,8 @@ importante (normalmente, al fusionar un Pull Request).
 |---|---|---|---|
 | 2026-11-19 | Backend | Esqueleto inicial: modelos de datos, API REST con login JWT, histórico con filtros, alertas por umbral, resumen para el panel, WebSocket en tiempo real, simulador de sensores, datos de ejemplo, tests, licencia GPLv3 y documentación. | #1 |
 | 2026-11-23 | Backend | Alineación con la marca Tilth: estados ok/vigilar/alerta con rango "tempero", `GET /api/sensors/{id}/trend` (tendencia de 6 h), avisos con título y texto "Parcela · medida y valor · tendencia", y datos de ejemplo con las 6 parcelas de la landing. | #2 |
+| 2026-11-23 | Backend | Interfaz en Reflex con la marca Tilth: tablero de parcelas con tarjetas Surco (valor, estado, tendencia de 6 h), avisos, filtro por parcela, login para marcar avisos y actualización cada 5 s. | #3 |
+| 2026-11-23 | Backend | Despliegue con Docker: imagen única (web + API en el puerto 3000), `docker-compose.yml` con volumen para la base de datos, perfil `demo` con el simulador y guía en `docs/DESPLIEGUE.md`. | #4 |
 
 ## Problemas encontrados y cómo se resolvieron
 
@@ -18,3 +20,13 @@ importante (normalmente, al fusionar un Pull Request).
   significado de los umbrales.
 - **Base de datos antigua**: al añadir columnas, quien tenga un `agrotech.db`
   anterior debe borrarlo y volver a ejecutar `python -m backend.seed --history`.
+- **Rejillas responsivas**: en Reflex, `grid_template_columns` con valores por
+  breakpoint no se aplicaba en `rx.box`; se usan `rx.grid(columns={...})` y
+  `rx.flex(direction={...})`. Además el breakpoint `xl` de Radix empieza en
+  1640 px, así que las tres tarjetas por parcela usan `lg` (1280 px).
+- **URL pública en producción**: Reflex fija en el build las direcciones del
+  websocket (`REFLEX_API_URL`); si no se define, el navegador intenta conectar
+  a `localhost`. Está en `.env.example` y en la guía de despliegue.
+- **Dependencias nuevas de Reflex**: `rx.moment` instala `moment` y
+  `react-moment` la primera vez; hay que reiniciar `reflex run` si el servidor
+  de desarrollo estaba abierto (error 504 "Outdated Optimize Dep").

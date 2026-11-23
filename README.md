@@ -11,6 +11,10 @@ Tilth es una aplicación web de monitorización de sensores de suelo, clima y lu
 ```
 .
 ├── agrotech/           App Reflex (interfaz). Monta la API dentro con api_transformer
+│   ├── estado.py         Estado de la app: datos del tablero, sesión, avisos
+│   ├── vistas.py         Pantallas y piezas (tarjeta Surco, avisos, login)
+│   └── datos.py          De la base de datos a los textos que se muestran
+├── assets/             Logotipo y estilos globales de la app
 ├── backend/            Base de datos, API REST, alertas y WebSocket
 │   ├── models.py         Tablas: users, parcels, sensors, sensor_data, alerts
 │   ├── services.py       Lógica (guardar lecturas, alertas, histórico, resumen)
@@ -126,11 +130,13 @@ python -m backend.seed --history   # crea la BD con datos de ejemplo (6 parcelas
 
 ### Ejecución
 
+![Tablero de Tilth en el ordenador](docs/capturas/tablero-escritorio.png)
+
 ```bash
 reflex run
 ```
 
-- Web: http://localhost:3000
+- Web: http://localhost:3000. Tablero de parcelas con una tarjeta por sensor (valor, estado, tendencia de 6 h), avisos abiertos y filtro por parcela. Se actualiza solo cada 5 s. Para marcar avisos como vistos hay que entrar (`tecnico` / `tecnico123`).
 - API: http://localhost:8000/api/...
 - Documentación interactiva de la API (Swagger): http://localhost:8000/docs
 
