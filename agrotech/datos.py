@@ -7,12 +7,13 @@ No usa Reflex, así que se puede probar con pytest. Cada función devuelve
 diccionarios sencillos (TypedDict) con los textos ya formateados.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from typing import Optional, TypedDict
 
 from sqlmodel import Session, col, select
 
-from agrotech.graficas import surco_sin_rango_svg
+from agrotech.graficas import historico_svg, surco_sin_rango_svg
 from backend import services, texto
 from backend.models import Alert, Parcel, Sensor
 from marca.tokens import COLOR, ESTADO, surco_svg
@@ -265,3 +266,90 @@ def gestion(session: Session) -> list[FilaParcela]:
             )
         )
     return filas
+
+
+# --- Página de historial de un sensor ---------------------------------------
+
+
+class Historial(TypedDict):
+    existe: bool
+    nombre: str
+    etiqueta: str
+    svg: str
+    desde: str
+    hasta: str
+    minimo: str
+    media: str
+    maximo: str
+    lecturas: str
+    rango_texto: str
+    hay_datos: bool
+
+
+INTERVALOS = {"hour": "Últimas 48 horas · por horas", "day": "Últimos 30 días · por días"}
+
+
+def _fecha(iso_texto: str) -> datetime:
+    return datetime.fromisoformat(iso_texto.replace("Z", "+00:00"))
+
+
+def _etiqueta_fecha(dt: datetime, intervalo: str) -> str:
+    local = dt.astimezone(ZoneInfo("Europe/Madrid"))
+    return local.strftime("%d/%m %H:%M") if intervalo == "hour" else local.strftime("%d/%m")
+
+
+def historial(session: Session, sensor_id: str, intervalo: str = "hour") -> Historial:
+    """Media, mínimo y máximo de un sensor por hora o por día, con la gráfica ya dibujada."""
+    vacio: Historial = {
+        "existe": False, "nombre": "", "etiqueta": "", "svg": "", "desde": "", "hasta": "",
+        "minimo": "-", "media": "-", "maximo": "-", "lecturas": "0", "rango_texto": "", "hay_datos": False,
+    }
+    sensor = session.get(Sensor, sensor_id)
+    if sensor is None:
+        return vacio
+    intervalo = intervalo if intervalo in INTERVALOS else "hour"
+    parcela = session.get(Parcel, sensor.parcel_id)
+    st = services.stats(session, sensor, intervalo)
+    inicio, fin = _fecha(st.date_from), _fecha(st.date_to)
+    ancho_cubo = timedelta(hours=1) if intervalo == "hour" else timedelta(days=1)
+    total = (fin - inicio).total_seconds()
+
+    puntos = []
+    for b in st.buckets:
+        centro = _fecha(b.start) + ancho_cubo / 2
+        x = min(1.0, max(0.0, (centro - inicio).total_seconds() / total))
+        puntos.append((x, b.avg, b.min, b.max))
+
+    def cifra(v: float) -> str:
+        valor, unidad = valor_y_unidad(sensor, v)
+        return f"{valor} {unidad}".strip()
+
+    resultado: Historial = {
+        **vacio,
+        "existe": True,
+        "nombre": texto.label(sensor.type),
+        "etiqueta": f"SENSOR {sensor.id.upper()} · {(parcela.name if parcela else '').upper()}",
+        "desde": _etiqueta_fecha(inicio, intervalo),
+        "hasta": _etiqueta_fecha(fin, intervalo),
+        "lecturas": texto.fmt(st.count),
+    }
+    if sensor.range_low is not None and sensor.range_high is not None:
+        resultado["rango_texto"] = f"Tempero, {cifra(sensor.range_low)} a {cifra(sensor.range_high)}"
+    if not puntos:
+        return resultado
+
+    todos = [p[2] for p in puntos] + [p[3] for p in puntos]
+    rango = (sensor.range_low, sensor.range_high) if sensor.range_low is not None and sensor.range_high is not None else None
+    escala = _escala(todos, sensor)
+    ultimo_estado = services.state_of(sensor, puntos[-1][1])
+    resultado.update(
+        hay_datos=True,
+        minimo=cifra(st.min),
+        media=cifra(st.avg),
+        maximo=cifra(st.max),
+        svg=historico_svg(
+            puntos, escala, rango, lambda v: valor_y_unidad(sensor, v)[0],
+            color_final=ESTADO[ultimo_estado]["color"],
+        ),
+    )
+    return resultado

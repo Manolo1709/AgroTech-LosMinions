@@ -106,6 +106,10 @@ def cabecera() -> rx.Component:
 
 
 def tarjeta_sensor(t: datos.TarjetaSensor) -> rx.Component:
+    return rx.link(_tarjeta_sensor(t), href="/sensor/" + t["id"], underline="none", color="inherit", display="block", width="100%", class_name="tarjeta-enlace")
+
+
+def _tarjeta_sensor(t: datos.TarjetaSensor) -> rx.Component:
     return rx.box(
         rx.text(t["nombre"], style=surco_nombre),
         rx.text(t["etiqueta"], style={**surco_sensor, "margin_top": "4px"}),
@@ -138,6 +142,7 @@ def tarjeta_sensor(t: datos.TarjetaSensor) -> rx.Component:
             ),
             rx.fragment(),
         ),
+        rx.text("Ver historial →", style={**surco_eje, "margin_top": "10px", "justify_content": "flex-end"}),
         style={**tarjeta_surco, "max_width": "none", "width": "100%"},
     )
 

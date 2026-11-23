@@ -11,7 +11,7 @@ Las pantallas leen la base de datos con las funciones de backend/services.py.
 import reflex as rx
 from sqlmodel import Session, select
 
-from agrotech import gestion, vistas
+from agrotech import gestion, historial, vistas
 from agrotech.estado import Panel
 from agrotech.rutas import ruta
 from backend import db
@@ -40,3 +40,4 @@ app = rx.App(
 app.add_page(vistas.tablero, route="/", title="Tilth · Tus parcelas", on_load=Panel.cargar)
 app.add_page(vistas.entrar, route="/entrar", title="Tilth · Entrar")
 app.add_page(gestion.pagina, route="/gestion", title="Tilth · Gestión", on_load=gestion.Gestion.cargar_gestion)
+app.add_page(historial.pagina, route="/sensor/[sensor_id]", title="Tilth · Historial", on_load=historial.Historia.cargar_historial)

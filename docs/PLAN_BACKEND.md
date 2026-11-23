@@ -38,6 +38,11 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] Pantalla `/gestion` para el admin: crear, editar y borrar parcelas y sensores, y cambiar umbrales
 - [x] Lógica de alta/cambio/baja compartida entre API e interfaz (`backend/mantenimiento.py`)
 
+## Hecho (rama `feature/frontend-historial`)
+
+- [x] Página `/sensor/<id>` con media, mínimo y máximo por horas o por días (usa `/stats`)
+- [x] Las tarjetas de sensor llevan al historial
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
 - [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)

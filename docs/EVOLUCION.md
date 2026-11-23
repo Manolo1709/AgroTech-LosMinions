@@ -12,6 +12,7 @@ importante (normalmente, al fusionar un Pull Request).
 | 2026-11-23 | Backend | Histórico agregado: `GET /api/sensors/{id}/stats?interval=hour` (o `day`) con media, mínimo y máximo por hora o por día para gráficas de más de 6 h. | #5 |
 | 2026-11-23 | Backend | Gestión de parcelas y sensores solo para admin: crear, editar, borrar y cambiar umbrales (`POST/PATCH/DELETE /api/parcels` y `/api/sensors`), con validación y 3 tests nuevos. | #6 |
 | 2026-11-23 | Backend | Pantalla de gestión en la interfaz (`/gestion`, solo admin): parcelas, sensores y umbrales, con la misma lógica que la API. | #7 |
+| 2026-11-23 | Backend | Página de historial por sensor (`/sensor/<id>`): media, mínimo y máximo por horas o por días, con la franja de tempero. Cada tarjeta lleva a ella. | #8 |
 
 ## Problemas encontrados y cómo se resolvieron
 
