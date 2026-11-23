@@ -448,6 +448,23 @@ html.cargado .scrollcue svg{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 230m
 .grabado path{fill:none;stroke:var(--tinta);stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;stroke-dasharray:1 1;opacity:.82}
 .grabado .g-sombra,.grabado .g-campos{opacity:.55}
 .grabado .g-rio{stroke:var(--rio);opacity:.9}
+/* Sin barra de scroll lateral (se sigue pudiendo bajar con rueda, trackpad, teclado y dedo) */
+html{scrollbar-width:none;-ms-overflow-style:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
+/* Sin barra de scroll lateral: la posición ya la marca la línea verde de la barra de navegación */
+html{scrollbar-width:none;-ms-overflow-style:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
+/* Barra de scroll propia: carril fino a la derecha con marcas en cada sección */
+.barra-scroll{position:fixed;top:0;right:0;bottom:0;width:16px;z-index:70;mix-blend-mode:difference;opacity:0;transition:opacity .4s ease;cursor:pointer}
+.barra-scroll.vivo,.barra-scroll:hover{opacity:1}
+html.cargando .barra-scroll{display:none}
+.bs-pulgar{position:absolute;top:0;right:4px;width:3px;border-radius:3px;background:#f4f3e8;opacity:.6;cursor:grab;
+  transition:width .2s var(--ease-out),right .2s var(--ease-out),opacity .2s}
+.barra-scroll:hover .bs-pulgar,.barra-scroll.arrastra .bs-pulgar{width:6px;right:3px;opacity:.85}
+.barra-scroll.arrastra .bs-pulgar{cursor:grabbing}
+.bs-marcas i{position:absolute;right:4px;width:7px;height:1px;background:#f4f3e8;opacity:.45}
+@media (pointer:coarse){.barra-scroll{pointer-events:none;width:8px}}
+@media (prefers-reduced-motion:reduce){.barra-scroll,.bs-pulgar{transition:none}}
 /* Scroll suave con Lenis, como inversa.com */
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
@@ -1706,6 +1723,58 @@ html.lenis,html.lenis body{height:auto}
       pinta(0);
       ScrollTrigger.create({trigger:svg,start:'top 95%',end:'bottom bottom',onUpdate:function(s){pinta(s.progress);}});
     }else pinta(1);
+  })();
+
+  /* ---------- 3 · Barra de scroll propia ----------
+     Fina, en el borde derecho; aparece al moverse y se esconde sola. Marca dónde empieza cada sección,
+     se puede arrastrar y al pulsar el carril salta a ese punto. Con mix-blend-mode se ve clara sobre oscuro y oscura sobre crema. */
+  (function(){
+    var raiz=document.documentElement,bar=document.createElement('div');
+    bar.className='barra-scroll';bar.setAttribute('aria-hidden','true');
+    bar.innerHTML='<span class="bs-marcas"></span><i class="bs-pulgar"></i>';
+    document.body.appendChild(bar);
+    var pul=bar.querySelector('.bs-pulgar'),marcas=bar.querySelector('.bs-marcas');
+    var docH=0,vh=0,th=0,oculto=0,arrastre=null;
+    function medir(){
+      vh=innerHeight;docH=raiz.scrollHeight;th=Math.max(36,vh*vh/docH);pul.style.height=th+'px';
+      marcas.innerHTML=['hero','nombre','parcela','como','cierre'].map(function(id){
+        var el=document.getElementById(id);if(!el)return '';
+        var y=el.getBoundingClientRect().top+scrollY,f=y/Math.max(1,docH-vh);
+        return '<i style="top:'+(Math.min(f,1)*(vh-th)+th/2).toFixed(1)+'px"></i>';}).join('');
+      pintar();
+    }
+    function pintar(){
+      var max=Math.max(1,docH-vh),f=Math.min(Math.max(scrollY/max,0),1);
+      pul.style.transform='translateY('+(f*(vh-th)).toFixed(1)+'px)';
+    }
+    function despierta(){bar.classList.add('vivo');clearTimeout(oculto);oculto=setTimeout(function(){if(!arrastre&&!bar.matches(':hover'))bar.classList.remove('vivo');},1100);}
+    addEventListener('scroll',function(){pintar();despierta();},{passive:true});
+    addEventListener('resize',medir);
+    addEventListener('load',medir);
+    if(window.ScrollTrigger)ScrollTrigger.addEventListener('refresh',medir);
+    setTimeout(medir,300);
+    function ir(y,suave){
+      var L=window.__lenis;if(window.__tilthSalto)window.__tilthSalto(true);
+      if(L)L.scrollTo(y,suave?{duration:1.1,onComplete:function(){if(window.__tilthSalto)window.__tilthSalto(false);}}:{immediate:true});
+      else scrollTo(0,y);
+      if(!suave&&!L&&window.__tilthSalto)window.__tilthSalto(false);
+    }
+    pul.addEventListener('pointerdown',function(e){
+      if(raiz.classList.contains('cargando'))return;
+      e.preventDefault();e.stopPropagation();pul.setPointerCapture(e.pointerId);
+      arrastre={y:e.clientY,s:scrollY};bar.classList.add('arrastra','vivo');
+    });
+    pul.addEventListener('pointermove',function(e){
+      if(!arrastre)return;
+      var k=(docH-vh)/Math.max(1,vh-th);ir(arrastre.s+(e.clientY-arrastre.y)*k,false);
+    });
+    function suelta(){if(!arrastre)return;arrastre=null;bar.classList.remove('arrastra');if(window.__tilthSalto)window.__tilthSalto(false);despierta();}
+    pul.addEventListener('pointerup',suelta);pul.addEventListener('pointercancel',suelta);
+    bar.addEventListener('pointerdown',function(e){
+      if(e.target===pul||raiz.classList.contains('cargando'))return;
+      var f=Math.min(Math.max((e.clientY-th/2)/(vh-th),0),1);ir(f*(docH-vh),true);
+    });
+    bar.addEventListener('pointerenter',despierta);bar.addEventListener('pointerleave',despierta);
   })();
 })();
 </script>
