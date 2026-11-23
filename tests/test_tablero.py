@@ -93,3 +93,40 @@ def test_hace_y_palabras_de_estado():
     assert texto.estado_texto("ok", "temperatura") == "En su punto"
     assert texto.estado_texto("alerta", "temperatura", "LOW") == "Helada"
     assert texto.estado_texto("alerta", "raro", "HIGH") == "Alerta"
+
+
+def test_gestion_filas_para_formularios(session):
+    filas = datos.gestion(session)
+    assert [f["nombre"] for f in filas][:2] == ["Olivar", "Almendros"]
+    olivar = filas[0]
+    assert olivar["n_sensores"] == 3 and olivar["area"] == "3.1"
+    t001 = next(s for s in olivar["sensores"] if s["id"] == "t001")
+    # Números sin ceros de más; los límites que no existen salen vacíos.
+    assert (t001["umbral_bajo"], t001["umbral_alto"], t001["rango_bajo"], t001["rango_alto"]) == ("5", "35", "16", "28")
+    l001 = next(s for s in olivar["sensores"] if s["id"] == "l001")
+    assert l001["umbral_bajo"] == "" and l001["umbral_alto"] == "100000"
+
+
+def test_historial_de_un_sensor(session):
+    assert datos.historial(session, "no-existe")["existe"] is False
+    vacio = datos.historial(session, "hs001")
+    assert vacio["existe"] and not vacio["hay_datos"] and vacio["svg"] == ""
+
+    for horas, valor in [(30, 40), (29.5, 44), (5, 50), (4.5, 54), (0.5, 46)]:
+        lectura(session, "hs001", valor, horas_atras=horas)
+    h = datos.historial(session, "hs001", "hour")
+    assert h["hay_datos"] and h["svg"].startswith("<svg") and "tempero-h" in h["svg"]
+    assert (h["minimo"], h["maximo"], h["lecturas"]) == ("40 %", "54 %", "5")
+    assert h["media"] == "47 %"  # (40+44+50+54+46) / 5 = 46,8
+    assert h["rango_texto"] == "Tempero, 30 % a 60 %"
+
+    por_dia = datos.historial(session, "hs001", "day")
+    assert por_dia["lecturas"] == "5"
+    # Un periodo desconocido se trata como "hour".
+    assert datos.historial(session, "hs001", "mes")["lecturas"] == "5"
+
+
+def test_historial_de_luz_en_klux(session):
+    lectura(session, "l001", 82000, horas_atras=1)
+    h = datos.historial(session, "l001")
+    assert h["maximo"] == "82 klux" and h["rango_texto"] == ""

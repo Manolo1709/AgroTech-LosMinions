@@ -6,7 +6,7 @@
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 def iso(dt: datetime) -> str:
@@ -45,6 +45,52 @@ class SensorOut(BaseModel):
     threshold_high: Optional[float]
     range_low: Optional[float] = None
     range_high: Optional[float] = None
+
+
+class ParcelIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    location: str = Field("", max_length=120)
+    area_ha: Optional[float] = Field(None, gt=0, le=100000)
+
+
+class ParcelUpdate(BaseModel):
+    """Todos los campos son opcionales: solo cambia lo que se envía."""
+
+    name: Optional[str] = Field(None, min_length=1, max_length=80)
+    location: Optional[str] = Field(None, max_length=120)
+    area_ha: Optional[float] = Field(None, gt=0, le=100000)
+
+
+def _check_orden(low: Optional[float], high: Optional[float], nombre: str) -> None:
+    if low is not None and high is not None and low >= high:
+        raise ValueError(f"{nombre}: el mínimo debe ser menor que el máximo")
+
+
+class SensorUpdate(BaseModel):
+    """Cambios de un sensor. Para quitar un umbral, envía null."""
+
+    parcel_id: Optional[int] = None
+    type: Optional[str] = Field(None, min_length=1, max_length=40)
+    unit: Optional[str] = Field(None, min_length=1, max_length=12)
+    description: Optional[str] = Field(None, max_length=200)
+    threshold_low: Optional[float] = None
+    threshold_high: Optional[float] = None
+    range_low: Optional[float] = None
+    range_high: Optional[float] = None
+
+    @model_validator(mode="after")
+    def _orden(self):
+        _check_orden(self.threshold_low, self.threshold_high, "umbrales")
+        _check_orden(self.range_low, self.range_high, "rango bueno")
+        return self
+
+
+class SensorIn(SensorUpdate):
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{1,19}$", description="Identificador, p. ej. t007")
+    parcel_id: int
+    type: str = Field(min_length=1, max_length=40)
+    unit: str = Field(min_length=1, max_length=12)
+    description: str = Field("", max_length=200)
 
 
 class DataIn(BaseModel):

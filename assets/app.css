@@ -14,3 +14,9 @@ button, input { font-family: inherit; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* Las tarjetas de sensor llevan al historial: que se note que se pueden pulsar. */
+.tarjeta-enlace > div { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.tarjeta-enlace:hover > div { transform: translateY(-2px); }
+.tarjeta-enlace:focus-visible { outline: 2px solid #f4f3e8; outline-offset: 3px; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .tarjeta-enlace > div { transition: none; } .tarjeta-enlace:hover > div { transform: none; } }

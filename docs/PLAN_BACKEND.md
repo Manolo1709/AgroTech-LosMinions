@@ -33,12 +33,22 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] Actualización automática cada 5 s
 - [x] 22 tests (6 nuevos para lo que pinta la interfaz)
 
+## Hecho (rama `feature/frontend-gestion`)
+
+- [x] Pantalla `/gestion` para el admin: crear, editar y borrar parcelas y sensores, y cambiar umbrales
+- [x] Lógica de alta/cambio/baja compartida entre API e interfaz (`backend/mantenimiento.py`)
+
+## Hecho (rama `feature/frontend-historial`)
+
+- [x] Página `/sensor/<id>` con media, mínimo y máximo por horas o por días (usa `/stats`)
+- [x] Las tarjetas de sensor llevan al historial
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
 - [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)
 - [x] Acordar con frontend qué datos necesita cada pantalla y ajustar `/api/dashboard` (la tarjeta Surco sale de `/dashboard` y `/trend`)
 - [x] `feature/historico-agregado` · `GET /api/sensors/{id}/stats?interval=hour|day` (media, mín, máx) para gráficas de más de 6 h
-- [ ] `feature/crud-parcelas` · crear/editar/borrar parcelas y sensores, y cambiar umbrales (solo rol admin)
+- [x] `feature/crud-parcelas` · crear/editar/borrar parcelas y sensores, y cambiar umbrales (solo rol admin)
 
 ## Semana 2 (26 nov – 2 dic): robustez
 

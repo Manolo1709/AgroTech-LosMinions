@@ -48,6 +48,11 @@ class Panel(rx.State):
         return self.usuario != ""
 
     @rx.var
+    def es_admin(self) -> bool:
+        payload = decode_token(self.token) if self.token else None
+        return bool(payload and payload.get("role") == "admin")
+
+    @rx.var
     def hay_avisos(self) -> bool:
         return len(self.avisos) > 0
 
