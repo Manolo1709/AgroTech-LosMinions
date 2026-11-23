@@ -111,7 +111,8 @@ python -m venv .venv
 # Linux/macOS:  source .venv/bin/activate
 # Windows:      .venv\Scripts\activate
 pip install -r requirements.txt
-python -m backend.seed --history   # crea la BD con datos de ejemplo
+python -m backend.seed --history   # crea la BD con datos de ejemplo (6 parcelas, 18 sensores)
+# Si ya tenías un agrotech.db de una versión anterior, bórralo antes: han cambiado las tablas.
 ```
 
 ### Ejecución
@@ -163,7 +164,8 @@ Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). Las rutas que escriben
 | GET | `/api/parcels/{id}/sensors` | Sensores de una parcela |
 | POST | `/api/sensors/{sensor_id}/data` | Enviar una lectura (dispositivo o simulador) |
 | GET | `/api/sensors/{sensor_id}/data?from=&to=&limit=` | Histórico (más reciente primero) |
-| GET | `/api/dashboard` | Resumen: último valor y estado de cada sensor, alertas abiertas |
+| GET | `/api/sensors/{sensor_id}/trend?hours=6` | Tarjeta de sensor: 12 puntos de las últimas horas, cambio, frase de tendencia y rango bueno |
+| GET | `/api/dashboard` | Resumen: último valor, estado (`ok`, `vigilar`, `alerta`) y tendencia de cada sensor, y alertas abiertas |
 | GET | `/api/alerts?acknowledged=false` | Listar alertas |
 | POST | `/api/alerts/{id}/ack` | Marcar una alerta como reconocida |
 | WS | `/ws/parcels/{id}` | Lecturas y alertas de una parcela en tiempo real |
@@ -182,9 +184,9 @@ TOKEN=eyJhbGciOi...   # el access_token de arriba
 
 # 2. Parcelas y sensores
 curl http://localhost:8000/api/parcels
-# [{"id":1,"name":"Finca El Aguacate","location":"Motril (Granada)","sensor_count":4}, ...]
+# [{"id":1,"name":"Olivar","location":"Costa Tropical (Granada)","area_ha":3.1,"sensor_count":3}, ...]
 curl http://localhost:8000/api/parcels/1/sensors
-# [{"id":"t001","parcel_id":1,"type":"temperatura","unit":"ºC","threshold_low":5.0,"threshold_high":35.0, ...}, ...]
+# [{"id":"t001","parcel_id":1,"type":"temperatura","unit":"ºC","threshold_low":5.0,"threshold_high":35.0,"range_low":16.0,"range_high":28.0, ...}, ...]
 
 # 3. Enviar una lectura (timestamp y raw son opcionales)
 curl -X POST http://localhost:8000/api/sensors/t001/data \
@@ -193,18 +195,37 @@ curl -X POST http://localhost:8000/api/sensors/t001/data \
 # {"data":{"sensor_id":"t001","timestamp":"2026-11-19T12:34:56Z","type":"temperatura","value":23.7,"unit":"ºC"},"alert":null}
 
 # Si el valor sale del umbral, la respuesta trae la alerta creada:
-# "alert":{"id":1,"sensor_id":"t001","parcel_id":1,"type":"HIGH","message":"temperatura 40.0 ºC por encima del umbral 35.0 ºC", ...}
+# "alert":{"id":1,"sensor_id":"t001","parcel_id":1,"type":"HIGH","title":"Temperatura alta","message":"Olivar · Temperatura a 40 ºC.", ...}
 
 # 4. Histórico con filtros
 curl "http://localhost:8000/api/sensors/t001/data?from=2026-11-19T00:00:00Z&to=2026-11-19T23:59:59Z&limit=50"
 # [{"sensor_id":"t001","timestamp":"2026-11-19T12:34:56Z","type":"temperatura","value":23.7,"unit":"ºC"}, ...]
 
-# 5. Resumen para el panel
+# 5. Datos de la tarjeta de sensor (gráfica de 6 h, tendencia y rango bueno)
+curl "http://localhost:8000/api/sensors/hs006/trend?hours=6"
+# {"sensor_id":"hs006","type":"humedad_suelo","unit":"%","hours":6,"points":[{"timestamp":"...","value":25.1}, ...],
+#  "delta":-7,"direction":"baja","text":"Baja 7 puntos en las últimas 6 horas","range_low":30.0,"range_high":60.0,"state":"alerta"}
+
+# 6. Resumen para el panel
 curl http://localhost:8000/api/dashboard
 
-# 6. Reconocer una alerta
+# 7. Reconocer una alerta
 curl -X POST http://localhost:8000/api/alerts/1/ack -H "Authorization: Bearer $TOKEN"
 ```
+
+#### Estados de un sensor
+
+Cada sensor tiene dos pares de límites:
+
+- **Rango bueno ("tempero")**, `range_low` y `range_high`. Dentro de él, el estado es `ok`.
+- **Umbrales de alerta**, `threshold_low` y `threshold_high`, más amplios. Fuera de ellos el estado es `alerta` y se crea una alerta `LOW` o `HIGH`.
+- Entre los dos, el estado es `vigilar` y no hay alerta.
+
+Ejemplo, humedad del suelo: rango bueno 30–60 %, alerta por debajo de 20 % o por encima de 70 %. Al valor 25 % le corresponde `vigilar`.
+
+#### Avisos
+
+Cada alerta trae un título corto (`title`, p. ej. "Riego recomendado" o "Suelo encharcado") y un texto (`message`) con el formato *parcela · medida y valor · tendencia*: `Finca del sur · Humedad del suelo al 19 % y bajando 12 puntos en 6 h.`
 
 #### Tiempo real (WebSocket)
 

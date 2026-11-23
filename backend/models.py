@@ -28,6 +28,7 @@ class Parcel(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
     location: str = ""
+    area_ha: Optional[float] = None  # superficie en hectáreas (opcional)
 
 
 class Sensor(SQLModel, table=True):
@@ -38,8 +39,13 @@ class Sensor(SQLModel, table=True):
     type: str  # temperatura, humedad_suelo, luminosidad, humedad_ambiente...
     unit: str
     description: str = ""
+    # Umbrales de ALERTA: fuera de ellos se crea una alerta LOW/HIGH.
     threshold_low: Optional[float] = None
     threshold_high: Optional[float] = None
+    # Rango "tempero" (el bueno): dentro = "ok"; fuera pero sin pasar los
+    # umbrales = "vigilar". Es opcional; sin rango, solo hay ok/alerta.
+    range_low: Optional[float] = None
+    range_high: Optional[float] = None
 
 
 class SensorData(SQLModel, table=True):

@@ -1,9 +1,15 @@
 # AgroTech - Monitorización de parcelas
 # Copyright (C) 2026 Los Minions
 # SPDX-License-Identifier: GPL-3.0-or-later
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
-from simulator.model import SENSOR_PROFILES, simulated_value
+from backend import texto
+from simulator.model import SENSOR_BIAS, SENSOR_PROFILES, simulated_value
+
+
+def hace(horas: float) -> str:
+    t = datetime.now(timezone.utc) - timedelta(hours=horas)
+    return t.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def test_health(client):
@@ -21,12 +27,16 @@ def test_login_ok_y_mal(client):
 
 def test_parcelas_y_sensores(client):
     parcels = client.get("/api/parcels").json()
-    assert [p["id"] for p in parcels] == [1, 2]
-    assert parcels[0]["sensor_count"] == 4
+    # Las mismas 6 parcelas que la maqueta de la landing.
+    assert [p["name"] for p in parcels] == [
+        "Olivar", "Almendros", "Aguacates", "Maíz", "Tierra labrada", "Finca del sur",
+    ]
+    assert parcels[0]["sensor_count"] == 3 and parcels[0]["area_ha"] == 3.1
     sensors = client.get("/api/parcels/1/sensors").json()
-    assert {s["id"] for s in sensors} == {"t001", "hs001", "l001", "ha001"}
+    assert {s["id"] for s in sensors} == {"t001", "hs001", "l001"}
     t = next(s for s in sensors if s["id"] == "t001")
     assert t["unit"] == "ºC" and t["threshold_low"] == 5.0 and t["threshold_high"] == 35.0
+    assert t["range_low"] == 16.0 and t["range_high"] == 28.0
     assert client.get("/api/parcels/99/sensors").status_code == 404
 
 
@@ -71,10 +81,11 @@ def test_filtros_from_to_limit(client, auth):
 def test_alertas_low_high_y_reconocer(client, auth):
     r = client.post("/api/sensors/t001/data", json={"value": 40}, headers=auth).json()
     assert r["alert"]["type"] == "HIGH" and r["alert"]["parcel_id"] == 1
+    assert r["alert"]["title"] == "Temperatura alta"
     # Una segunda lectura alta no duplica la alerta abierta.
     assert client.post("/api/sensors/t001/data", json={"value": 41}, headers=auth).json()["alert"] is None
     r = client.post("/api/sensors/hs001/data", json={"value": 10}, headers=auth).json()
-    assert r["alert"]["type"] == "LOW"
+    assert r["alert"]["type"] == "LOW" and r["alert"]["title"] == "Riego recomendado"
 
     open_alerts = client.get("/api/alerts", params={"acknowledged": False}).json()
     assert len(open_alerts) == 2
@@ -84,16 +95,68 @@ def test_alertas_low_high_y_reconocer(client, auth):
     assert len(client.get("/api/alerts", params={"acknowledged": False}).json()) == 1
 
 
+def test_estado_ok_vigilar_alerta(client, auth):
+    # Rango bueno de temperatura 16-28 ºC, umbrales de alerta 5-35 ºC.
+    casos = {22: "ok", 31: "vigilar", 12: "vigilar", 40: "alerta", 2: "alerta"}
+    for valor, esperado in casos.items():
+        client.post("/api/sensors/t002/data", json={"value": valor, "timestamp": hace(0.01)}, headers=auth)
+        d = client.get("/api/dashboard").json()
+        t002 = next(s for p in d["parcels"] for s in p["sensors"] if s["id"] == "t002")
+        assert t002["state"] == esperado, valor
+    # "vigilar" no crea alerta; "alerta" sí (una por tipo mientras esté abierta).
+    tipos = sorted(a["type"] for a in client.get("/api/alerts").json())
+    assert tipos == ["HIGH", "LOW"]
+
+
 def test_dashboard(client, auth):
     client.post("/api/sensors/t001/data", json={"value": 22}, headers=auth)
     client.post("/api/sensors/hs001/data", json={"value": 5}, headers=auth)
     d = client.get("/api/dashboard").json()
     p1 = d["parcels"][0]
     by_id = {s["id"]: s for s in p1["sensors"]}
-    assert by_id["t001"]["status"] == "OK" and by_id["t001"]["last"]["value"] == 22
-    assert by_id["hs001"]["status"] == "LOW"
-    assert by_id["l001"]["status"] == "SIN_DATOS"
-    assert len(d["open_alerts"]) == 1
+    assert by_id["t001"]["status"] == "OK" and by_id["t001"]["state"] == "ok"
+    assert by_id["t001"]["last"]["value"] == 22
+    assert by_id["hs001"]["status"] == "LOW" and by_id["hs001"]["state"] == "alerta"
+    assert by_id["hs001"]["range_low"] == 30.0
+    assert by_id["l001"]["status"] == "SIN_DATOS" and by_id["l001"]["state"] == "sin_datos"
+    assert len(d["open_alerts"]) == 1 and d["open_alerts"][0]["title"] == "Riego recomendado"
+
+
+def test_tendencia_sube_y_baja(client, auth):
+    # Humedad del suelo subiendo 6 puntos en 6 horas.
+    for h, v in [(5.5, 40), (4.5, 42), (3.5, 43), (2.5, 44), (1.5, 45), (0.5, 46)]:
+        client.post("/api/sensors/hs002/data", json={"value": v, "timestamp": hace(h)}, headers=auth)
+    t = client.get("/api/sensors/hs002/trend").json()
+    assert t["direction"] == "sube" and t["delta"] == 6
+    assert t["text"] == "Sube 6 puntos en las últimas 6 horas"
+    assert t["state"] == "ok" and t["range_low"] == 30.0 and t["range_high"] == 60.0
+    assert 2 <= len(t["points"]) <= 12
+    assert t["points"][0]["value"] < t["points"][-1]["value"]
+
+    # Temperatura bajando 4 ºC.
+    for h, v in [(5.5, 26), (0.5, 22)]:
+        client.post("/api/sensors/t002/data", json={"value": v, "timestamp": hace(h)}, headers=auth)
+    t = client.get("/api/sensors/t002/trend").json()
+    assert t["direction"] == "baja" and t["text"] == "Baja 4 ºC en las últimas 6 horas"
+
+
+def test_tendencia_estable_y_sin_datos(client, auth):
+    assert client.get("/api/sensors/l003/trend").json()["direction"] == "sin_datos"
+    for h in (5, 3, 1):
+        client.post("/api/sensors/hs003/data", json={"value": 45, "timestamp": hace(h)}, headers=auth)
+    t = client.get("/api/sensors/hs003/trend").json()
+    assert t["direction"] == "estable" and t["text"] == "Estable en las últimas 6 horas"
+    assert client.get("/api/sensors/nope/trend").status_code == 404
+    assert client.get("/api/sensors/hs003/trend", params={"hours": 0}).status_code == 422
+
+
+def test_aviso_con_parcela_valor_y_tendencia(client, auth):
+    # Finca del sur (parcela 6): humedad del suelo cayendo de 31 a 19 %.
+    for h, v in [(5.5, 31), (3, 26), (1, 22)]:
+        client.post("/api/sensors/hs006/data", json={"value": v, "timestamp": hace(h)}, headers=auth)
+    r = client.post("/api/sensors/hs006/data", json={"value": 19, "timestamp": hace(0)}, headers=auth).json()
+    assert r["alert"]["title"] == "Riego recomendado"
+    assert r["alert"]["message"] == "Finca del sur · Humedad del suelo al 19 % y bajando 12 puntos en 6 h."
 
 
 def test_websocket_recibe_lecturas(client, auth):
@@ -103,7 +166,15 @@ def test_websocket_recibe_lecturas(client, auth):
         msg = ws.receive_json()
         assert msg["event"] == "data"
         assert msg["data"]["sensor_id"] == "t001"
-        assert msg["alert"]["type"] == "HIGH"
+        assert msg["alert"]["type"] == "HIGH" and msg["alert"]["title"] == "Temperatura alta"
+
+
+def test_textos_en_espanol():
+    assert texto.fmt(23.4) == "23,4" and texto.fmt(41.0) == "41" and texto.fmt(82000.4) == "82 000"
+    assert texto.with_unit(17.9, "%") == "18 %" and texto.with_unit(31.6, "ºC") == "31,6 ºC"
+    assert texto.trend_sentence("sube", 1, "%", 6) == "Sube 1 punto en las últimas 6 horas"
+    assert texto.alert_title("HIGH", "humedad_suelo") == "Suelo encharcado"
+    assert texto.alert_title("LOW", "algo_raro") == "Algo raro baja"
 
 
 def test_simulador_valores_en_rango():
@@ -112,3 +183,12 @@ def test_simulador_valores_en_rango():
         v = simulated_value(kind, t)
         assert p["min"] <= v <= p["max"]
     assert simulated_value("luminosidad", datetime(2026, 7, 1, 2, 0)) == 0
+
+
+def test_simulador_parcelas_con_estados_distintos():
+    # La finca del sur está seca y la tierra labrada encharcada, a cualquier hora.
+    for hora in (3, 9, 15, 21):
+        t = datetime(2026, 7, 1, hora, 0)
+        seca = simulated_value("humedad_suelo", t, bias=SENSOR_BIAS["hs006"])
+        encharcada = simulated_value("humedad_suelo", t, bias=SENSOR_BIAS["hs005"])
+        assert seca < 30 and encharcada > 60

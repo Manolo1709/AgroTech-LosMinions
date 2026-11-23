@@ -18,11 +18,19 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] Datos de ejemplo (`python -m backend.seed --history`)
 - [x] 10 tests con pytest, licencia GPLv3, README con ejemplos, arquitectura
 
+## Hecho (PR #2, rama `feature/alineacion-diseno`)
+
+- [x] Estados ok / vigilar / alerta con rango "tempero" por sensor
+- [x] `GET /api/sensors/{id}/trend?hours=6`: 12 puntos, cambio y frase lista
+- [x] Avisos con título y texto "Parcela · medida y valor · tendencia"
+- [x] Datos de ejemplo con las 6 parcelas de la landing y sensores en distintos estados
+- [x] 16 tests
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
-- [ ] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (el fichero está preparado en la carpeta del proyecto)
-- [ ] Acordar con frontend qué datos necesita cada pantalla y ajustar `/api/dashboard`
-- [ ] `feature/historico-agregado` · `GET /api/sensors/{id}/stats?interval=hour|day` (media, mín, máx) para gráficas rápidas
+- [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)
+- [x] Acordar con frontend qué datos necesita cada pantalla y ajustar `/api/dashboard` (la tarjeta Surco sale de `/dashboard` y `/trend`)
+- [ ] `feature/historico-agregado` · `GET /api/sensors/{id}/stats?interval=hour|day` (media, mín, máx) para gráficas de más de 6 h
 - [ ] `feature/crud-parcelas` · crear/editar/borrar parcelas y sensores, y cambiar umbrales (solo rol admin)
 
 ## Semana 2 (26 nov – 2 dic): robustez

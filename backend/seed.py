@@ -17,7 +17,7 @@ from backend import db
 from backend.models import Parcel, Sensor, User
 from backend.security import hash_password
 from backend.services import add_reading
-from simulator.model import SENSOR_PROFILES, simulated_value
+from simulator.model import SENSOR_BIAS, SENSOR_PROFILES, simulated_value
 
 USERS = [
     ("admin", "admin123", "admin"),
@@ -25,21 +25,23 @@ USERS = [
     ("simulador", "simulador123", "tecnico"),
 ]
 
+# Las 6 parcelas de la maqueta de la landing: id, nombre, superficie (ha)
 PARCELS = [
-    (1, "Finca El Aguacate", "Motril (Granada)"),
-    (2, "Invernadero La Chirimoya", "Almuñécar (Granada)"),
+    (1, "Olivar", 3.1),
+    (2, "Almendros", 2.2),
+    (3, "Aguacates", 1.6),
+    (4, "Maíz", 2.8),
+    (5, "Tierra labrada", 2.4),
+    (6, "Finca del sur", 1.7),
 ]
+LOCATION = "Costa Tropical (Granada)"
 
-# id, parcela, tipo  (unidad, descripción y umbrales salen del perfil)
+# Cada parcela lleva 3 sensores: temperatura (t), humedad del suelo (hs) y luz (l).
+# Ids: t001..t006, hs001..hs006, l001..l006 (el número es el de la parcela).
 SENSORS = [
-    ("t001", 1, "temperatura"),
-    ("hs001", 1, "humedad_suelo"),
-    ("l001", 1, "luminosidad"),
-    ("ha001", 1, "humedad_ambiente"),
-    ("t002", 2, "temperatura"),
-    ("hs002", 2, "humedad_suelo"),
-    ("l002", 2, "luminosidad"),
-    ("ha002", 2, "humedad_ambiente"),
+    (f"{prefix}{pid:03d}", pid, kind)
+    for pid, _, _ in PARCELS
+    for prefix, kind in (("t", "temperatura"), ("hs", "humedad_suelo"), ("l", "luminosidad"))
 ]
 
 
@@ -47,9 +49,9 @@ def seed(session: Session) -> None:
     for username, password, role in USERS:
         if not session.exec(select(User).where(User.username == username)).first():
             session.add(User(username=username, password_hash=hash_password(password), role=role))
-    for pid, name, location in PARCELS:
+    for pid, name, area in PARCELS:
         if session.get(Parcel, pid) is None:
-            session.add(Parcel(id=pid, name=name, location=location))
+            session.add(Parcel(id=pid, name=name, location=LOCATION, area_ha=area))
     session.commit()
     for sid, pid, kind in SENSORS:
         if session.get(Sensor, sid) is None:
@@ -63,6 +65,8 @@ def seed(session: Session) -> None:
                     description=prof["description"],
                     threshold_low=prof["low"],
                     threshold_high=prof["high"],
+                    range_low=prof["range_low"],
+                    range_high=prof["range_high"],
                 )
             )
     session.commit()
@@ -75,7 +79,9 @@ def seed_history(session: Session, hours: int = 24, step_minutes: int = 15) -> i
     for sensor in session.exec(select(Sensor)).all():
         t = now - timedelta(hours=hours)
         while t <= now:
-            add_reading(session, sensor, simulated_value(sensor.type, t), timestamp=t)
+            add_reading(
+                session, sensor, simulated_value(sensor.type, t, bias=SENSOR_BIAS.get(sensor.id, 0.0)), timestamp=t
+            )
             t += timedelta(minutes=step_minutes)
             n += 1
     return n

@@ -31,6 +31,7 @@ class ParcelOut(BaseModel):
     id: int
     name: str
     location: str
+    area_ha: Optional[float] = None
     sensor_count: int = 0
 
 
@@ -42,6 +43,8 @@ class SensorOut(BaseModel):
     description: str
     threshold_low: Optional[float]
     threshold_high: Optional[float]
+    range_low: Optional[float] = None
+    range_high: Optional[float] = None
 
 
 class DataIn(BaseModel):
@@ -68,6 +71,9 @@ class AlertOut(BaseModel):
     parcel_id: Optional[int] = None
     timestamp: str
     type: str
+    # Título corto del aviso, p. ej. "Riego recomendado".
+    title: str
+    # Texto del aviso, p. ej. "Finca del sur · Humedad del suelo al 19 % y bajando 12 puntos en 6 h."
     message: str
     value: Optional[float]
     acknowledged: bool
@@ -78,18 +84,47 @@ class DataPostOut(BaseModel):
     alert: Optional[AlertOut] = None
 
 
+class TrendPoint(BaseModel):
+    timestamp: str
+    value: float
+
+
+class TrendOut(BaseModel):
+    """Datos de la tarjeta de sensor: últimas horas, cambio y rango bueno."""
+
+    sensor_id: str
+    type: str
+    unit: str
+    hours: int
+    points: list[TrendPoint]
+    delta: Optional[float] = None
+    direction: str = Field(description="sube, baja, estable o sin_datos")
+    text: str = Field(description='Frase lista para mostrar, p. ej. "Sube 3 puntos en las últimas 6 horas"')
+    range_low: Optional[float] = None
+    range_high: Optional[float] = None
+    state: str = Field(description="ok, vigilar, alerta o sin_datos")
+
+
 class SensorSummary(BaseModel):
     id: str
     type: str
     unit: str
     last: Optional[DataOut] = None
+    # Estado de la tarjeta: ok, vigilar, alerta o sin_datos.
+    state: str = "sin_datos"
+    # Estado por umbrales: OK, LOW, HIGH o SIN_DATOS.
     status: str = Field(description="OK, LOW, HIGH o SIN_DATOS")
+    range_low: Optional[float] = None
+    range_high: Optional[float] = None
+    delta: Optional[float] = None
+    trend_text: str = ""
 
 
 class ParcelSummary(BaseModel):
     id: int
     name: str
     location: str
+    area_ha: Optional[float] = None
     sensors: list[SensorSummary]
 
 
