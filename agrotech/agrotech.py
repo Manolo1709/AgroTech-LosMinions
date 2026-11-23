@@ -13,6 +13,7 @@ from sqlmodel import Session, select
 
 from agrotech import vistas
 from agrotech.estado import Panel
+from agrotech.rutas import ruta
 from backend import db
 from backend.api import create_api
 from backend.models import Parcel
@@ -33,7 +34,7 @@ preparar_base_de_datos()
 app = rx.App(
     api_transformer=create_api(),
     stylesheets=[FONT_URL, "/app.css"],
-    head_components=[rx.el.link(rel="icon", type="image/svg+xml", href="/tilth-simbolo.svg")],
+    head_components=[rx.el.link(rel="icon", type="image/svg+xml", href=ruta("/tilth-simbolo.svg"))],
     style={"font_family": FONT["sans"]},
 )
 app.add_page(vistas.tablero, route="/", title="Tilth · Tus parcelas", on_load=Panel.cargar)

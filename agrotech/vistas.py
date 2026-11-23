@@ -7,6 +7,7 @@ import reflex as rx
 
 from agrotech import datos
 from agrotech.estado import Panel
+from agrotech.rutas import ruta
 from marca.tokens import (
     COLOR,
     EASE_OUT,
@@ -65,7 +66,7 @@ boton_primario_pequeno = {**boton_primario, "min_height": "44px", "padding": "0.
 def cabecera() -> rx.Component:
     return rx.hstack(
         rx.link(
-            rx.image(src="/tilth-logo-fondo-oscuro.svg", alt="Tilth", height="28px", width="auto"),
+            rx.image(src=ruta("/tilth-logo-fondo-oscuro.svg"), alt="Tilth", height="28px", width="auto"),
             href="/",
             underline="none",
         ),
@@ -377,7 +378,7 @@ def entrar() -> rx.Component:
     return rx.center(
         rx.box(
             rx.link(
-                rx.image(src="/tilth-logo-fondo-oscuro.svg", alt="Tilth", height="32px", width="auto"),
+                rx.image(src=ruta("/tilth-logo-fondo-oscuro.svg"), alt="Tilth", height="32px", width="auto"),
                 href="/",
                 underline="none",
             ),
