@@ -26,6 +26,13 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] Datos de ejemplo con las 6 parcelas de la landing y sensores en distintos estados
 - [x] 16 tests
 
+## Hecho (PR #3, rama `feature/frontend-reflex`)
+
+- [x] Tablero en Reflex con la marca Tilth: resumen, filtro por parcela, tarjetas Surco, avisos
+- [x] Login en `/entrar` y botón para marcar avisos como vistos
+- [x] Actualización automática cada 5 s
+- [x] 22 tests (6 nuevos para lo que pinta la interfaz)
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
 - [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)
