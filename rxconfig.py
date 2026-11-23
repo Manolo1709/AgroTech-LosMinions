@@ -13,6 +13,8 @@ config = rx.Config(
     db_url=backend_config.DATABASE_URL,
     # URL pública de la app (ver docs/DESPLIEGUE.md). Vacía = localhost.
     api_url=os.environ.get("REFLEX_API_URL") or "http://localhost:3000",
+    # Ruta bajo la que cuelga la interfaz (p. ej. /app si la landing ocupa la raíz).
+    frontend_path=os.environ.get("AGRO_FRONTEND_PATH", ""),
     show_built_with_reflex=False,
     plugins=[
         rx.plugins.SitemapPlugin(),

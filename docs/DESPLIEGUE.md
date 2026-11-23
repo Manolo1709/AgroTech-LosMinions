@@ -40,6 +40,13 @@ Pon delante un proxy que reenvíe **todo** (incluido WebSocket `/_event`) al pue
 Caddy (`tilth.midominio.com { reverse_proxy localhost:3000 }`), nginx o Cloudflare.
 Usa entonces `REFLEX_API_URL=https://tilth.midominio.com`.
 
+## Landing y app en el mismo dominio
+
+Con `AGRO_FRONTEND_PATH=/app` en `.env` la interfaz cuelga de `/app` y la raíz queda libre
+para la landing. Un nginx delante reparte: la landing (carpeta `landing/`) en `/` y al
+puerto 3000 `/app`, `/_event` (websocket), `/api`, `/ws`, `/_upload`, `/ping` y `/_health`.
+`REFLEX_API_URL` sigue siendo la URL del dominio sin `/app`.
+
 ## 4. Antes de la entrega
 
 - Cambia las contraseñas de ejemplo (`admin123`, `tecnico123`, `simulador123`) o no expongas el login.
