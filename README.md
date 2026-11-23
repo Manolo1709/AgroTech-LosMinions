@@ -36,18 +36,13 @@ Tilth es una aplicación web de monitorización de sensores de suelo, clima y lu
 
 La landing es un prototipo en un solo `index.html`, con *scrollytelling*:
 
-0. **Pantalla de carga:** el logo a color y una barra que se llena (mínimo 3 s). Hasta que no están el vídeo, las imágenes, las fuentes y la maqueta 3D no se puede bajar; al terminar, el logo se funde en su versión recortada y aparece «Desliza».
 1. **Hero:** el logo es una ventana a la tierra. Al hacer scroll, el vídeo avanza y la cámara sube hasta Sierra Nevada.
 2. **El nombre:** explicación de *tilth*. La hoja del logo pasa por varias tierras hasta quedarse en verde.
 3. **«Si el suelo hablara…»:** maqueta 3D de una finca simulada (olivar, almendros, aguacates, maíz, tierra labrada y una finca seca) en three.js.
    - Al pasar el ratón por una parcela, se levanta y muestra su lectura; al hacer clic, sube girando 180° y abre un panel con humedad, temperatura y luz.
-   - Un control de **hora en la finca** (5:00–23:00) mueve el sol, la luz y las sombras (de noche, luz de luna), y las lecturas simuladas de temperatura y luz siguen la hora.
    - Al hacer scroll, la cámara pasa a vista cenital y la finca se convierte en un mapa de humedad con la cifra de cada parcela. Aparece el remate *«ahora lo hace.»* y cada parcela "piensa" en voz alta con un globo de pensamiento (una de ellas encharcada, otra seca).
 4. **Y si se queja, te avisa:** el globo de la finca seca vuela hasta un iPhone 17 Pro y se convierte en una notificación real de la app, sobre una pantalla de bloqueo de iOS 26. Esta secuencia va por tiempo (2,2 s), no por scroll: se ve entera aunque se baje rápido.
-5. **Cómo funciona:** mide, compara y avisa, contado con una tarjeta de sensor de la app (la finca del sur): la lectura llega en directo, baja del umbral del tempero, cambia de estado y se crea el aviso, que se puede marcar como visto.
-6. **Cierre:** el lema, los botones para probar la demo y ver el código, y un grabado en línea fina de la Vega de Granada con Sierra Nevada que se dibuja con el scroll.
-
-**Navegación:** en el hero ocupa todo el ancho con el logotipo completo; en el resto se recoge en una píldora centrada con solo la hoja. El logo lleva a «La tierra, en su punto.», no a la pantalla de carga.
+5. **Cierre:** el lema y los botones para probar la demo y ver el código.
 
 Cada paso entre secciones tiene su propia transición. El scroll es suave y continuo (Lenis, como en [inversa.com](https://inversa.com), la web en la que se inspira el estilo), con dos paradas suaves en la finca: la vista de campo con «Si el suelo hablara…» y la vista de datos con los globos. Al llegar a una parada, la inercia del gesto no cuenta: para seguir hace falta un gesto nuevo.
 
@@ -76,10 +71,6 @@ python3 -m http.server 8080
 | Paradas suaves en la finca | `PARADAS` (fracción del recorrido de la finca: `[0.005, 0.47]`) |
 | Duración de la secuencia del aviso en el móvil | `AVISO_S` (segundos) y su disparo en `pnS` |
 | Largo de la sección de la finca | `.p3d` (CSS, `600vh`) |
-| Duración mínima de la pantalla de carga | `CARGA_MIN` (ms) |
-| Velocidad del cambio de la barra de navegación | `--nav-d` y `--nav-e` en `.hdr` |
-| Lecturas según la hora del día | `ajustaHora()` y `ponerHora()` |
-| Historia de «Cómo funciona» (valores, umbral, aviso) | `V0`, `V1`, `LO` en el bloque «Cómo funciona» del script final |
 | Recorrido extra de "El nombre" | `--hold` (CSS, `120vh`) |
 | Ritmo de la hoja de tierras | `STEPS` |
 | Fincas de la maqueta (posición y tamaño) | `FINCAS` |
@@ -179,6 +170,7 @@ Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). Las rutas que escriben
 | GET | `/api/parcels/{id}/sensors` | Sensores de una parcela |
 | POST | `/api/sensors/{sensor_id}/data` | Enviar una lectura (dispositivo o simulador) |
 | GET | `/api/sensors/{sensor_id}/data?from=&to=&limit=` | Histórico (más reciente primero) |
+| GET | `/api/sensors/{sensor_id}/stats?interval=hour&from=&to=` | Media, mínimo y máximo por hora o por día (por defecto 48 h o 30 días); máximo 31 o 366 días |
 | GET | `/api/sensors/{sensor_id}/trend?hours=6` | Tarjeta de sensor: 12 puntos de las últimas horas, cambio, frase de tendencia y rango bueno |
 | GET | `/api/dashboard` | Resumen: último valor, estado (`ok`, `vigilar`, `alerta`) y tendencia de cada sensor, y alertas abiertas |
 | GET | `/api/alerts?acknowledged=false` | Listar alertas |
@@ -218,6 +210,9 @@ curl "http://localhost:8000/api/sensors/t001/data?from=2026-11-19T00:00:00Z&to=2
 
 # 5. Datos de la tarjeta de sensor (gráfica de 6 h, tendencia y rango bueno)
 curl "http://localhost:8000/api/sensors/hs006/trend?hours=6"
+
+# Media, mínimo y máximo por hora (últimas 48 h) o por día
+curl "http://localhost:8000/api/sensors/hs006/stats?interval=hour"
 # {"sensor_id":"hs006","type":"humedad_suelo","unit":"%","hours":6,"points":[{"timestamp":"...","value":25.1}, ...],
 #  "delta":-7,"direction":"baja","text":"Baja 7 puntos en las últimas 6 horas","range_low":30.0,"range_high":60.0,"state":"alerta"}
 

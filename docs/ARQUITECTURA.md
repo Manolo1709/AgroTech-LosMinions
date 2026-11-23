@@ -58,6 +58,7 @@ hay dos servidores que coordinar. La API también se puede arrancar sola con
 | **Tres estados (ok / vigilar / alerta)** | Es lo que dibuja la tarjeta "Surco" de la marca. Cada sensor tiene un rango bueno ("tempero", `range_low`/`range_high`) y unos umbrales de alerta más amplios (`threshold_low`/`threshold_high`). Dentro del rango: ok. Fuera del rango pero dentro de los umbrales: vigilar (no hay alerta). Fuera de los umbrales: alerta. | Solo ok/alerta; la tarjeta no tendría término medio. |
 | **Tendencia calculada en el servidor** | `GET /api/sensors/{id}/trend` devuelve 12 puntos de las últimas horas, el cambio y la frase lista ("Sube 3 puntos en las últimas 6 horas"). Así la web y la app móvil enseñan lo mismo y el frontend solo dibuja. | Que cada pantalla calcule la tendencia con el histórico. |
 | **Avisos con título y texto** | Siguen la guía de marca: título corto ("Riego recomendado") y texto "Parcela · medida y valor · tendencia". El título se calcula al servir la alerta; el texto se guarda en `alerts.message`. | Guardar solo un mensaje genérico. |
+| **Histórico agregado en Python** | `GET /api/sensors/{id}/stats` agrupa por hora o por día UTC con `services.stats`, con rango máximo (31 o 366 días) para acotar la consulta. Sirve igual en SQLite y PostgreSQL. | Agrupar con funciones SQL de fecha, que cambian según el motor. |
 | **WebSocket en memoria** | Basta con un proceso; sin Redis ni broker. | Redis pub/sub si se escalara a varios procesos. |
 
 ## Modelo de datos
@@ -70,7 +71,7 @@ Sigue el de las bases técnicas, con los añadidos marcados (+).
 - **sensor_data**(id, sensor_id → sensors, timestamp, value, raw JSON opcional) · índices por sensor y fecha
 - **alerts**(id, sensor_id → sensors, timestamp, type LOW/HIGH, message, value (+), acknowledged)
 
-`/api/alerts`, `/api/alerts/{id}/ack` y `/api/sensors/{id}/trend` (+) no están en la lista orientativa de
+`/api/alerts`, `/api/alerts/{id}/ack`, `/api/sensors/{id}/trend` y `/api/sensors/{id}/stats` (+) no están en la lista orientativa de
 las bases, pero hacen falta para poder marcar alertas como reconocidas.
 
 ## Flujo de una lectura

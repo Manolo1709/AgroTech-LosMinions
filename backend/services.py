@@ -21,6 +21,8 @@ from backend.schemas import (
     DataOut,
     ParcelSummary,
     SensorSummary,
+    StatsBucket,
+    StatsOut,
     TrendOut,
     TrendPoint,
     iso,
@@ -234,6 +236,76 @@ def history(
         q = q.where(SensorData.timestamp <= to_utc(date_to))
     q = q.order_by(col(SensorData.timestamp).desc(), col(SensorData.id).desc()).limit(limit)
     return [data_out(r, sensor) for r in session.exec(q)]
+
+
+STATS_DEFAULT_SPAN = {"hour": timedelta(hours=48), "day": timedelta(days=30)}
+STATS_MAX_SPAN = {"hour": timedelta(days=31), "day": timedelta(days=366)}
+
+
+def stats(
+    session: Session,
+    sensor: Sensor,
+    interval: str = "hour",
+    date_from: Optional[datetime] = None,
+    date_to: Optional[datetime] = None,
+) -> StatsOut:
+    """Media, mínimo y máximo por hora (`hour`) o por día UTC (`day`).
+
+    Sin fechas: últimas 48 h por horas, o últimos 30 días por días. Las horas o
+    días sin lecturas no aparecen. Se agrupa en Python para no depender del motor
+    de base de datos.
+    """
+    if interval not in STATS_DEFAULT_SPAN:
+        raise ValueError("interval debe ser 'hour' o 'day'")
+    end = to_utc(date_to) if date_to else datetime.now(timezone.utc)
+    start = to_utc(date_from) if date_from else end - STATS_DEFAULT_SPAN[interval]
+    if start > end:
+        raise ValueError("'from' no puede ser posterior a 'to'")
+    if end - start > STATS_MAX_SPAN[interval]:
+        raise ValueError(f"El rango máximo por {interval} es {STATS_MAX_SPAN[interval].days} días")
+
+    rows = session.exec(
+        select(SensorData.timestamp, SensorData.value)
+        .where(
+            SensorData.sensor_id == sensor.id,
+            SensorData.timestamp >= start,
+            SensorData.timestamp <= end,
+        )
+        .order_by(col(SensorData.timestamp).asc())
+    ).all()
+
+    groups: dict[datetime, list[float]] = {}
+    for ts, value in rows:
+        ts = to_utc(ts)
+        key = ts.replace(minute=0, second=0, microsecond=0)
+        if interval == "day":
+            key = key.replace(hour=0)
+        groups.setdefault(key, []).append(value)
+
+    buckets = [
+        StatsBucket(
+            start=iso(key),
+            count=len(v),
+            avg=round(sum(v) / len(v), 2),
+            min=min(v),
+            max=max(v),
+        )
+        for key, v in sorted(groups.items())
+    ]
+    values = [value for _, value in rows]
+    return StatsOut(
+        sensor_id=sensor.id,
+        type=sensor.type,
+        unit=sensor.unit,
+        interval=interval,
+        date_from=iso(start),
+        date_to=iso(end),
+        count=len(values),
+        avg=round(sum(values) / len(values), 2) if values else None,
+        min=min(values) if values else None,
+        max=max(values) if values else None,
+        buckets=buckets,
+    )
 
 
 def last_reading(session: Session, sensor: Sensor) -> Optional[SensorData]:

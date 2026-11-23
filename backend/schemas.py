@@ -89,6 +89,32 @@ class TrendPoint(BaseModel):
     value: float
 
 
+class StatsBucket(BaseModel):
+    """Resumen de las lecturas de una hora o de un día."""
+
+    start: str
+    count: int
+    avg: float
+    min: float
+    max: float
+
+
+class StatsOut(BaseModel):
+    """Media, mínimo y máximo por hora o por día (para gráficas de más de 6 h)."""
+
+    sensor_id: str
+    type: str
+    unit: str
+    interval: str
+    date_from: str
+    date_to: str
+    count: int
+    avg: Optional[float] = None
+    min: Optional[float] = None
+    max: Optional[float] = None
+    buckets: list[StatsBucket]
+
+
 class TrendOut(BaseModel):
     """Datos de la tarjeta de sensor: últimas horas, cambio y rango bueno."""
 

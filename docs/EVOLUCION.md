@@ -9,6 +9,7 @@ importante (normalmente, al fusionar un Pull Request).
 | 2026-11-23 | Backend | Alineación con la marca Tilth: estados ok/vigilar/alerta con rango "tempero", `GET /api/sensors/{id}/trend` (tendencia de 6 h), avisos con título y texto "Parcela · medida y valor · tendencia", y datos de ejemplo con las 6 parcelas de la landing. | #2 |
 | 2026-11-23 | Backend | Interfaz en Reflex con la marca Tilth: tablero de parcelas con tarjetas Surco (valor, estado, tendencia de 6 h), avisos, filtro por parcela, login para marcar avisos y actualización cada 5 s. | #3 |
 | 2026-11-23 | Backend | Despliegue con Docker: imagen única (web + API en el puerto 3000), `docker-compose.yml` con volumen para la base de datos, perfil `demo` con el simulador y guía en `docs/DESPLIEGUE.md`. | #4 |
+| 2026-11-23 | Backend | Histórico agregado: `GET /api/sensors/{id}/stats?interval=hour` (o `day`) con media, mínimo y máximo por hora o por día para gráficas de más de 6 h. | #5 |
 
 ## Problemas encontrados y cómo se resolvieron
 

@@ -150,6 +150,36 @@ def test_tendencia_estable_y_sin_datos(client, auth):
     assert client.get("/api/sensors/hs003/trend", params={"hours": 0}).status_code == 422
 
 
+def test_estadisticas_por_hora_y_por_dia(client, auth):
+    # Dos lecturas en la misma hora y una en otra hora, sin cruzar el día UTC.
+    base = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=1)
+    def f(dt):
+        return dt.isoformat().replace("+00:00", "Z")
+    for dt, v in [(base + timedelta(minutes=10), 20), (base + timedelta(minutes=40), 24), (base + timedelta(hours=2), 30)]:
+        client.post("/api/sensors/t004/data", json={"value": v, "timestamp": f(dt)}, headers=auth)
+    ventana = {"from": f(base), "to": f(base + timedelta(hours=5))}
+
+    h = client.get("/api/sensors/t004/stats", params={"interval": "hour", **ventana}).json()
+    assert h["count"] == 3 and h["min"] == 20 and h["max"] == 30 and h["avg"] == 24.67
+    assert [b["count"] for b in h["buckets"]] == [2, 1]
+    assert h["buckets"][0] == {"start": f(base), "count": 2, "avg": 22.0, "min": 20.0, "max": 24.0}
+
+    d = client.get("/api/sensors/t004/stats", params={"interval": "day", **ventana}).json()
+    assert len(d["buckets"]) == 1 and d["buckets"][0]["count"] == 3
+    assert d["buckets"][0]["start"].endswith("T00:00:00Z")
+
+
+def test_estadisticas_sin_datos_y_errores(client):
+    r = client.get("/api/sensors/t005/stats?interval=day").json()
+    assert r["count"] == 0 and r["buckets"] == [] and r["avg"] is None
+    assert client.get("/api/sensors/t005/stats?interval=semana").status_code == 422
+    assert client.get("/api/sensors/nada/stats").status_code == 404
+    largo = {"interval": "hour", "from": "2026-01-01T00:00:00Z", "to": "2026-06-01T00:00:00Z"}
+    assert client.get("/api/sensors/t005/stats", params=largo).status_code == 422
+    al_reves = {"from": "2026-06-01T00:00:00Z", "to": "2026-01-01T00:00:00Z"}
+    assert client.get("/api/sensors/t005/stats", params=al_reves).status_code == 422
+
+
 def test_aviso_con_parcela_valor_y_tendencia(client, auth):
     # Finca del sur (parcela 6): humedad del suelo cayendo de 31 a 19 %.
     for h, v in [(5.5, 31), (3, 26), (1, 22)]:
