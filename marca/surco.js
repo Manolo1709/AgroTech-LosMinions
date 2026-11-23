@@ -11,7 +11,7 @@
 */
 (function (global) {
   var NS = 'http://www.w3.org/2000/svg';
-  var COLOR = { ok: '#367024', vigilar: '#8a5d0c', alerta: '#a63f18', tinta: '#1d2326', cal: '#e9e3d8', tempero: '#367024' };
+  var COLOR = { ok: '#367024', vigilar: '#8a5d0c', alerta: '#a63f18', tinta: '#13140e', cal: '#f4f3e8', tempero: '#367024' };
   var n = 0;
 
   function el(name, attrs) {
