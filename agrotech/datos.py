@@ -207,3 +207,61 @@ def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
         "n_alerta": cuentas["alerta"],
         "n_sin_datos": cuentas["sin_datos"],
     }
+
+
+# --- Pantalla de gestión (admin) -------------------------------------------
+
+
+class FilaSensor(TypedDict):
+    id: str
+    tipo: str
+    unidad: str
+    umbral_bajo: str
+    umbral_alto: str
+    rango_bajo: str
+    rango_alto: str
+
+
+class FilaParcela(TypedDict):
+    id: int
+    nombre: str
+    ubicacion: str
+    area: str
+    n_sensores: int
+    sensores: list[FilaSensor]
+
+
+def _num(v: Optional[float]) -> str:
+    return "" if v is None else f"{v:g}"
+
+
+def gestion(session: Session) -> list[FilaParcela]:
+    """Parcelas con sus sensores y umbrales, como texto listo para los formularios."""
+    sensores: dict[int, list[Sensor]] = {}
+    for s in session.exec(select(Sensor).order_by(Sensor.id)):
+        sensores.setdefault(s.parcel_id, []).append(s)
+    filas: list[FilaParcela] = []
+    for p in session.exec(select(Parcel).order_by(Parcel.id)):
+        propios = sensores.get(p.id, [])
+        filas.append(
+            FilaParcela(
+                id=p.id,
+                nombre=p.name,
+                ubicacion=p.location,
+                area=_num(p.area_ha),
+                n_sensores=len(propios),
+                sensores=[
+                    FilaSensor(
+                        id=s.id,
+                        tipo=s.type,
+                        unidad=s.unit,
+                        umbral_bajo=_num(s.threshold_low),
+                        umbral_alto=_num(s.threshold_high),
+                        rango_bajo=_num(s.range_low),
+                        rango_alto=_num(s.range_high),
+                    )
+                    for s in propios
+                ],
+            )
+        )
+    return filas

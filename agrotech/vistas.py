@@ -81,6 +81,11 @@ def cabecera() -> rx.Component:
         rx.cond(
             Panel.con_sesion,
             rx.hstack(
+                rx.cond(
+                    Panel.es_admin,
+                    rx.link(rx.text("Gestión", style=etiqueta), href="/gestion", underline="always"),
+                    rx.fragment(),
+                ),
                 rx.text(Panel.usuario, style=etiqueta, display=["none", "block"]),
                 rx.button("Salir", on_click=Panel.salir, style=boton_pequeno),
                 align="center",

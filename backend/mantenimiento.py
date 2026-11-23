@@ -1,0 +1,129 @@
+# AgroTech - Monitorización de parcelas
+# Copyright (C) 2026 Los Minions
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Alta, cambio y baja de parcelas y sensores.
+
+Lo usan la API (`backend/api/gestion.py`) y la interfaz de Reflex, así las
+reglas son las mismas en los dos sitios. Los errores son `ErrorGestion` con el
+código HTTP que corresponde.
+"""
+
+from sqlmodel import Session, delete, func, select
+
+from backend.models import Alert, Parcel, Sensor, SensorData
+from backend.schemas import ParcelIn, ParcelOut, ParcelUpdate, SensorIn, SensorUpdate
+
+
+class ErrorGestion(Exception):
+    def __init__(self, status: int, mensaje: str):
+        super().__init__(mensaje)
+        self.status = status
+        self.mensaje = mensaje
+
+
+def parcel_out(session: Session, p: Parcel) -> ParcelOut:
+    n = session.exec(select(func.count(Sensor.id)).where(Sensor.parcel_id == p.id)).one()
+    return ParcelOut(id=p.id, name=p.name, location=p.location, area_ha=p.area_ha, sensor_count=n)
+
+
+def parcel_or_404(session: Session, parcel_id: int) -> Parcel:
+    p = session.get(Parcel, parcel_id)
+    if p is None:
+        raise ErrorGestion(404, "Parcela no encontrada")
+    return p
+
+
+def sensor_or_404(session: Session, sensor_id: str) -> Sensor:
+    s = session.get(Sensor, sensor_id)
+    if s is None:
+        raise ErrorGestion(404, "Sensor no encontrado")
+    return s
+
+
+def _nombre_libre(session: Session, name: str, except_id: int | None = None) -> None:
+    otra = session.exec(select(Parcel).where(func.lower(Parcel.name) == name.strip().lower())).first()
+    if otra is not None and otra.id != except_id:
+        raise ErrorGestion(409, "Ya existe una parcela con ese nombre")
+
+
+# --- Parcelas ---------------------------------------------------------------
+
+
+def create_parcel(session: Session, body: ParcelIn) -> ParcelOut:
+    _nombre_libre(session, body.name)
+    p = Parcel(name=body.name.strip(), location=body.location.strip(), area_ha=body.area_ha)
+    session.add(p)
+    session.commit()
+    session.refresh(p)
+    return parcel_out(session, p)
+
+
+def update_parcel(session: Session, parcel_id: int, body: ParcelUpdate) -> ParcelOut:
+    p = parcel_or_404(session, parcel_id)
+    cambios = body.model_dump(exclude_unset=True)
+    for campo in ("name", "location"):  # no admiten null
+        if cambios.get(campo, "") is None:
+            del cambios[campo]
+    if "name" in cambios:
+        _nombre_libre(session, cambios["name"], except_id=p.id)
+        cambios["name"] = cambios["name"].strip()
+    for k, v in cambios.items():
+        setattr(p, k, v)
+    session.add(p)
+    session.commit()
+    session.refresh(p)
+    return parcel_out(session, p)
+
+
+def delete_parcel(session: Session, parcel_id: int) -> None:
+    """Solo se puede borrar una parcela sin sensores."""
+    p = parcel_or_404(session, parcel_id)
+    if session.exec(select(func.count(Sensor.id)).where(Sensor.parcel_id == p.id)).one():
+        raise ErrorGestion(409, "La parcela tiene sensores: bórralos antes")
+    session.delete(p)
+    session.commit()
+
+
+# --- Sensores y umbrales -----------------------------------------------------
+
+
+def create_sensor(session: Session, body: SensorIn) -> Sensor:
+    parcel_or_404(session, body.parcel_id)
+    if session.get(Sensor, body.id) is not None:
+        raise ErrorGestion(409, "Ya existe un sensor con ese id")
+    s = Sensor(**body.model_dump())
+    session.add(s)
+    session.commit()
+    session.refresh(s)
+    return s
+
+
+def update_sensor(session: Session, sensor_id: str, body: SensorUpdate) -> Sensor:
+    """Cambia datos o umbrales; el orden mínimo < máximo se valida con los valores finales."""
+    s = sensor_or_404(session, sensor_id)
+    cambios = body.model_dump(exclude_unset=True)
+    # Texto y parcela no admiten null; los umbrales sí (quitarlos).
+    for campo in ("parcel_id", "type", "unit", "description"):
+        if campo in cambios and cambios[campo] is None:
+            del cambios[campo]
+    if "parcel_id" in cambios:
+        parcel_or_404(session, cambios["parcel_id"])
+    final = {k: cambios.get(k, getattr(s, k)) for k in ("threshold_low", "threshold_high", "range_low", "range_high")}
+    for lo, hi, nombre in (("threshold_low", "threshold_high", "umbrales"), ("range_low", "range_high", "rango bueno")):
+        if final[lo] is not None and final[hi] is not None and final[lo] >= final[hi]:
+            raise ErrorGestion(422, f"{nombre}: el mínimo debe ser menor que el máximo")
+    for k, v in cambios.items():
+        setattr(s, k, v)
+    session.add(s)
+    session.commit()
+    session.refresh(s)
+    return s
+
+
+def delete_sensor(session: Session, sensor_id: str) -> None:
+    """Borra el sensor con todas sus lecturas y avisos."""
+    s = sensor_or_404(session, sensor_id)
+    session.exec(delete(SensorData).where(SensorData.sensor_id == s.id))
+    session.exec(delete(Alert).where(Alert.sensor_id == s.id))
+    session.delete(s)
+    session.commit()

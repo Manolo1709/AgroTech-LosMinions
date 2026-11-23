@@ -33,6 +33,11 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] Actualización automática cada 5 s
 - [x] 22 tests (6 nuevos para lo que pinta la interfaz)
 
+## Hecho (rama `feature/frontend-gestion`)
+
+- [x] Pantalla `/gestion` para el admin: crear, editar y borrar parcelas y sensores, y cambiar umbrales
+- [x] Lógica de alta/cambio/baja compartida entre API e interfaz (`backend/mantenimiento.py`)
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
 - [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)

@@ -93,3 +93,15 @@ def test_hace_y_palabras_de_estado():
     assert texto.estado_texto("ok", "temperatura") == "En su punto"
     assert texto.estado_texto("alerta", "temperatura", "LOW") == "Helada"
     assert texto.estado_texto("alerta", "raro", "HIGH") == "Alerta"
+
+
+def test_gestion_filas_para_formularios(session):
+    filas = datos.gestion(session)
+    assert [f["nombre"] for f in filas][:2] == ["Olivar", "Almendros"]
+    olivar = filas[0]
+    assert olivar["n_sensores"] == 3 and olivar["area"] == "3.1"
+    t001 = next(s for s in olivar["sensores"] if s["id"] == "t001")
+    # Números sin ceros de más; los límites que no existen salen vacíos.
+    assert (t001["umbral_bajo"], t001["umbral_alto"], t001["rango_bajo"], t001["rango_alto"]) == ("5", "35", "16", "28")
+    l001 = next(s for s in olivar["sensores"] if s["id"] == "l001")
+    assert l001["umbral_bajo"] == "" and l001["umbral_alto"] == "100000"
