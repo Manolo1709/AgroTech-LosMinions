@@ -23,6 +23,7 @@ from backend.schemas import (
     LoginIn,
     ParcelOut,
     SensorOut,
+    StatsOut,
     TokenOut,
     TrendOut,
 )
@@ -109,6 +110,23 @@ def get_data(
     """Histórico de un sensor, de la lectura más reciente a la más antigua."""
     sensor = _sensor_or_404(session, sensor_id)
     return services.history(session, sensor, date_from, date_to, limit)
+
+
+@router.get("/sensors/{sensor_id}/stats", response_model=StatsOut, tags=["datos"])
+def get_stats(
+    sensor_id: str,
+    interval: str = Query("hour", pattern="^(hour|day)$", description="Agrupar por hora o por día (UTC)"),
+    date_from: Optional[datetime] = Query(None, alias="from", description="ISO 8601. Por defecto 48 h (hour) o 30 días (day) antes de 'to'"),
+    date_to: Optional[datetime] = Query(None, alias="to", description="ISO 8601. Por defecto, ahora"),
+    session: Session = Depends(get_session),
+    _=Depends(reader),
+):
+    """Media, mínimo y máximo por hora o por día, para gráficas de más de 6 horas."""
+    sensor = _sensor_or_404(session, sensor_id)
+    try:
+        return services.stats(session, sensor, interval, date_from, date_to)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 @router.get("/sensors/{sensor_id}/trend", response_model=TrendOut, tags=["datos"])
