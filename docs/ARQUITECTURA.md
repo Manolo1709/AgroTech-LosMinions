@@ -59,6 +59,7 @@ hay dos servidores que coordinar. La API también se puede arrancar sola con
 | **Tendencia calculada en el servidor** | `GET /api/sensors/{id}/trend` devuelve 12 puntos de las últimas horas, el cambio y la frase lista ("Sube 3 puntos en las últimas 6 horas"). Así la web y la app móvil enseñan lo mismo y el frontend solo dibuja. | Que cada pantalla calcule la tendencia con el histórico. |
 | **Avisos con título y texto** | Siguen la guía de marca: título corto ("Riego recomendado") y texto "Parcela · medida y valor · tendencia". El título se calcula al servir la alerta; el texto se guarda en `alerts.message`. | Guardar solo un mensaje genérico. |
 | **Histórico agregado en Python** | `GET /api/sensors/{id}/stats` agrupa por hora o por día UTC con `services.stats`, con rango máximo (31 o 366 días) para acotar la consulta. Sirve igual en SQLite y PostgreSQL. | Agrupar con funciones SQL de fecha, que cambian según el motor. |
+| **Gestión solo para admin** | `POST/PATCH/DELETE` de parcelas y sensores van en `backend/api/gestion.py`, con una dependencia `admin_only` en todo el router (401 sin token, 403 si no eres admin). Una parcela con sensores no se borra (409); borrar un sensor se lleva sus lecturas y avisos. Los umbrales se validan con los valores finales (mínimo < máximo). | Dejar que cualquier usuario autenticado cambie umbrales. |
 | **WebSocket en memoria** | Basta con un proceso; sin Redis ni broker. | Redis pub/sub si se escalara a varios procesos. |
 
 ## Modelo de datos

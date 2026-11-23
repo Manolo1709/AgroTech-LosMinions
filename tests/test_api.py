@@ -222,3 +222,62 @@ def test_simulador_parcelas_con_estados_distintos():
         seca = simulated_value("humedad_suelo", t, bias=SENSOR_BIAS["hs006"])
         encharcada = simulated_value("humedad_suelo", t, bias=SENSOR_BIAS["hs005"])
         assert seca < 30 and encharcada > 60
+
+
+# --- Gestión de parcelas y sensores (solo admin) ---------------------------
+
+
+def _admin(client):
+    r = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_gestion_exige_admin(client, auth):
+    assert client.post("/api/parcels", json={"name": "Nueva"}).status_code == 401
+    # El técnico está autenticado pero no es admin.
+    assert client.post("/api/parcels", json={"name": "Nueva"}, headers=auth).status_code == 403
+    assert client.patch("/api/sensors/t001", json={"description": "x"}, headers=auth).status_code == 403
+    assert client.delete("/api/parcels/1", headers=auth).status_code == 403
+
+
+def test_crud_parcelas(client):
+    adm = _admin(client)
+    r = client.post("/api/parcels", json={"name": "Pitaya", "location": "Almuñécar", "area_ha": 1.5}, headers=adm)
+    assert r.status_code == 201 and r.json()["sensor_count"] == 0
+    pid = r.json()["id"]
+    assert client.post("/api/parcels", json={"name": "pitaya"}, headers=adm).status_code == 409
+    assert client.post("/api/parcels", json={"name": ""}, headers=adm).status_code == 422
+    r = client.patch(f"/api/parcels/{pid}", json={"area_ha": 2.0}, headers=adm)
+    assert r.json()["area_ha"] == 2.0 and r.json()["name"] == "Pitaya"
+    assert client.patch("/api/parcels/999", json={"area_ha": 2}, headers=adm).status_code == 404
+    assert client.delete(f"/api/parcels/{pid}", headers=adm).status_code == 204
+    assert client.get("/api/parcels/%d/sensors" % pid).status_code == 404
+    # Una parcela con sensores no se borra.
+    assert client.delete("/api/parcels/1", headers=adm).status_code == 409
+
+
+def test_crud_sensores_y_umbrales(client, auth):
+    adm = _admin(client)
+    pid = client.post("/api/parcels", json={"name": "Kiwis"}, headers=adm).json()["id"]
+    nuevo = {"id": "t900", "parcel_id": pid, "type": "temperatura", "unit": "ºC",
+             "threshold_low": 5, "threshold_high": 35, "range_low": 16, "range_high": 28}
+    r = client.post("/api/sensors", json=nuevo, headers=adm)
+    assert r.status_code == 201 and r.json()["id"] == "t900"
+    assert client.post("/api/sensors", json=nuevo, headers=adm).status_code == 409
+    assert client.post("/api/sensors", json={**nuevo, "id": "X!"}, headers=adm).status_code == 422
+    assert client.post("/api/sensors", json={**nuevo, "id": "t901", "parcel_id": 999}, headers=adm).status_code == 404
+    assert client.post("/api/sensors", json={**nuevo, "id": "t902", "threshold_low": 40}, headers=adm).status_code == 422
+
+    # Subir el umbral alto a 25: una lectura de 30 ya es alerta.
+    assert client.patch("/api/sensors/t900", json={"threshold_high": 25}, headers=adm).json()["threshold_high"] == 25
+    assert client.patch("/api/sensors/t900", json={"threshold_low": 30}, headers=adm).status_code == 422
+    r = client.post("/api/sensors/t900/data", json={"value": 30}, headers=auth)
+    assert r.json()["alert"]["type"] == "HIGH"
+    # Quitar un umbral con null.
+    assert client.patch("/api/sensors/t900", json={"threshold_high": None}, headers=adm).json()["threshold_high"] is None
+
+    # Borrar el sensor se lleva lecturas y avisos.
+    assert client.delete("/api/sensors/t900", headers=adm).status_code == 204
+    assert client.get("/api/sensors/t900/data").status_code == 404
+    assert all(a["sensor_id"] != "t900" for a in client.get("/api/alerts").json())
+    assert client.delete("/api/sensors/t900", headers=adm).status_code == 404

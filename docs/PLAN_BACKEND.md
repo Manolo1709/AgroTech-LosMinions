@@ -38,7 +38,7 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)
 - [x] Acordar con frontend qué datos necesita cada pantalla y ajustar `/api/dashboard` (la tarjeta Surco sale de `/dashboard` y `/trend`)
 - [x] `feature/historico-agregado` · `GET /api/sensors/{id}/stats?interval=hour|day` (media, mín, máx) para gráficas de más de 6 h
-- [ ] `feature/crud-parcelas` · crear/editar/borrar parcelas y sensores, y cambiar umbrales (solo rol admin)
+- [x] `feature/crud-parcelas` · crear/editar/borrar parcelas y sensores, y cambiar umbrales (solo rol admin)
 
 ## Semana 2 (26 nov – 2 dic): robustez
 

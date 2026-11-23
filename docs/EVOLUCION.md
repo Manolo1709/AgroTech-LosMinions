@@ -10,6 +10,7 @@ importante (normalmente, al fusionar un Pull Request).
 | 2026-11-23 | Backend | Interfaz en Reflex con la marca Tilth: tablero de parcelas con tarjetas Surco (valor, estado, tendencia de 6 h), avisos, filtro por parcela, login para marcar avisos y actualización cada 5 s. | #3 |
 | 2026-11-23 | Backend | Despliegue con Docker: imagen única (web + API en el puerto 3000), `docker-compose.yml` con volumen para la base de datos, perfil `demo` con el simulador y guía en `docs/DESPLIEGUE.md`. | #4 |
 | 2026-11-23 | Backend | Histórico agregado: `GET /api/sensors/{id}/stats?interval=hour` (o `day`) con media, mínimo y máximo por hora o por día para gráficas de más de 6 h. | #5 |
+| 2026-11-23 | Backend | Gestión de parcelas y sensores solo para admin: crear, editar, borrar y cambiar umbrales (`POST/PATCH/DELETE /api/parcels` y `/api/sensors`), con validación y 3 tests nuevos. | #6 |
 
 ## Problemas encontrados y cómo se resolvieron
 
