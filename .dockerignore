@@ -1,0 +1,8 @@
+.venv
+.git
+.web
+__pycache__
+*.db
+.states
+.env
+docs/capturas

@@ -50,7 +50,7 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 
 ## Semana 3 (3–8 dic): entrega
 
-- [ ] Despliegue (Docker + VPS o Reflex Cloud) y prueba con el simulador encendido
+- [x] Despliegue con Docker (ver docs/DESPLIEGUE.md) · falta elegir servidor y probar con el simulador encendido
 - [ ] Revisar README, arquitectura y evolución; capturas de la app
 - [ ] Ensayo de la demo: simulador con `--spike` para enseñar alertas en directo
 
