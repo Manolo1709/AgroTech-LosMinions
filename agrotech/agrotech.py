@@ -35,7 +35,7 @@ class DashboardState(rx.State):
                 "sensor": s.id,
                 "type": s.type,
                 "value": f"{s.last.value} {s.unit}" if s.last else "-",
-                "status": s.status,
+                "status": s.state,
             }
             for p in d.parcels
             for s in p.sensors

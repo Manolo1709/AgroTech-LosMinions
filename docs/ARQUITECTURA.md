@@ -35,19 +35,22 @@ hay dos servidores que coordinar. La API también se puede arrancar sola con
 | **Lecturas abiertas, escrituras con token** | Facilita la demo y el panel; un dispositivo o persona sin token no puede meter datos falsos. Se puede cerrar todo con `AGRO_PUBLIC_READ=0`. | Todo con token. |
 | **Fechas en UTC ISO 8601 con `Z`** | Igual que el ejemplo de las bases; sin líos de horario de verano. La interfaz las pasa a hora local. | Hora local en BD. |
 | **Una alerta abierta por sensor y tipo** | Si la temperatura pasa de 35 ºC durante una hora, no queremos 720 alertas: se crea una y no se repite hasta que alguien la reconoce. | Una alerta por lectura. |
+| **Tres estados (ok / vigilar / alerta)** | Es lo que dibuja la tarjeta "Surco" de la marca. Cada sensor tiene un rango bueno ("tempero", `range_low`/`range_high`) y unos umbrales de alerta más amplios (`threshold_low`/`threshold_high`). Dentro del rango: ok. Fuera del rango pero dentro de los umbrales: vigilar (no hay alerta). Fuera de los umbrales: alerta. | Solo ok/alerta; la tarjeta no tendría término medio. |
+| **Tendencia calculada en el servidor** | `GET /api/sensors/{id}/trend` devuelve 12 puntos de las últimas horas, el cambio y la frase lista ("Sube 3 puntos en las últimas 6 horas"). Así la web y la app móvil enseñan lo mismo y el frontend solo dibuja. | Que cada pantalla calcule la tendencia con el histórico. |
+| **Avisos con título y texto** | Siguen la guía de marca: título corto ("Riego recomendado") y texto "Parcela · medida y valor · tendencia". El título se calcula al servir la alerta; el texto se guarda en `alerts.message`. | Guardar solo un mensaje genérico. |
 | **WebSocket en memoria** | Basta con un proceso; sin Redis ni broker. | Redis pub/sub si se escalara a varios procesos. |
 
 ## Modelo de datos
 
-Sigue el de las bases técnicas, con dos añadidos marcados (+).
+Sigue el de las bases técnicas, con los añadidos marcados (+).
 
 - **users**(id, username único, password_hash, role)
-- **parcels**(id, name, location)
-- **sensors**(id texto p. ej. `t001`, parcel_id → parcels, type, unit, description, threshold_low, threshold_high)
+- **parcels**(id, name, location, area_ha (+))
+- **sensors**(id texto p. ej. `t001`, parcel_id → parcels, type, unit, description, threshold_low, threshold_high, range_low (+), range_high (+))
 - **sensor_data**(id, sensor_id → sensors, timestamp, value, raw JSON opcional) · índices por sensor y fecha
 - **alerts**(id, sensor_id → sensors, timestamp, type LOW/HIGH, message, value (+), acknowledged)
 
-`/api/alerts` y `/api/alerts/{id}/ack` (+) no están en la lista orientativa de
+`/api/alerts`, `/api/alerts/{id}/ack` y `/api/sensors/{id}/trend` (+) no están en la lista orientativa de
 las bases, pero hacen falta para poder marcar alertas como reconocidas.
 
 ## Flujo de una lectura
@@ -55,14 +58,24 @@ las bases, pero hacen falta para poder marcar alertas como reconocidas.
 1. El dispositivo o simulador hace `POST /api/sensors/t001/data` con su token.
 2. `services.add_reading` guarda la fila en `sensor_data` (y el JSON original en `raw`).
 3. Compara con los umbrales del sensor. Si está fuera y no hay ya una alerta
-   abierta del mismo tipo, crea una en `alerts`.
+   abierta del mismo tipo, crea una en `alerts`, con el texto del aviso
+   (parcela, valor y cambio de las últimas 6 h).
 4. La lectura (y la alerta, si la hay) se envía por WebSocket a quien esté
    viendo esa parcela.
-5. `/api/dashboard` muestra el último valor de cada sensor con estado
-   `OK`, `LOW`, `HIGH` o `SIN_DATOS`.
+5. `/api/dashboard` muestra el último valor de cada sensor con su `state`
+   (`ok`, `vigilar`, `alerta`, `sin_datos`), el rango bueno y la frase de
+   tendencia. `status` (`OK`, `LOW`, `HIGH`, `SIN_DATOS`) sigue disponible.
 
 ## Simulador
 
 `simulator/model.py` genera valores con un ciclo diario realista (más calor y
 menos humedad por la tarde, luz solo de día) más ruido. `--spike` fuerza de vez
-en cuando un valor fuera de umbral para enseñar alertas en la demo en directo.
+en cuando un valor fuera de umbral para enseñar alertas en la demo en directo. Además, `SENSOR_BIAS` desplaza tres sensores para que la demo
+tenga siempre parcelas en distintos estados: la finca del sur seca, la tierra
+labrada encharcada y los aguacates con calor por la tarde (igual que la landing).
+
+## Datos de ejemplo
+
+Seis parcelas, las de la maqueta de la landing (Olivar, Almendros, Aguacates,
+Maíz, Tierra labrada, Finca del sur), con tres sensores cada una: temperatura
+`t00N`, humedad del suelo `hs00N` y luz `l00N` (N = número de parcela).
