@@ -2,7 +2,7 @@
 
 Uso en la app:
 
-    from marca.tokens import COLOR, FONT, FONT_URL, ESTADO, boton_primario, boton_secundario, tarjeta_surco, surco_svg
+    from marca.tokens import COLOR, FONT, FONT_URL, ESTADO, boton_primario, boton_primario_claro, boton_secundario, globo, tarjeta_surco, surco_svg
 
     app = rx.App(stylesheets=[FONT_URL], style={"font_family": FONT["sans"], "background": COLOR["noche"], "color": COLOR["bruma"]})
     rx.button("Ver demo", style=boton_primario)
@@ -11,19 +11,20 @@ Si se copia este archivo a otra carpeta, ajustar el import. Los valores son los 
 """
 
 COLOR = {
-    "noche": "#0e1215",
-    "panel": "#171e23",
-    "panel_2": "#1f2a30",
-    "linea": "#2a363d",
-    "cal": "#e9e3d8",
-    "bruma": "#e8eef0",
-    "bruma_muted": "#a9b6bc",
-    "tinta": "#1d2326",
-    "tinta_muted": "#5b6366",
+    "noche": "#13140e",
+    "panel": "#1b1c15",
+    "panel_2": "#24251c",
+    "linea": "#33342b",
+    "cal": "#f4f3e8",
+    "bruma": "#f4f3e8",
+    "bruma_muted": "#a3a297",
+    "tinta": "#13140e",
+    "tinta_muted": "#5e5d55",
     "verde": "#6cc24a",
-    "agua": "#4fa3c7",
-    "agua_hover": "#6bb6d6",
-    "sobre_agua": "#06141b",
+    "accion": "#f4f3e8",
+    "accion_hover": "#ffffff",
+    "sobre_accion": "#13140e",
+    "rio": "#4fa3c7",
     "ok": "#6cc24a",
     "warn": "#e8b04a",
     "alert": "#e5734a",
@@ -33,18 +34,18 @@ COLOR = {
 }
 
 FONT = {
-    "display": "'Familjen Grotesk', system-ui, sans-serif",
+    "display": "'Inter', system-ui, sans-serif",
     "sans": "'Inter', system-ui, sans-serif",
     "mono": "'JetBrains Mono', ui-monospace, monospace"
 }
 
-FONT_URL = "https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+FONT_URL = "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=JetBrains+Mono:wght@300;400;500&display=swap"
 
 TEXT = {
     "xs": "0.6875rem",
     "sm": "0.8125rem",
     "base": "1rem",
-    "lg": "1.25rem",
+    "lg": "1.125rem",
     "xl": "1.4rem",
     "2xl": "2rem",
     "3xl": "3.5rem"
@@ -62,10 +63,8 @@ SPACE = {
 }
 
 RADIUS = {
-    "sm": "6px",
-    "md": "10px",
-    "lg": "20px",
-    "pill": "999px"
+    "base": "3.6px",   # botones, tarjetas, inputs: todo igual
+    "pill": "999px",   # solo los globos de pensamiento
 }
 
 EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)"
@@ -75,39 +74,64 @@ EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)"
 _boton_base = {
     "min_height": "48px",
     "padding": "1rem 1.4rem",
-    "border_radius": RADIUS["pill"],
-    "font_family": FONT["sans"],
-    "font_weight": "600",
-    "font_size": TEXT["base"],
+    "border_radius": RADIUS["base"],
+    "font_family": FONT["mono"],
+    "font_weight": "500",
+    "font_size": TEXT["sm"],
+    "letter_spacing": "0.06em",
+    "text_transform": "uppercase",
     "line_height": "1",
     "cursor": "pointer",
     "transition": f"transform 160ms {EASE_OUT}, background-color 150ms ease, border-color 150ms ease",
     "_active": {"transform": "scale(0.97)"},
-    "_focus_visible": {"outline": f"2px solid {COLOR['agua']}", "outline_offset": "3px"},
+    "_focus_visible": {"outline": f"2px solid {COLOR['bruma']}", "outline_offset": "3px"},
     "_disabled": {"opacity": "0.45", "cursor": "not-allowed"},
 }
 
 boton_primario = {
     **_boton_base,
-    "background": COLOR["agua"],
-    "color": COLOR["sobre_agua"],
+    "background": COLOR["accion"],
+    "color": COLOR["sobre_accion"],
     "border": "1px solid transparent",
-    "_hover": {"background": COLOR["agua_hover"]},
+    "_hover": {"background": COLOR["accion_hover"]},
+}
+
+# Sobre fondo cal el botón principal se invierte
+boton_primario_claro = {
+    **_boton_base,
+    "background": COLOR["tinta"],
+    "color": COLOR["cal"],
+    "border": "1px solid transparent",
+    "_hover": {"background": "#2b2b24"},
+    "_focus_visible": {"outline": f"2px solid {COLOR['tinta']}", "outline_offset": "3px"},
 }
 
 boton_secundario = {
     **_boton_base,
     "background": "transparent",
     "color": COLOR["bruma"],
-    "border": "1px solid #e8eef066",
+    "border": "1px solid #f4f3e866",
     "_hover": {"border_color": COLOR["bruma"]},
 }
 
 tarjeta = {
     "background": COLOR["panel"],
     "border": f"1px solid {COLOR['linea']}",
-    "border_radius": RADIUS["lg"],
+    "border_radius": RADIUS["base"],
     "padding": SPACE["6"],
+}
+
+# Globo de pensamiento: lo que "piensa" una parcela (las dos burbujas de la cola, en CSS: ver tokens.css)
+globo = {
+    "background": COLOR["cal"],
+    "color": COLOR["tinta"],
+    "border_radius": RADIUS["pill"],
+    "padding": "0.5rem 0.95rem",
+    "font_family": FONT["sans"],
+    "font_style": "italic",
+    "font_weight": "300",
+    "font_size": "0.9375rem",
+    "letter_spacing": "-0.01em",
 }
 
 # ---- Tarjeta de sensor "Surco" (color cal) ----
@@ -126,17 +150,17 @@ ESTADO = {
 tarjeta_surco = {
     "background": COLOR["cal"],
     "color": COLOR["tinta"],
-    "border_radius": "20px 4px 34px 4px",   # forma de la hoja del logo
+    "border_radius": RADIUS["base"],
     "padding": "20px 20px 16px",
     "max_width": "22rem",
 }
-surco_nombre = {"font_family": FONT["display"], "font_weight": "600", "font_size": "1.1875rem", "letter_spacing": "-0.02em", "line_height": "1.1"}
-surco_sensor = {"font_family": FONT["sans"], "font_size": TEXT["sm"], "color": COLOR["tinta_muted"]}
-surco_valor = {"font_family": FONT["display"], "font_weight": "600", "font_size": "4rem", "letter_spacing": "-0.05em", "line_height": "0.9", "font_variant_numeric": "tabular-nums"}
-surco_unidad = {"font_size": "1.625rem", "letter_spacing": "-0.03em", "color": COLOR["tinta_muted"], "margin_left": "4px"}
-surco_estado = {"font_family": FONT["sans"], "font_weight": "500", "font_size": "0.9375rem", "display": "inline-flex", "align_items": "center", "gap": "6px"}
+surco_nombre = {"font_family": FONT["display"], "font_weight": "500", "font_size": "1.1875rem", "letter_spacing": "-0.02em", "line_height": "1.1"}
+surco_sensor = {"font_family": FONT["mono"], "font_size": "0.75rem", "letter_spacing": "0.02em", "color": COLOR["tinta_muted"]}
+surco_valor = {"font_family": FONT["display"], "font_weight": "400", "font_size": "4rem", "letter_spacing": "-0.04em", "line_height": "0.9", "font_variant_numeric": "tabular-nums"}
+surco_unidad = {"font_size": "1.625rem", "letter_spacing": "-0.02em", "color": COLOR["tinta_muted"], "margin_left": "4px"}
+surco_estado = {"font_family": FONT["mono"], "font_weight": "500", "font_size": "0.75rem", "letter_spacing": "0.06em", "text_transform": "uppercase", "display": "inline-flex", "align_items": "center", "gap": "6px"}
 surco_tendencia = {"font_family": FONT["sans"], "font_size": "0.9375rem", "color": COLOR["tinta_muted"]}
-surco_eje = {"font_family": FONT["sans"], "font_size": TEXT["sm"], "color": COLOR["tinta_muted"], "display": "flex", "justify_content": "space-between"}
+surco_eje = {"font_family": FONT["mono"], "font_size": "0.75rem", "letter_spacing": "0.02em", "color": COLOR["tinta_muted"], "display": "flex", "justify_content": "space-between"}
 
 
 def surco_svg(datos, rango, escala, estado="ok", ancho=320, alto=76):
