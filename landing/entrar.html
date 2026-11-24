@@ -45,6 +45,12 @@ a{color:var(--texto)}
 /* Formulario */
 .acceso{flex:999 1 520px;min-width:0;padding:48px 24px;display:flex;align-items:center;justify-content:center}
 .caja{width:100%;max-width:420px;display:flex;flex-direction:column;gap:28px}
+/* Volver a la landing: enlace discreto encima del logo; la flecha se adelanta hacia la izquierda al pasar el ratón */
+.volver{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:-12px 0 -16px -10px;padding:0 10px;border-radius:var(--r);color:var(--tenue);font:500 16px/1 var(--acento);text-decoration:none;transition:color .2s ease,transform .16s var(--ease-out)}
+.volver svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s var(--ease-out)}
+.volver:active{transform:scale(.97)}
+@media (hover:hover) and (pointer:fine){.volver:hover{color:var(--texto)}.volver:hover svg{transform:translateX(-3px)}}
+@media (prefers-reduced-motion:reduce){.volver,.volver svg{transition:color .2s ease}.volver:hover svg{transform:none}}
 .cabeza{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:8px}
 .cabeza svg.logo{height:56px;width:auto;display:block}
 .logo .palabra{fill:var(--texto)}
@@ -107,7 +113,44 @@ input:focus{outline:none;border-color:var(--texto)}
   input,.btn{min-height:60px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Transición entre la landing y la pantalla de entrar (View Transitions entre documentos).
+   La página nueva entra con un corte en diagonal, en el mismo ángulo que los surcos del logo,
+   y si el logo de la barra se ve, vuela hasta el logo de la página de entrar.
+   Navegadores sin soporte: cambian de página sin animación, como siempre */
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:vtQueda .6s cubic-bezier(.77,0,.175,1) both}
+::view-transition-new(root){animation:vtAra .6s cubic-bezier(.77,0,.175,1) both}
+::view-transition-group(logo-tilth){animation-duration:.6s;animation-timing-function:cubic-bezier(.77,0,.175,1)}
+@keyframes vtAra{from{clip-path:polygon(0 0,0 0,0 0)}to{clip-path:polygon(0 0,200% 0,0 200%)}}
+@keyframes vtQueda{to{opacity:.5;transform:scale(.98)}}
+@media (prefers-reduced-motion:reduce){
+  ::view-transition-old(root){animation:vtFuera .2s ease both}
+  ::view-transition-new(root){animation:vtDentro .2s ease both}
+  ::view-transition-group(logo-tilth){animation-duration:0s}
+}
+@keyframes vtFuera{to{opacity:0}}
+@keyframes vtDentro{from{opacity:0}}
+/* Si se llega volando el logo desde la landing, el logo no repite su propia entrada */
+html.desde-landing .logo .surco,html.desde-landing .logo .brota,html.desde-landing .logo .palabra{animation:none}
 </style>
+<script>
+/* Al llegar desde la landing con transición, el logo recoge el que viene volando de la barra */
+addEventListener('pagereveal',function(e){
+  if(!e.viewTransition)return;
+  var de=window.navigation&&navigation.activation&&navigation.activation.from;
+  if(!de||/entrar\.html/.test(de.url))return;
+  var l=document.querySelector('.cabeza svg.logo');if(!l)return;
+  document.documentElement.classList.add('desde-landing');
+  l.style.viewTransitionName='logo-tilth';
+  e.viewTransition.finished.finally(function(){l.style.viewTransitionName='';});
+});
+/* Al volver a la landing, el logo vuela hasta el de la barra */
+addEventListener('pageswap',function(e){
+  if(!e.viewTransition)return;
+  var l=document.querySelector('.cabeza svg.logo');if(l)l.style.viewTransitionName='logo-tilth';
+});
+</script>
 </head>
 <body>
 <div class="tema" id="tema" data-tema="sistema">
@@ -120,8 +163,9 @@ input:focus{outline:none;border-color:var(--texto)}
 
   <main class="acceso">
     <div class="caja">
+      <a class="volver" href="./#hero"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4"/></svg>Volver a la web</a>
       <div class="cabeza">
-        <a href="./" aria-label="Tilth, volver a la página principal">
+        <a href="./#hero" aria-label="Tilth, volver a la página principal">
           <svg class="logo" viewBox="0 0 292 100" role="img" aria-label="Tilth">
             <path class="surco" style="animation-delay:.15s" fill="#6cc24a" d="M24 0Q0 0 0 24V36L36 0Z"/>
             <path class="surco" style="animation-delay:.25s" fill="#6cc24a" d="M44 0 0 44V56L56 0Z"/>
