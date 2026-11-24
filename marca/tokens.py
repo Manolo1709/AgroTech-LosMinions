@@ -36,10 +36,12 @@ COLOR = {
 FONT = {
     "display": "'Inter', system-ui, sans-serif",
     "sans": "'Inter', system-ui, sans-serif",
-    "mono": "'JetBrains Mono', ui-monospace, monospace"
+    "acento": "'Bricolage Grotesque', system-ui, sans-serif",
+    # Alias antiguo (antes era la mono). Se mantiene para no romper el código que use FONT["mono"].
+    "mono": "'Bricolage Grotesque', system-ui, sans-serif",
 }
 
-FONT_URL = "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=JetBrains+Mono:wght@300;400;500&display=swap"
+FONT_URL = "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&display=swap"
 
 TEXT = {
     "xs": "0.6875rem",
@@ -75,11 +77,9 @@ _boton_base = {
     "min_height": "48px",
     "padding": "1rem 1.4rem",
     "border_radius": RADIUS["base"],
-    "font_family": FONT["mono"],
-    "font_weight": "500",
-    "font_size": TEXT["sm"],
-    "letter_spacing": "0.06em",
-    "text_transform": "uppercase",
+    "font_family": FONT["acento"],
+    "font_weight": "600",
+    "font_size": "0.9375rem",
     "line_height": "1",
     "cursor": "pointer",
     "transition": f"transform 160ms {EASE_OUT}, background-color 150ms ease, border-color 150ms ease",
@@ -155,12 +155,12 @@ tarjeta_surco = {
     "max_width": "22rem",
 }
 surco_nombre = {"font_family": FONT["display"], "font_weight": "500", "font_size": "1.1875rem", "letter_spacing": "-0.02em", "line_height": "1.1"}
-surco_sensor = {"font_family": FONT["mono"], "font_size": "0.75rem", "letter_spacing": "0.02em", "color": COLOR["tinta_muted"]}
+surco_sensor = {"font_family": FONT["acento"], "font_size": "0.875rem", "color": COLOR["tinta_muted"]}
 surco_valor = {"font_family": FONT["display"], "font_weight": "400", "font_size": "4rem", "letter_spacing": "-0.04em", "line_height": "0.9", "font_variant_numeric": "tabular-nums"}
 surco_unidad = {"font_size": "1.625rem", "letter_spacing": "-0.02em", "color": COLOR["tinta_muted"], "margin_left": "4px"}
-surco_estado = {"font_family": FONT["mono"], "font_weight": "500", "font_size": "0.75rem", "letter_spacing": "0.06em", "text_transform": "uppercase", "display": "inline-flex", "align_items": "center", "gap": "6px"}
+surco_estado = {"font_family": FONT["acento"], "font_weight": "500", "font_size": "0.875rem", "display": "inline-flex", "align_items": "center", "gap": "6px"}
 surco_tendencia = {"font_family": FONT["sans"], "font_size": "0.9375rem", "color": COLOR["tinta_muted"]}
-surco_eje = {"font_family": FONT["mono"], "font_size": "0.75rem", "letter_spacing": "0.02em", "color": COLOR["tinta_muted"], "display": "flex", "justify_content": "space-between"}
+surco_eje = {"font_family": FONT["acento"], "font_size": "0.875rem", "color": COLOR["tinta_muted"], "display": "flex", "justify_content": "space-between"}
 
 
 def surco_svg(datos, rango, escala, estado="ok", ancho=320, alto=76):
