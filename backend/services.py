@@ -348,7 +348,7 @@ def dashboard(session: Session) -> DashboardOut:
                 )
             )
         summaries.append(
-            ParcelSummary(id=p.id, name=p.name, location=p.location, area_ha=p.area_ha, sensors=items)
+            ParcelSummary(id=p.id, name=p.name, location=p.location, area_ha=p.area_ha, lat=p.lat, lon=p.lon, crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover, sensors=items)
         )
 
     open_alerts = session.exec(

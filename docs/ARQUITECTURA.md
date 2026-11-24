@@ -40,6 +40,8 @@ hay dos servidores que coordinar. La API también se puede arrancar sola con
 - **`datos.py` no depende de Reflex:** convierte la base de datos en diccionarios con los textos ya escritos ("Sube 6 puntos en las últimas 6 horas", "Tempero, 30–60 %"). Se prueba con pytest (`tests/test_tablero.py`).
 - **Actualización en vivo:** un reloj de la página (`rx.moment`) lanza `Panel.refrescar` cada 5 s. Es más simple que mantener un WebSocket por parcela y sobra para la demo. El WebSocket `/ws/parcels/{id}` sigue disponible para otros clientes.
 - **Gestión (`/gestion`):** solo para el rol admin (el enlace aparece en la cabecera). Crea, edita y borra parcelas y sensores y cambia umbrales y rango "tempero". Usa `backend/mantenimiento.py`, las mismas funciones que la API, así las reglas y los errores coinciden. Borrar pide confirmación.
+- **Mapa de la parcela:** en `/gestion` el admin marca la parcela en un mapa (Leaflet, con vista de satélite y de calles, sin claves de pago). Busca un pueblo o dirección (Nominatim), pincha para dibujar el contorno y las hectáreas se calculan solas. El mapa es una página estática (`assets/mapa.html`) dentro de un `iframe` del mismo dominio que rellena los campos `lat`, `lon`, `polygon` y `area` de su formulario. Se guarda en `parcels.lat/lon/polygon` (contorno como JSON). Leaflet va incluido en `assets/leaflet/`; solo las imágenes del mapa vienen de Esri y OpenStreetMap, así que el mapa necesita internet.
+- **Datos agronómicos de la parcela:** `crop` (aguacate, chirimoyo, mango, olivo, almendro, maíz, tomate, cereal u otro), `soil_type` (arenoso, franco_arenoso, franco, franco_arcilloso, arcilloso), `kc` (coeficiente de cultivo FAO, por defecto el típico del cultivo: `backend/cultivos.py`) e `indoor_cover` (invernadero). Los usa el modelo de predicción de riego junto con la posición (`lat`, `lon`) y salen en `GET /api/parcels` y `GET /api/dashboard`. Se editan en `/gestion`, en "Cultivo y suelo".
 - **Historial (`/sensor/<id>`):** cada tarjeta de sensor lleva a su historial. Muestra la media, el mínimo y el máximo por horas (últimas 48 h) o por días (últimos 30), con la franja "tempero" y la gráfica dibujada en SVG por `agrotech/graficas.py`. Usa `services.stats`, la misma función que `GET /api/sensors/{id}/stats`. Las fechas se muestran en hora de Madrid (de ahí la dependencia `tzdata`).
 - **Marca:** colores, tipografías, botones y la tarjeta Surco salen de `marca/tokens.py`, el archivo que mantiene diseño. La interfaz no define colores propios.
 - **Sesión:** el token JWT se guarda en el navegador (`rx.LocalStorage`); si caduca, la interfaz lo trata como sin sesión.
@@ -69,7 +71,7 @@ hay dos servidores que coordinar. La API también se puede arrancar sola con
 Sigue el de las bases técnicas, con los añadidos marcados (+).
 
 - **users**(id, username único, password_hash, role)
-- **parcels**(id, name, location, area_ha (+))
+- **parcels**(id, name, location, area_ha (+), lat (+), lon (+), polygon (+, JSON), crop (+), soil_type (+), kc (+), indoor_cover (+))
 - **sensors**(id texto p. ej. `t001`, parcel_id → parcels, type, unit, description, threshold_low, threshold_high, range_low (+), range_high (+))
 - **sensor_data**(id, sensor_id → sensors, timestamp, value, raw JSON opcional) · índices por sensor y fecha
 - **alerts**(id, sensor_id → sensors, timestamp, type LOW/HIGH, message, value (+), acknowledged)

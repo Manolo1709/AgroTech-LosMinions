@@ -8,6 +8,7 @@ diccionarios sencillos (TypedDict) con los textos ya formateados.
 """
 
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 from typing import Optional, TypedDict
 
@@ -15,6 +16,7 @@ from sqlmodel import Session, col, select
 
 from agrotech.graficas import historico_svg, surco_sin_rango_svg
 from backend import services, texto
+from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import Alert, Parcel, Sensor
 from marca.tokens import COLOR, ESTADO, surco_svg
 
@@ -228,12 +230,37 @@ class FilaParcela(TypedDict):
     nombre: str
     ubicacion: str
     area: str
+    lat: str
+    lon: str
+    polygon: str  # JSON, "" si no hay contorno
+    mapa_query: str  # lo que lleva el mapa para abrirse en esta parcela
+    tiene_posicion: bool
+    cultivo: str
+    suelo: str
+    kc: str
+    invernadero: bool
+    resumen_cultivo: str
     n_sensores: int
     sensores: list[FilaSensor]
 
 
 def _num(v: Optional[float]) -> str:
     return "" if v is None else f"{v:g}"
+
+
+def _resumen_cultivo(p: Parcel) -> str:
+    cultivo = CULTIVOS.get(p.crop, (p.crop.capitalize(), 0))[0]
+    suelo = SUELOS.get(p.soil_type, p.soil_type)
+    return f"{cultivo} · {suelo} · kc {str(p.kc).replace('.', ',')}" + (" · invernadero" if p.indoor_cover else "")
+
+
+def _mapa_query(p: Parcel) -> str:
+    partes = []
+    if p.lat is not None and p.lon is not None:
+        partes.append(f"lat={p.lat}&lon={p.lon}")
+    if p.polygon:
+        partes.append("poly=" + quote(p.polygon, safe=""))
+    return "&".join(partes)
 
 
 def gestion(session: Session) -> list[FilaParcela]:
@@ -250,6 +277,16 @@ def gestion(session: Session) -> list[FilaParcela]:
                 nombre=p.name,
                 ubicacion=p.location,
                 area=_num(p.area_ha),
+                lat=_num(p.lat),
+                lon=_num(p.lon),
+                polygon=p.polygon or "",
+                mapa_query=_mapa_query(p),
+                tiene_posicion=p.lat is not None and p.lon is not None,
+                cultivo=p.crop,
+                suelo=p.soil_type,
+                kc=_num(p.kc),
+                invernadero=p.indoor_cover,
+                resumen_cultivo=_resumen_cultivo(p),
                 n_sensores=len(propios),
                 sensores=[
                     FilaSensor(
