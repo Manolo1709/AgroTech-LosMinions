@@ -1,6 +1,7 @@
 # AgroTech - Monitorización de parcelas
 # Copyright (C) 2026 Los Minions
 # SPDX-License-Identifier: GPL-3.0-or-later
+import pytest
 from datetime import datetime, timedelta, timezone
 
 from backend import texto
@@ -393,3 +394,162 @@ def test_migracion_con_columnas_obligatorias_con_defecto():
     with eng.connect() as conn:
         fila = conn.execute(text("SELECT crop, soil_type, kc, indoor_cover FROM parcels")).one()
     assert fila == ("aguacate", "franco_arenoso", 0.85, 0)
+
+
+# --- Sensor caído -------------------------------------------------------------
+
+
+def _lectura_antigua(engine, sensor_id, minutos, valor=40.0):
+    from datetime import datetime, timedelta, timezone
+
+    from sqlmodel import Session
+
+    from backend import services
+    from backend.models import Sensor
+
+    with Session(engine) as s:
+        services.add_reading(
+            s, s.get(Sensor, sensor_id), valor,
+            timestamp=datetime.now(timezone.utc) - timedelta(minutes=minutos),
+        )
+
+
+def test_sensor_caido_crea_un_solo_aviso(client, engine, auth):
+    _lectura_antigua(engine, "hs001", 120)
+    _lectura_antigua(engine, "t001", 2, 22.0)  # este sigue activo
+    avisos = client.get("/api/alerts?acknowledged=false").json()
+    caidos = [a for a in avisos if a["type"] == "CAIDO"]
+    assert len(caidos) == 1
+    assert caidos[0]["sensor_id"] == "hs001"
+    assert caidos[0]["title"] == "Sensor sin señal"
+    assert "sin enviar datos hace 2 h" in caidos[0]["message"]
+    # Consultar otra vez no duplica el aviso.
+    assert len([a for a in client.get("/api/alerts").json() if a["type"] == "CAIDO"]) == 1
+
+    dash = client.get("/api/dashboard").json()
+    sensores = {s["id"]: s for p in dash["parcels"] for s in p["sensors"]}
+    assert sensores["hs001"]["stale"] is True and sensores["hs001"]["minutes_since"] >= 119
+    assert sensores["t001"]["stale"] is False
+    assert sensores["l001"]["stale"] is False  # nunca ha enviado: no cuenta
+
+
+def test_sensor_caido_se_cierra_al_volver_la_senal(client, engine, auth):
+    _lectura_antigua(engine, "hs001", 120)
+    client.get("/api/alerts")
+    r = client.post("/api/sensors/hs001/data", json={"value": 41.0}, headers=auth)
+    assert r.status_code == 201
+    abiertos = client.get("/api/alerts?acknowledged=false").json()
+    assert not [a for a in abiertos if a["type"] == "CAIDO"]
+
+
+def test_sensor_caido_reconocido_no_se_repite(client, engine, auth):
+    _lectura_antigua(engine, "hs001", 120)
+    aviso = next(a for a in client.get("/api/alerts").json() if a["type"] == "CAIDO")
+    client.post(f"/api/alerts/{aviso['id']}/ack", headers=auth)
+    assert not [a for a in client.get("/api/alerts?acknowledged=false").json() if a["type"] == "CAIDO"]
+
+
+# --- Recomendación de riego -----------------------------------------------------
+
+
+def _dias(*pares):
+    from backend.riego import DiaPrevision
+
+    return [DiaPrevision(fecha=f"2026-11-{25 + i}", et0_mm=et0, lluvia_mm=ll) for i, (et0, ll) in enumerate(pares)]
+
+
+@pytest.fixture()
+def previsiones(monkeypatch):
+    """Sustituye la llamada a Open-Meteo y vacía la caché."""
+    from backend import riego
+
+    riego._cache.clear()
+    riego._fallos.clear()
+    caso = {"dias": _dias((3, 0), (3, 0), (3, 0))}
+
+    def falsa(lat, lon):
+        if caso["dias"] is None:
+            raise OSError("sin red")
+        return caso["dias"]
+
+    monkeypatch.setattr(riego, "_descargar", falsa)
+    return caso
+
+
+def _humedad(client, auth, valor):
+    assert client.post("/api/sensors/hs001/data", json={"value": valor}, headers=auth).status_code == 201
+
+
+def test_riego_suelo_seco_manda_regar(client, auth, previsiones):
+    _humedad(client, auth, 12)  # por debajo del umbral de alerta
+    r = client.get("/api/parcels/1/irrigation").json()
+    assert r["decision"] == "regar" and r["titulo"] == "Regar hoy"
+    assert r["fuente"] == "open-meteo" and len(r["dias"]) == 3
+    # Olivo (kc 0,65), ET0 3 mm/día -> ETc 1,95 mm/día; 3 días = 5,85 mm
+    assert r["etc_mm_dia"] == 1.95 and r["mm"] == pytest.approx(5.9, abs=0.1)
+    assert r["litros_total"] == pytest.approx(r["mm"] * 3.1 * 10_000, rel=0.01)
+    assert r["dosis_maxima_mm"] == 25.0
+
+
+def test_riego_la_lluvia_lo_cubre(client, auth, previsiones):
+    previsiones["dias"] = _dias((3, 12), (3, 4), (3, 0))
+    _humedad(client, auth, 45)
+    r = client.get("/api/parcels/1/irrigation").json()
+    assert r["decision"] == "esperar_lluvia" and r["lluvia_mm"] == pytest.approx(12.8)
+
+
+def test_riego_invernadero_ignora_la_lluvia(client, engine, auth, previsiones):
+    from sqlmodel import Session
+
+    from backend.models import Parcel
+
+    with Session(engine) as s:
+        p = s.get(Parcel, 1)
+        p.indoor_cover = True
+        s.add(p)
+        s.commit()
+    previsiones["dias"] = _dias((3, 12), (3, 4), (3, 0))
+    _humedad(client, auth, 45)
+    r = client.get("/api/parcels/1/irrigation").json()
+    assert r["lluvia_mm"] == 0 and r["decision"] != "esperar_lluvia"
+
+
+def test_riego_suelo_bien_no_riega(client, auth, previsiones):
+    _humedad(client, auth, 55)
+    r = client.get("/api/parcels/1/irrigation").json()
+    assert r["decision"] == "no_regar" and r["mm"] == 0
+
+
+def test_riego_sin_internet_usa_solo_los_sensores(client, auth, previsiones):
+    previsiones["dias"] = None
+    _humedad(client, auth, 12)
+    r = client.get("/api/parcels/1/irrigation").json()
+    assert r["decision"] == "regar" and r["fuente"] == "sensores"
+    assert r["mm"] == r["dosis_maxima_mm"]
+
+
+def test_riego_sin_ubicacion_ni_datos(client, engine, previsiones):
+    from sqlmodel import Session
+
+    from backend.models import Parcel
+
+    with Session(engine) as s:
+        p = s.get(Parcel, 1)
+        p.lat = p.lon = None
+        s.add(p)
+        s.commit()
+    r = client.get("/api/parcels/1/irrigation").json()
+    assert r["decision"] == "sin_ubicacion"
+    assert client.get("/api/parcels/99/irrigation").status_code == 404
+
+
+def test_riego_la_previsión_se_guarda(client, auth, previsiones, monkeypatch):
+    from backend import riego
+
+    llamadas = []
+    original = riego._descargar
+    monkeypatch.setattr(riego, "_descargar", lambda lat, lon: llamadas.append(1) or original(lat, lon))
+    _humedad(client, auth, 55)
+    client.get("/api/parcels/1/irrigation")
+    client.get("/api/parcels/1/irrigation")
+    assert len(llamadas) == 1

@@ -15,7 +15,7 @@ from typing import Optional, TypedDict
 from sqlmodel import Session, col, select
 
 from agrotech.graficas import historico_svg, surco_sin_rango_svg
-from backend import services, texto
+from backend import riego, services, texto
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import Alert, Parcel, Sensor
 from marca.tokens import COLOR, ESTADO, surco_svg
@@ -57,6 +57,10 @@ class TarjetaParcela(TypedDict):
     estado_texto: str
     color: str  # color del estado sobre fondo oscuro
     sensores: list[TarjetaSensor]
+    # Recomendación de riego (vacía si no se ha pedido o no hay datos).
+    riego_titulo: str
+    riego_detalle: str
+    riego_color: str
 
 
 class Aviso(TypedDict):
@@ -93,7 +97,9 @@ def _escala(valores: list[float], sensor: Sensor) -> tuple[float, float]:
     return lo - pad, hi + pad
 
 
-def tarjeta_sensor(session: Session, sensor: Sensor, parcela: str) -> TarjetaSensor:
+def tarjeta_sensor(
+    session: Session, sensor: Sensor, parcela: str, ahora: Optional[datetime] = None
+) -> TarjetaSensor:
     ultima = services.last_reading(session, sensor)
     etiqueta = f"SENSOR {sensor.id.upper()} · {parcela.upper()}"
     base: TarjetaSensor = {
@@ -136,12 +142,20 @@ def tarjeta_sensor(session: Session, sensor: Sensor, parcela: str) -> TarjetaSen
     if sensor.range_low is not None and sensor.range_high is not None:
         eje = f"Tempero, {texto.fmt(sensor.range_low)}–{texto.fmt(sensor.range_high)} {sensor.unit}"
 
+    sin_senal = services.is_stale(ultima, ahora)
+    if sin_senal:
+        # El último valor ya no es fiable: se atenúa y se dice cuánto lleva callado.
+        estado_texto = "Sin señal"
+        tendencia = f"Sin señal {texto.hace((services.minutes_since(ultima, ahora) or 0) * 60)}"
+    else:
+        estado_texto = texto.estado_texto(estado, sensor.type, lado)
+
     base.update(
         valor=valor,
         unidad=unidad,
         estado=estado,
-        estado_texto=texto.estado_texto(estado, sensor.type, lado),
-        color=ESTADO[estado]["color"],
+        estado_texto=estado_texto,
+        color=COLOR["tinta_muted"] if sin_senal else ESTADO[estado]["color"],
         color_valor=COLOR["tinta"] if estado == "ok" else ESTADO[estado]["color"],
         icono=ESTADO[estado]["icono"],
         tendencia=tendencia,
@@ -151,7 +165,7 @@ def tarjeta_sensor(session: Session, sensor: Sensor, parcela: str) -> TarjetaSen
     return base
 
 
-def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
+def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool = False) -> Tablero:
     ahora = ahora or datetime.now(timezone.utc)
     parcelas_db = session.exec(select(Parcel).order_by(Parcel.id)).all()
     sensores = session.exec(select(Sensor)).all()
@@ -165,11 +179,22 @@ def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
             (s for s in sensores if s.parcel_id == p.id),
             key=lambda s: (ORDEN_TIPOS.get(s.type, 9), s.id),
         )
-        tarjetas = [tarjeta_sensor(session, s, p.name) for s in suyos]
+        tarjetas = [tarjeta_sensor(session, s, p.name, ahora) for s in suyos]
         for t in tarjetas:
             cuentas[t["estado"]] += 1
         peor = max((t["estado"] for t in tarjetas), key=lambda e: GRAVEDAD[e], default="sin_datos")
         area = f"{texto.fmt(p.area_ha)} ha · " if p.area_ha else ""
+        r_titulo = r_detalle = ""
+        r_color = COLOR["bruma_muted"]
+        if con_riego:
+            try:
+                rec = riego.recomendar(session, p)
+                r_titulo, r_detalle = rec.titulo, rec.detalle
+                if rec.mm:
+                    r_titulo += f" · {texto.fmt(rec.mm)} mm"
+                r_color = COLOR["warn"] if rec.decision == "regar" else COLOR["ok"] if rec.decision in ("no_regar", "esperar_lluvia") else COLOR["bruma_muted"]
+            except Exception:
+                pass  # el riego es un extra: si falla no se tumba el tablero
         parcelas.append(
             {
                 "id": str(p.id),
@@ -179,6 +204,9 @@ def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
                 "estado_texto": texto.estado_texto(peor, "", None) if peor != "alerta" else "En alerta",
                 "color": COLOR_OSCURO[peor],
                 "sensores": tarjetas,
+                "riego_titulo": r_titulo,
+                "riego_detalle": r_detalle,
+                "riego_color": r_color,
             }
         )
 

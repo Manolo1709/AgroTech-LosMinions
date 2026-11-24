@@ -153,6 +153,21 @@ def seccion_parcela(p: datos.TarjetaParcela) -> rx.Component:
             rx.vstack(
                 rx.heading(p["nombre"], style=titulo_seccion),
                 rx.text(p["meta"], style=etiqueta),
+                rx.cond(
+                    p["riego_titulo"] != "",
+                    rx.hstack(
+                        rx.box(width="6px", height="6px", border_radius="50%", background=p["riego_color"]),
+                        rx.text(
+                            "Riego: ",
+                            rx.text.strong(p["riego_titulo"], style={"color": p["riego_color"]}),
+                            " " + p["riego_detalle"],
+                            style={"color": COLOR["bruma_muted"], "font_size": "0.875rem", "max_width": "46rem"},
+                        ),
+                        align="start",
+                        spacing="2",
+                    ),
+                    rx.fragment(),
+                ),
                 spacing="2",
                 align="start",
             ),

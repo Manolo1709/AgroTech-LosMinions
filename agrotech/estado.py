@@ -9,7 +9,7 @@ import reflex as rx
 from sqlmodel import Session, select
 
 from agrotech import datos
-from backend import db
+from backend import db, services
 from backend.models import Alert, User
 from backend.security import create_token, decode_token, verify_password
 
@@ -69,7 +69,8 @@ class Panel(rx.State):
 
     def _recargar(self):
         with Session(db.engine) as session:
-            t = datos.tablero(session)
+            services.check_stale(session)
+            t = datos.tablero(session, con_riego=True)
         self.parcelas = t["parcelas"]
         self.avisos = t["avisos"]
         self.n_ok = t["n_ok"]

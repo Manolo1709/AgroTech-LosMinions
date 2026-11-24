@@ -34,6 +34,8 @@ def label(kind: str) -> str:
 
 
 def alert_title(alert_type: str, sensor_kind: str) -> str:
+    if alert_type == "CAIDO":
+        return "Sensor sin señal"
     if (alert_type, sensor_kind) in TITLES:
         return TITLES[(alert_type, sensor_kind)]
     return f"{label(sensor_kind)} {'baja' if alert_type == 'LOW' else 'alta'}"
@@ -89,6 +91,11 @@ def alert_message(
         amount = abs(round(delta)) if unit == "%" else abs(delta)
         msg += f" y {gerundio} {fmt(amount)} {delta_unit(unit, delta)} en {hours} h"
     return msg + "."
+
+
+def stale_message(parcel: str, kind: str, minutes: int) -> str:
+    """'Olivar · Humedad del suelo sin enviar datos desde hace 2 h.'"""
+    return f"{parcel} · {label(kind)} sin enviar datos {hace(minutes * 60)}."
 
 
 # Palabra corta del estado "alerta" según el sensor y hacia dónde se ha salido.
