@@ -1,0 +1,31 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      AGRO_SECRET_KEY: ${AGRO_SECRET_KEY:?Define AGRO_SECRET_KEY en .env}
+      REFLEX_API_URL: ${REFLEX_API_URL:-http://localhost:3000}
+      AGRO_DATABASE_URL: sqlite:////data/agrotech.db
+      AGRO_FRONTEND_PATH: ${AGRO_FRONTEND_PATH:-}
+    volumes:
+      - agro-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # Simulador de sensores para la demo: docker compose --profile demo up -d
+  simulador:
+    build: .
+    profiles: ["demo"]
+    command: ["python", "-m", "simulator.simulate", "--url", "http://app:3000", "--spike", "0.05"]
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  agro-data:

@@ -11,6 +11,10 @@ Tilth es una aplicación web de monitorización de sensores de suelo, clima y lu
 ```
 .
 ├── agrotech/           App Reflex (interfaz). Monta la API dentro con api_transformer
+│   ├── estado.py         Estado de la app: datos del tablero, sesión, avisos
+│   ├── vistas.py         Pantallas y piezas (tarjeta Surco, avisos, login)
+│   └── datos.py          De la base de datos a los textos que se muestran
+├── assets/             Logotipo y estilos globales de la app
 ├── backend/            Base de datos, API REST, alertas y WebSocket
 │   ├── models.py         Tablas: users, parcels, sensors, sensor_data, alerts
 │   ├── services.py       Lógica (guardar lecturas, alertas, histórico, resumen)
@@ -36,11 +40,11 @@ La landing es un prototipo en un solo `index.html`, con *scrollytelling*:
 2. **El nombre:** explicación de *tilth*. La hoja del logo pasa por varias tierras hasta quedarse en verde.
 3. **«Si el suelo hablara…»:** maqueta 3D de una finca simulada (olivar, almendros, aguacates, maíz, tierra labrada y una finca seca) en three.js.
    - Al pasar el ratón por una parcela, se levanta y muestra su lectura; al hacer clic, sube girando 180° y abre un panel con humedad, temperatura y luz.
-   - Al hacer scroll, la cámara pasa a vista cenital y la finca se convierte en un mapa de humedad con la cifra de cada parcela. Aparece el remate *«ahora lo hace.»* y cada parcela "habla" con un bocadillo (una de ellas encharcada, otra seca).
-4. **Y si se queja, te avisa:** el bocadillo de la finca seca vuela hasta un iPhone 17 Pro y se convierte en una notificación real de la app, sobre una pantalla de bloqueo de iOS 26.
+   - Al hacer scroll, la cámara pasa a vista cenital y la finca se convierte en un mapa de humedad con la cifra de cada parcela. Aparece el remate *«ahora lo hace.»* y cada parcela "piensa" en voz alta con un globo de pensamiento (una de ellas encharcada, otra seca).
+4. **Y si se queja, te avisa:** el globo de la finca seca vuela hasta un iPhone 17 Pro y se convierte en una notificación real de la app, sobre una pantalla de bloqueo de iOS 26. Esta secuencia va por tiempo (2,2 s), no por scroll: se ve entera aunque se baje rápido.
 5. **Cierre:** el lema y los botones para probar la demo y ver el código.
 
-Cada paso entre secciones tiene su propia transición, y el scroll se para en cada pantalla completa (también en la vista de datos y en la del móvil).
+Cada paso entre secciones tiene su propia transición. El scroll es suave y continuo (Lenis, como en [inversa.com](https://inversa.com), la web en la que se inspira el estilo), con dos paradas suaves en la finca: la vista de campo con «Si el suelo hablara…» y la vista de datos con los globos. Al llegar a una parada, la inercia del gesto no cuenta: para seguir hace falta un gesto nuevo.
 
 ### Ejecutarla en local
 
@@ -55,26 +59,30 @@ python3 -m http.server 8080
 ### Dependencias (por CDN)
 
 - [GSAP 3.12 + ScrollTrigger](https://gsap.com/) para las animaciones de scroll
+- [Lenis 1.3](https://lenis.darkroom.engineering/) (MIT) para el scroll suave. Si el sistema pide reducir el movimiento, no se usa
 - [three.js r128](https://threejs.org/) para la maqueta 3D (todo el modelado está hecho en código, sin modelos externos)
-- Google Fonts: Familjen Grotesk, Inter, JetBrains Mono e Instrument Serif (cursiva, solo para la frase «Si el suelo hablara…» y los bocadillos)
+- Google Fonts: Inter (titulares, cifras y texto; en cursiva fina para lo que "piensa" el suelo) y JetBrains Mono (botones, etiquetas y datos)
 
 ### Ajustes rápidos (en `index.html`)
 
 | Qué | Dónde |
 |---|---|
-| Puntos donde se para el scroll | `snapPts()` |
-| Cuánto cuesta salir de cada pantalla | `UMBRAL_BAJAR` / `UMBRAL_SUBIR` |
+| Suavidad del scroll | `lerp` y `wheelMultiplier` en `new Lenis(...)` (más bajo, más lento) |
+| Paradas suaves en la finca | `PARADAS` (fracción del recorrido de la finca: `[0.005, 0.47]`) |
+| Duración de la secuencia del aviso en el móvil | `AVISO_S` (segundos) y su disparo en `pnS` |
+| Largo de la sección de la finca | `.p3d` (CSS, `600vh`) |
 | Recorrido extra de "El nombre" | `--hold` (CSS, `120vh`) |
 | Ritmo de la hoja de tierras | `STEPS` |
 | Fincas de la maqueta (posición y tamaño) | `FINCAS` |
 | Lecturas de cada parcela (panel y mapa de humedad) | `LECTURAS` |
-| Frase que "dice" cada parcela | `DICE` |
+| Frase que "piensa" cada parcela | `DICE` |
 | Texto de las notificaciones del iPhone | HTML de `#aviso` y `#vuelo` |
 
 ### Recursos de terceros
 
 - `landing/media/iphone.png`: marco del iPhone 17 Pro de [Apple Design Resources](https://developer.apple.com/design/resources/) (*Product Bezels*), usado para mostrar la app según los términos de Apple.
 - Iconos de estado y de la pantalla de bloqueo: [Tabler Icons](https://tabler.io/icons) (MIT).
+- Estilo visual inspirado en [INVERSA](https://inversa.com), a partir de su ficha en [Refero Styles](https://styles.refero.design/style/8a6dc9c8-7892-4eab-baaa-3c342d5671f2). No se usa ningún recurso suyo.
 
 ## Marca
 
@@ -82,14 +90,15 @@ La guía completa para el frontend está en [`marca/DESIGN.md`](marca/DESIGN.md)
 
 | Token | Color | Uso |
 |---|---|---|
-| Noche | `#0e1215` | Fondo principal |
-| Cal | `#e9e3d8` | Fondo de la intro y de "El nombre" |
-| Verde | `#6cc24a` | Hoja del logo, acentos |
-| Agua | `#4fa3c7` | Botones y enlaces |
-| Bruma | `#e8eef0` | Texto sobre fondo oscuro |
+| Noche | `#13140e` | Fondo principal (negro con un toque oliva) |
+| Cal | `#f4f3e8` | Fondo claro, tarjetas de sensor y globos |
+| Bruma | `#f4f3e8` | Texto sobre fondo oscuro |
+| Acción | `#f4f3e8` | Botón principal (crema; sobre cal se invierte) |
+| Verde | `#6cc24a` | Hoja del logo: el único color de marca |
+| Río | `#4fa3c7` | Agua en los datos (encharcado, balsa, acequias) |
 | Seco | `#e5734a` | Alertas |
 
-Tipografías: **Familjen Grotesk** (titulares), **Inter** (texto) y **JetBrains Mono** (etiquetas y datos).
+Tipografías: **Inter** (titulares en peso 400, cifras y texto; el logotipo es Inter Display Medium) y **JetBrains Mono** (botones, etiquetas y datos). Todo plano, sin sombras y con esquinas de 3,6px.
 
 ## Backend y app (Reflex + API)
 
@@ -106,16 +115,19 @@ python -m venv .venv
 # Linux/macOS:  source .venv/bin/activate
 # Windows:      .venv\Scripts\activate
 pip install -r requirements.txt
-python -m backend.seed --history   # crea la BD con datos de ejemplo
+python -m backend.seed --history   # crea la BD con datos de ejemplo (6 parcelas, 18 sensores)
+# Si ya tenías un agrotech.db de una versión anterior, bórralo antes: han cambiado las tablas.
 ```
 
 ### Ejecución
+
+![Tablero de Tilth en el ordenador](docs/capturas/tablero-escritorio.png)
 
 ```bash
 reflex run
 ```
 
-- Web: http://localhost:3000
+- Web: http://localhost:3000. Tablero de parcelas con una tarjeta por sensor (valor, estado, tendencia de 6 h), avisos abiertos y filtro por parcela. Se actualiza solo cada 5 s. Para marcar avisos como vistos hay que entrar (`tecnico` / `tecnico123`).
 - API: http://localhost:8000/api/...
 - Documentación interactiva de la API (Swagger): http://localhost:8000/docs
 
@@ -158,7 +170,15 @@ Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). Las rutas que escriben
 | GET | `/api/parcels/{id}/sensors` | Sensores de una parcela |
 | POST | `/api/sensors/{sensor_id}/data` | Enviar una lectura (dispositivo o simulador) |
 | GET | `/api/sensors/{sensor_id}/data?from=&to=&limit=` | Histórico (más reciente primero) |
-| GET | `/api/dashboard` | Resumen: último valor y estado de cada sensor, alertas abiertas |
+| POST | `/api/parcels` | **Admin.** Crea una parcela (`name`, `location`, `area_ha`) |
+| PATCH | `/api/parcels/{id}` | **Admin.** Cambia solo los campos enviados |
+| DELETE | `/api/parcels/{id}` | **Admin.** Borra la parcela; 409 si aún tiene sensores |
+| POST | `/api/sensors` | **Admin.** Crea un sensor (`id`, `parcel_id`, `type`, `unit`, umbrales y rango bueno) |
+| PATCH | `/api/sensors/{id}` | **Admin.** Cambia datos o umbrales; `null` quita un umbral |
+| DELETE | `/api/sensors/{id}` | **Admin.** Borra el sensor con sus lecturas y avisos |
+| GET | `/api/sensors/{sensor_id}/stats?interval=hour&from=&to=` | Media, mínimo y máximo por hora o por día (por defecto 48 h o 30 días); máximo 31 o 366 días |
+| GET | `/api/sensors/{sensor_id}/trend?hours=6` | Tarjeta de sensor: 12 puntos de las últimas horas, cambio, frase de tendencia y rango bueno |
+| GET | `/api/dashboard` | Resumen: último valor, estado (`ok`, `vigilar`, `alerta`) y tendencia de cada sensor, y alertas abiertas |
 | GET | `/api/alerts?acknowledged=false` | Listar alertas |
 | POST | `/api/alerts/{id}/ack` | Marcar una alerta como reconocida |
 | WS | `/ws/parcels/{id}` | Lecturas y alertas de una parcela en tiempo real |
@@ -177,9 +197,9 @@ TOKEN=eyJhbGciOi...   # el access_token de arriba
 
 # 2. Parcelas y sensores
 curl http://localhost:8000/api/parcels
-# [{"id":1,"name":"Finca El Aguacate","location":"Motril (Granada)","sensor_count":4}, ...]
+# [{"id":1,"name":"Olivar","location":"Costa Tropical (Granada)","area_ha":3.1,"sensor_count":3}, ...]
 curl http://localhost:8000/api/parcels/1/sensors
-# [{"id":"t001","parcel_id":1,"type":"temperatura","unit":"ºC","threshold_low":5.0,"threshold_high":35.0, ...}, ...]
+# [{"id":"t001","parcel_id":1,"type":"temperatura","unit":"ºC","threshold_low":5.0,"threshold_high":35.0,"range_low":16.0,"range_high":28.0, ...}, ...]
 
 # 3. Enviar una lectura (timestamp y raw son opcionales)
 curl -X POST http://localhost:8000/api/sensors/t001/data \
@@ -188,18 +208,40 @@ curl -X POST http://localhost:8000/api/sensors/t001/data \
 # {"data":{"sensor_id":"t001","timestamp":"2026-11-19T12:34:56Z","type":"temperatura","value":23.7,"unit":"ºC"},"alert":null}
 
 # Si el valor sale del umbral, la respuesta trae la alerta creada:
-# "alert":{"id":1,"sensor_id":"t001","parcel_id":1,"type":"HIGH","message":"temperatura 40.0 ºC por encima del umbral 35.0 ºC", ...}
+# "alert":{"id":1,"sensor_id":"t001","parcel_id":1,"type":"HIGH","title":"Temperatura alta","message":"Olivar · Temperatura a 40 ºC.", ...}
 
 # 4. Histórico con filtros
 curl "http://localhost:8000/api/sensors/t001/data?from=2026-11-19T00:00:00Z&to=2026-11-19T23:59:59Z&limit=50"
 # [{"sensor_id":"t001","timestamp":"2026-11-19T12:34:56Z","type":"temperatura","value":23.7,"unit":"ºC"}, ...]
 
-# 5. Resumen para el panel
+# 5. Datos de la tarjeta de sensor (gráfica de 6 h, tendencia y rango bueno)
+curl "http://localhost:8000/api/sensors/hs006/trend?hours=6"
+
+# Media, mínimo y máximo por hora (últimas 48 h) o por día
+curl "http://localhost:8000/api/sensors/hs006/stats?interval=hour"
+# {"sensor_id":"hs006","type":"humedad_suelo","unit":"%","hours":6,"points":[{"timestamp":"...","value":25.1}, ...],
+#  "delta":-7,"direction":"baja","text":"Baja 7 puntos en las últimas 6 horas","range_low":30.0,"range_high":60.0,"state":"alerta"}
+
+# 6. Resumen para el panel
 curl http://localhost:8000/api/dashboard
 
-# 6. Reconocer una alerta
+# 7. Reconocer una alerta
 curl -X POST http://localhost:8000/api/alerts/1/ack -H "Authorization: Bearer $TOKEN"
 ```
+
+#### Estados de un sensor
+
+Cada sensor tiene dos pares de límites:
+
+- **Rango bueno ("tempero")**, `range_low` y `range_high`. Dentro de él, el estado es `ok`.
+- **Umbrales de alerta**, `threshold_low` y `threshold_high`, más amplios. Fuera de ellos el estado es `alerta` y se crea una alerta `LOW` o `HIGH`.
+- Entre los dos, el estado es `vigilar` y no hay alerta.
+
+Ejemplo, humedad del suelo: rango bueno 30–60 %, alerta por debajo de 20 % o por encima de 70 %. Al valor 25 % le corresponde `vigilar`.
+
+#### Avisos
+
+Cada alerta trae un título corto (`title`, p. ej. "Riego recomendado" o "Suelo encharcado") y un texto (`message`) con el formato *parcela · medida y valor · tendencia*: `Finca del sur · Humedad del suelo al 19 % y bajando 12 puntos en 6 h.`
 
 #### Tiempo real (WebSocket)
 

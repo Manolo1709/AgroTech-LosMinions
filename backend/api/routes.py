@@ -23,7 +23,9 @@ from backend.schemas import (
     LoginIn,
     ParcelOut,
     SensorOut,
+    StatsOut,
     TokenOut,
+    TrendOut,
 )
 from backend.security import create_token, verify_password
 
@@ -55,7 +57,10 @@ def list_parcels(session: Session = Depends(get_session), _=Depends(reader)):
         session.exec(select(Sensor.parcel_id, func.count(Sensor.id)).group_by(Sensor.parcel_id)).all()
     )
     parcels = session.exec(select(Parcel).order_by(Parcel.id)).all()
-    return [ParcelOut(id=p.id, name=p.name, location=p.location, sensor_count=counts.get(p.id, 0)) for p in parcels]
+    return [
+        ParcelOut(id=p.id, name=p.name, location=p.location, area_ha=p.area_ha, sensor_count=counts.get(p.id, 0))
+        for p in parcels
+    ]
 
 
 @router.get("/parcels/{parcel_id}/sensors", response_model=list[SensorOut], tags=["parcelas"])
@@ -87,7 +92,7 @@ async def post_data(
     row, alert = services.add_reading(session, sensor, body.value, body.timestamp, body.raw)
     out = DataPostOut(
         data=services.data_out(row, sensor),
-        alert=services.alert_out(alert, sensor.parcel_id) if alert else None,
+        alert=services.alert_out(alert, sensor) if alert else None,
     )
     await broadcaster.publish(sensor.parcel_id, {"event": "data", **out.model_dump()})
     return out
@@ -107,6 +112,34 @@ def get_data(
     return services.history(session, sensor, date_from, date_to, limit)
 
 
+@router.get("/sensors/{sensor_id}/stats", response_model=StatsOut, tags=["datos"])
+def get_stats(
+    sensor_id: str,
+    interval: str = Query("hour", pattern="^(hour|day)$", description="Agrupar por hora o por día (UTC)"),
+    date_from: Optional[datetime] = Query(None, alias="from", description="ISO 8601. Por defecto 48 h (hour) o 30 días (day) antes de 'to'"),
+    date_to: Optional[datetime] = Query(None, alias="to", description="ISO 8601. Por defecto, ahora"),
+    session: Session = Depends(get_session),
+    _=Depends(reader),
+):
+    """Media, mínimo y máximo por hora o por día, para gráficas de más de 6 horas."""
+    sensor = _sensor_or_404(session, sensor_id)
+    try:
+        return services.stats(session, sensor, interval, date_from, date_to)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get("/sensors/{sensor_id}/trend", response_model=TrendOut, tags=["datos"])
+def get_trend(
+    sensor_id: str,
+    hours: int = Query(6, ge=1, le=72, description="Horas hacia atrás"),
+    session: Session = Depends(get_session),
+    _=Depends(reader),
+):
+    """Datos de la tarjeta de sensor: 12 puntos de las últimas horas, cuánto ha cambiado y el rango bueno."""
+    return services.trend(session, _sensor_or_404(session, sensor_id), hours)
+
+
 # --- Resumen y alertas -----------------------------------------------------
 
 
@@ -122,11 +155,11 @@ def list_alerts(
     session: Session = Depends(get_session),
     _=Depends(reader),
 ):
-    q = select(Alert, Sensor.parcel_id).join(Sensor, Sensor.id == Alert.sensor_id)
+    q = select(Alert, Sensor).join(Sensor, Sensor.id == Alert.sensor_id)
     if acknowledged is not None:
         q = q.where(Alert.acknowledged == acknowledged)
     q = q.order_by(Alert.timestamp.desc()).limit(limit)
-    return [services.alert_out(a, pid) for a, pid in session.exec(q)]
+    return [services.alert_out(a, sensor) for a, sensor in session.exec(q)]
 
 
 @router.post("/alerts/{alert_id}/ack", response_model=AlertOut, tags=["alertas"])
@@ -139,5 +172,5 @@ def ack_alert(alert_id: int, session: Session = Depends(get_session), _user: Use
     session.commit()
     session.refresh(alert)
     sensor = session.get(Sensor, alert.sensor_id)
-    return services.alert_out(alert, sensor.parcel_id if sensor else None)
+    return services.alert_out(alert, sensor)
 

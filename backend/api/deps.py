@@ -38,3 +38,10 @@ def reader(
     if config.PUBLIC_READ and creds is None:
         return None
     return current_user(creds, session)
+
+
+def admin_only(user: User = Depends(current_user)) -> User:
+    """Solo el rol admin puede gestionar parcelas, sensores y umbrales."""
+    if user.role != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el administrador puede hacer esto")
+    return user

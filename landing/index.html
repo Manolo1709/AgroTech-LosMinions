@@ -3,19 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tilth · La tierra, en su punto</title>
-<meta name="theme-color" content="#0e1215">
+<title>Tilth</title>
+<meta name="theme-color" content="#13140e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>document.documentElement.classList.add('cargando');if('scrollRestoration' in history)history.scrollRestoration='manual';</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
 :root{
   --ease-out:cubic-bezier(0.23,1,0.32,1);
-  --noche:#0e1215;--panel:#171e23;--panel-2:#1f2a30;--bruma:#e8eef0;--bruma-muted:#a9b6bc;
-  --agua:#4fa3c7;--agua-hover:#6bb6d6;--verde:#6cc24a;--seco:#e5734a;--linea:#2a363d;
+  --noche:#13140e;--panel:#1b1c15;--panel-2:#24251c;--bruma:#f4f3e8;--bruma-muted:#a3a297;
+  --agua:#f4f3e8;--agua-hover:#ffffff;--rio:#4fa3c7;--verde:#6cc24a;--seco:#e5734a;--linea:#33342b;
   --ok:#6cc24a;--warn:#e8b04a;--alert:#e5734a;
-  --cal:#e9e3d8;--tinta:#1d2326;--tinta-muted:#5b6366;--ok-cal:#367024;--warn-cal:#8a5d0c;--alert-cal:#a63f18;
-  --display:"Familjen Grotesk",system-ui,sans-serif;--sans:"Inter",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
+  --cal:#f4f3e8;--tinta:#13140e;--tinta-muted:#5e5d55;--ok-cal:#367024;--warn-cal:#8a5d0c;--alert-cal:#a63f18;
+  --display:"Inter",system-ui,sans-serif;--sans:"Inter",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -27,9 +31,9 @@ a{color:inherit}
 .giant{font-family:var(--display);font-weight:600;letter-spacing:-.05em;line-height:.9;margin:0}
 .btn{display:inline-flex;align-items:center;gap:.6rem;font:600 1rem/1 var(--sans);padding:1rem 1.4rem;border-radius:999px;text-decoration:none;border:1px solid transparent;cursor:pointer;min-height:48px;transition:transform 160ms var(--ease-out)}
 .btn:active{transform:scale(.97)}
-.btn-agua{background:var(--agua);color:#06141b}
-.btn-agua:hover{background:#6bb6d6}
-.btn-line{border-color:#e8eef066;color:var(--bruma)}
+.btn-agua{background:var(--agua);color:#13140e}
+.btn-agua:hover{background:var(--agua-hover)}
+.btn-line{border-color:#f4f3e866;color:var(--bruma)}
 .btn-line:hover{border-color:var(--bruma)}
 
 /* header */
@@ -38,9 +42,9 @@ a{color:inherit}
 .hdr .btn{transition:opacity .3s,visibility .3s,transform 160ms var(--ease-out)}
 .hdr.light .btn,.hdr.light nav a.l{opacity:0;visibility:hidden}
 .hdr nav a.l{transition:color .3s,opacity .3s,visibility .3s}
-.hdr.light nav a.l{color:#4a5459}
-.hdr.light nav a.l:hover{color:#0e1215}
-.hdr.solid{background:#0e1215e0;backdrop-filter:blur(10px)}
+.hdr.light nav a.l{color:#4a4a41}
+.hdr.light nav a.l:hover{color:#13140e}
+.hdr.solid{background:#13140ee0;backdrop-filter:blur(10px)}
 .logo{height:26px;width:auto;display:block}
 .hdr nav{display:flex;gap:clamp(.75rem,2.5vw,2rem);align-items:center;font-size:.9375rem}
 .hdr nav a.l{text-decoration:none;color:var(--bruma-muted)}
@@ -59,10 +63,9 @@ a{color:inherit}
 .hv-end img{position:absolute;display:block;max-width:none;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 6%);mask-image:linear-gradient(180deg,transparent 0,#000 6%)}
 .hv video{width:100%;height:100%;object-fit:cover;display:block}
 .mask-word{font-family:var(--display);font-weight:900;font-stretch:80%;color:#fff;font-size:min(38vw,62vh);line-height:.8;letter-spacing:-.04em;white-space:nowrap}
-.intro-cap{position:absolute;left:0;right:0;bottom:7vh;text-align:center;display:flex;flex-direction:column;gap:.6rem;align-items:center}
+.intro-cap{position:absolute;left:0;right:0;bottom:7vh;text-align:center}
 .intro-cap p{margin:0}
-.intro-cap .tag{font:400 clamp(1rem,.9rem + .5vw,1.25rem)/1.4 var(--sans);color:#3a4448}
-.scrollcue{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#3a4448;font:500 .8rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;text-decoration:none}
+.scrollcue{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#3b3b33;font:500 .8rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;text-decoration:none}
 .scrollcue svg{width:28px;height:28px;animation:cue 1.6s cubic-bezier(.45,0,.55,1) infinite}
 @keyframes cue{0%,100%{transform:translateY(0);opacity:1}50%{transform:translateY(7px);opacity:.55}}
 .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.28) 0%,rgba(0,0,0,0) 16%,rgba(0,0,0,0) 55%,rgba(0,0,0,.6) 100%);opacity:0;pointer-events:none}
@@ -92,19 +95,19 @@ a{color:inherit}
 .split>span{display:inline-block;will-change:transform}
 /* ===== 2 EL NOMBRE ===== */
 .nombre-hold{position:relative;z-index:5;margin-top:-100vh;height:calc(100vh + var(--hold,120vh));height:calc(100svh + var(--hold,120vh))}
-.nombre{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;display:flex;align-items:center;background:#e9e3d8;color:#1d2326;padding:calc(clamp(4.5rem,10vh,6rem) + 1rem) clamp(1rem,5vw,5rem) clamp(1.5rem,5vh,4rem);border-radius:clamp(20px,3vw,40px) clamp(20px,3vw,40px) 0 0;box-shadow:0 -24px 60px rgba(0,0,0,.28)}
+.nombre{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;display:flex;align-items:center;background:#f4f3e8;color:#13140e;padding:calc(clamp(4.5rem,10vh,6rem) + 1rem) clamp(1rem,5vw,5rem) clamp(1.5rem,5vh,4rem);border-radius:clamp(20px,3vw,40px) clamp(20px,3vw,40px) 0 0;box-shadow:0 -24px 60px rgba(0,0,0,.28)}
 .nombre .wrap{width:100%}
 .nombre .wrap{max-width:78rem;margin:0 auto;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(2.5rem,7vw,7rem);align-items:center}
 .nombre .hoja{width:100%;max-width:min(30rem,58vh);margin-inline:auto;aspect-ratio:1;display:block}
-.nombre .eyebrow{color:#6b5a48}
-.nombre h2{font-size:clamp(3rem,min(11vw,17vh),10rem);margin:.6rem 0 clamp(.8rem,2.5vh,1.6rem);color:#1d2326}
-.nombre .lead{font-size:clamp(1rem,.55rem + 1.3vh,1.4rem);line-height:1.5;max-width:34rem;margin:0 0 clamp(1.2rem,4vh,2.5rem);color:#2c3437;text-wrap:pretty}
+.nombre .eyebrow{color:#5e5d55}
+.nombre h2{font-size:clamp(3rem,min(11vw,17vh),10rem);margin:.6rem 0 clamp(.8rem,2.5vh,1.6rem);color:#13140e}
+.nombre .lead{font-size:clamp(1rem,.55rem + 1.3vh,1.4rem);line-height:1.5;max-width:34rem;margin:0 0 clamp(1.2rem,4vh,2.5rem);color:#2b2b24;text-wrap:pretty}
 .nombre .lead em{font-style:italic}
-.dict{border-top:1px solid #1d232633;padding-top:clamp(.8rem,2.5vh,1.5rem);max-width:34rem}
+.dict{border-top:1px solid #13140e33;padding-top:clamp(.8rem,2.5vh,1.5rem);max-width:34rem}
 .dict .word{font:600 1.6rem/1 var(--display);letter-spacing:-.02em;margin:0}
-.dict .phon{font:400 .85rem/1.4 var(--mono);color:#5b6366;margin:.4rem 0 clamp(.5rem,1.6vh,1rem)}
+.dict .phon{font:400 .85rem/1.4 var(--mono);color:#5e5d55;margin:.4rem 0 clamp(.5rem,1.6vh,1rem)}
 .dict ol{font-size:clamp(.9rem,.55rem + 1vh,1rem)}
-.dict ol{margin:0;padding-left:1.25rem;display:grid;gap:.6rem;color:#2c3437}
+.dict ol{margin:0;padding-left:1.25rem;display:grid;gap:.6rem;color:#2b2b24}
 .dict strong{font-weight:600}
 .rv{opacity:0;transform:translateY(24px)}
 #hojaVerde{opacity:0;transition:opacity 600ms var(--ease-out)}
@@ -117,7 +120,7 @@ a{color:inherit}
 .sec-head{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:2rem;align-items:end;max-width:1400px;margin:0 auto 2.5rem}
 @media(max-width:860px){.sec-head{grid-template-columns:1fr}}
 .sec-head h2{font-size:clamp(3rem,9vw,9rem)}
-.sec-head h2 em{font-style:normal;color:var(--agua)}
+.sec-head h2 em{font-style:normal;color:inherit}
 .sec-head p.lead{margin:0;color:var(--bruma-muted);font-size:1.125rem;max-width:30rem;text-wrap:pretty}
 .ba-wrap{max-width:1400px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:1rem;align-items:stretch}
 @media(max-width:960px){.ba-wrap{grid-template-columns:1fr}}
@@ -125,10 +128,10 @@ a{color:inherit}
 .ba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-drag:none}
 .ba .dry{clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
 .ba .handle{position:absolute;top:0;bottom:0;left:var(--pos);width:2px;background:var(--bruma);transform:translateX(-1px);pointer-events:none}
-.ba .knob{position:absolute;top:50%;left:50%;width:56px;height:56px;border-radius:50%;background:var(--bruma);color:#06141b;transform:translate(-50%,-50%);display:grid;place-items:center;box-shadow:0 8px 30px #0008}
+.ba .knob{position:absolute;top:50%;left:50%;width:56px;height:56px;border-radius:50%;background:var(--bruma);color:#13140e;transform:translate(-50%,-50%);display:grid;place-items:center;box-shadow:0 8px 30px #0008}
 .ba input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}
 .ba input:focus-visible + .handle .knob{outline:3px solid var(--agua);outline-offset:3px}
-.ba .lbl{position:absolute;top:1rem;font:500 .75rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:.5rem .7rem;border-radius:999px;background:#0e1215b3;backdrop-filter:blur(6px)}
+.ba .lbl{position:absolute;top:1rem;font:500 .75rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:.5rem .7rem;border-radius:999px;background:#13140eb3;backdrop-filter:blur(6px)}
 .ba .lbl.l{left:1rem}.ba .lbl.r{right:1rem;color:var(--verde)}
 .readout{background:var(--panel);border:1px solid var(--linea);border-radius:14px;padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem}
 .readout .row p{margin:0}
@@ -138,12 +141,12 @@ a{color:inherit}
 .state{display:inline-flex;align-items:center;gap:.5rem;font-weight:600;font-size:.9375rem;padding:.45rem .8rem;border-radius:999px;background:#ffffff10;align-self:flex-start}
 .state i{width:9px;height:9px;border-radius:50%;background:currentColor}
 .bar{height:6px;border-radius:3px;background:#ffffff14;overflow:hidden}
-.bar span{display:block;height:100%;background:linear-gradient(90deg,var(--seco),var(--agua),var(--verde));width:50%}
+.bar span{display:block;height:100%;background:linear-gradient(90deg,var(--seco),var(--rio),var(--verde));width:50%}
 .hint{font-size:.8125rem;color:var(--bruma-muted);margin:0}
 
 /* ===== 3 3D ===== */
-.p3d{position:relative;height:520vh}
-.p3d .stage{background:#10161a}
+.p3d{position:relative;height:600vh}
+.p3d .stage{background:#15160f}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 .p3d .fallback{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
 .pins{position:absolute;inset:0;pointer-events:none}
@@ -162,19 +165,19 @@ a{color:inherit}
 .dato span{display:block;font:500 .8125rem/1.2 var(--sans);margin-top:.35rem;opacity:.92}
 /* Bocadillo: lo que dice cada parcela */
 .dato q{position:relative;display:block;width:max-content;max-width:15rem;margin:0 auto .7rem;padding:.45rem .8rem;border-radius:14px 14px 14px 4px;background:var(--cal);color:var(--tinta);
-  font:400 1.05rem/1.15 'Instrument Serif',Georgia,serif;font-style:italic;text-shadow:none;quotes:none;
+  font:400 1.05rem/1.15 var(--display);font-style:normal;text-shadow:none;quotes:none;
   opacity:0;transform:translateY(6px) scale(.96);transform-origin:0 100%;transition:opacity 220ms var(--ease-out) var(--d,0ms),transform 320ms var(--ease-out) var(--d,0ms)}
 .dato q::after{content:"";position:absolute;left:10px;bottom:-6px;border:6px solid transparent;border-top-color:var(--cal);border-bottom:0;border-left-width:0}
 .dato.habla q{opacity:1;transform:none}
 /* Título de la sección: la frase hecha y su remate */
 .p3d-t{position:absolute;left:clamp(1rem,4vw,3.5rem);top:calc(4.5rem + 3vh);z-index:4;text-align:left;pointer-events:none;margin:0;color:var(--bruma)}
-.p3d-t .hecha{display:block;white-space:nowrap;font:400 clamp(2rem,4.4vw,4rem)/1 'Instrument Serif',Georgia,serif;font-style:italic;letter-spacing:-.01em}
+.p3d-t .hecha{display:block;white-space:nowrap;font:400 clamp(2rem,4.4vw,4rem)/1 var(--display);font-style:normal;letter-spacing:-.01em}
 .p3d-t .hecha span{display:inline-block;opacity:0;filter:blur(8px);transform:translateY(.12em)}
 .p3d-t .remate{display:inline-block;margin-top:.35rem;font:600 clamp(1.5rem,3vw,2.6rem)/1 var(--display);letter-spacing:-.04em;clip-path:inset(0 100% 0 0);transition:clip-path 200ms var(--ease-out)}
 .p3d-t.datos .remate{clip-path:inset(0 0 0 0);transition:clip-path 550ms cubic-bezier(.16,1,.3,1)}
 @media (prefers-reduced-motion:reduce){.p3d-t .hecha span{opacity:1;filter:none;transform:none}.p3d-t .remate{clip-path:none}}
 .leyenda{position:absolute;left:50%;bottom:clamp(1.25rem,4vh,2.5rem);transform:translateX(-50%);display:flex;align-items:center;gap:.8rem;
-  background:#0e1215cc;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:999px;padding:.55rem 1rem;color:var(--bruma);
+  background:#13140ecc;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:999px;padding:.55rem 1rem;color:var(--bruma);
   font:500 .8125rem/1 var(--sans);opacity:0;pointer-events:none;white-space:nowrap}
 .leyenda i{display:block;width:clamp(6rem,14vw,11rem);height:8px;border-radius:4px;background:linear-gradient(90deg,#e5734a 0%,#e8b04a 22%,#a9c94a 35%,#6cc24a 53%,#43a87c 62%,#4fa3c7 80%,#2f6fa8 100%)}
 .leyenda em{font-style:normal;color:var(--bruma-muted)}
@@ -200,7 +203,7 @@ a{color:inherit}
 .notif{border-radius:calc(var(--pt)*24);background:rgba(246,246,246,.62);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.75),inset 0 0 0 .5px rgba(255,255,255,.35),0 2px 6px rgba(0,0,0,.06);color:#000}
 .nf{display:flex;gap:calc(var(--pt)*10);align-items:center;padding:calc(var(--pt)*13) calc(var(--pt)*14)}
-.nf-ic{flex:none;width:calc(var(--pt)*38);height:calc(var(--pt)*38);border-radius:calc(var(--pt)*9);background:#0e1215;display:grid;place-items:center}
+.nf-ic{flex:none;width:calc(var(--pt)*38);height:calc(var(--pt)*38);border-radius:calc(var(--pt)*9);background:#13140e;display:grid;place-items:center}
 .nf-ic svg{width:58%;height:58%}
 .nf>div{flex:1;min-width:0}
 .nf-h{display:flex;justify-content:space-between;align-items:baseline;gap:calc(var(--pt)*8);margin:0;font:600 calc(var(--pt)*15)/1.3 -apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display',Inter,system-ui,sans-serif;letter-spacing:-.015em}
@@ -215,7 +218,7 @@ a{color:inherit}
 .notif-b{opacity:var(--b,0);transform:translateY(calc(10px * (1 - var(--b,0))))}
 .vuelo{position:absolute;left:0;top:0;z-index:22;display:none;background:var(--cal);color:#000;-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);overflow:hidden;pointer-events:none;box-shadow:0 12px 30px rgba(0,0,0,.28)}
 .vuelo q{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:.45rem .8rem;white-space:nowrap;quotes:none;
-  font:400 1.05rem/1.15 'Instrument Serif',Georgia,serif;font-style:italic;color:var(--tinta)}
+  font:400 1.05rem/1.15 var(--display);font-style:normal;color:var(--tinta)}
 .vuelo .nf{position:absolute;left:0;top:0;opacity:0}
 @media(max-width:760px){
   .aviso-t{top:5.5rem;right:1rem;transform:translateY(calc(16px*(1 - var(--t,0))))}
@@ -224,13 +227,13 @@ a{color:inherit}
 }
 /* Panel de estadísticas de una parcela (al hacer clic) */
 .stats{position:absolute;right:clamp(1rem,3vw,3rem);top:calc(5.5rem + 2vh);z-index:6;width:min(22rem,calc(100vw - 2rem));max-height:calc(100% - 5.5rem - 4vh);overflow:auto;
-  background:#0e1215d9;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:20px 4px 34px 4px;padding:1.1rem 1.1rem 1rem;
+  background:#13140ed9;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:20px 4px 34px 4px;padding:1.1rem 1.1rem 1rem;
   transform:translateX(28px);opacity:0;pointer-events:none;transition:opacity 260ms var(--ease-out),transform 420ms var(--ease-out)}
 .stats.open{opacity:1;transform:none;pointer-events:auto}
 .stats-h{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;margin-bottom:.9rem}
 .stats-h h3{font:600 clamp(1.6rem,2.2vw,2rem)/1.05 var(--display);letter-spacing:-.035em;margin:0;color:var(--bruma)}
 .stats-h p{font:400 .875rem/1.4 var(--sans);color:var(--bruma-muted);margin:.35rem 0 0}
-.stats-x{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid #e8eef055;background:#0e1215aa;color:var(--bruma);display:grid;place-items:center;cursor:pointer;transition:transform 160ms var(--ease-out),border-color 150ms ease}
+.stats-x{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid #f4f3e855;background:#13140eaa;color:var(--bruma);display:grid;place-items:center;cursor:pointer;transition:transform 160ms var(--ease-out),border-color 150ms ease}
 .stats-x:active{transform:scale(.94)}
 @media (hover:hover){.stats-x:hover{border-color:var(--bruma)}}
 .stats-x svg{width:18px;height:18px}
@@ -264,10 +267,10 @@ a{color:inherit}
 .steps{position:absolute;left:clamp(1rem,5vw,5rem);top:50%;transform:translateY(-50%);max-width:26rem;display:flex;flex-direction:column;gap:1.75rem}
 .step{opacity:.28;transition:opacity 250ms var(--ease-out)}
 .step.on{opacity:1}
-.step .n{font:500 .75rem/1 var(--mono);color:var(--agua)}
+.step .n{font:500 .75rem/1 var(--mono);color:var(--bruma-muted)}
 .step h3{font-family:var(--display);font-weight:600;letter-spacing:-.04em;font-size:clamp(2rem,4vw,3.5rem);line-height:.95;margin:.4rem 0 .5rem}
 .step p{margin:0;color:var(--bruma-muted);font-size:1rem}
-.p3d .vign{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#0e1215 0%,#0e1215cc 14%,#0e121500 34%,#0e121500 86%,#0e1215 100%)}
+.p3d .vign{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#13140e 0%,#13140ecc 14%,#13140e00 34%,#13140e00 86%,#13140e 100%)}
 
 
 /* ===== 4 CIERRE ===== */
@@ -275,9 +278,9 @@ a{color:inherit}
 .fin-in{padding:clamp(6rem,18vh,12rem) clamp(1rem,5vw,5rem) clamp(4rem,10vh,7rem)}
 .fin h2{font:600 clamp(3.4rem,10vw,10rem)/.92 var(--display);letter-spacing:-.05em;margin:0;color:var(--tinta)}
 .fin .ctas{margin-top:2.5rem;display:flex;gap:.75rem;flex-wrap:wrap}
-.fin .btn-line{color:var(--tinta);border-color:#1d232644}
+.fin .btn-line{color:var(--tinta);border-color:#13140e44}
 @media (hover:hover){.fin .btn-line:hover{border-color:var(--tinta)}}
-.fin footer{border-top:1px solid #1d23261f;color:var(--tinta-muted)}
+.fin footer{border-top:1px solid #13140e1f;color:var(--tinta-muted)}
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;padding:2rem clamp(1rem,5vw,5rem);border-top:1px solid var(--linea);font-size:.875rem;color:var(--bruma-muted)}
 
 @media (prefers-reduced-motion:reduce){
@@ -289,14 +292,192 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
   .headline,.fin-in{animation:tilthFade .4s ease both}
 }
 @keyframes tilthFade{from{opacity:0}}
+
+/* ===== Maqueta INVERSA (refero-styles/inversa-8a6dc9c8.md) ===== */
+:root{--display:"Inter",system-ui,sans-serif;--r:3.6px}
+.giant,h1,h2,.mask-word{font-weight:400!important;letter-spacing:-.03em!important}
+.giant{line-height:.9}
+.eyebrow{color:var(--bruma-muted)}
+.btn{font:500 .8125rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;border-radius:var(--r)}
+.btn-agua:hover{background:var(--agua-hover)}
+.ba,.readout,.state,.ba .lbl,.leyenda,.dato q,.pin-in,.surco,.p3d-card,.stats,.panel,.card{border-radius:var(--r)!important}
+.ba .knob,.mk{box-shadow:none!important}
+.readout .v,.dato b,.num{font-weight:400!important;letter-spacing:-.03em}
+.readout .k,.state,.leyenda{font-family:var(--mono)}
+.state{font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;font-weight:500}
+.hl-row p,.lead{font-size:clamp(1.05rem,1rem + .3vw,1.125rem);line-height:1.62}
+.stats-h h3,.pin b,.pin .nm,.dict .word,.readout .v small{font-weight:400!important}
+.pin .nm{font-weight:500!important}
+.pin .sb,.pin .st,.stats-h p,.stats-f{font-family:var(--mono);letter-spacing:.02em}
+.stats-x{border-radius:var(--r)}
+/* La tierra piensa en voz alta: Inter fina en cursiva y globos de pensamiento */
+.p3d-t .hecha{font-family:var(--sans)!important;font-style:italic!important;font-weight:300!important;letter-spacing:-.035em!important}
+.p3d-t .remate{font-weight:400!important;letter-spacing:-.03em}
+.dato q,.vuelo q{font-family:var(--sans)!important;font-style:italic!important;font-weight:300!important;font-size:.9375rem!important;line-height:1.25!important;letter-spacing:-.01em}
+.dato q{border-radius:999px!important;padding:.5rem .95rem!important}
+.dato q::after,.dato q::before{content:"";position:absolute;border:0;border-radius:50%;background:var(--cal)}
+.dato q::after{left:14px;bottom:-9px;width:8px;height:8px}
+.dato q::before{left:8px;bottom:-16px;width:5px;height:5px}
+/* Acento (opción C): botón principal crema; el único color de marca es la hoja */
+.btn-agua{background:var(--agua);color:#13140e}
+.btn-line{border-color:#f4f3e866}
+.prog{background:var(--verde)}
+.fin .btn-agua{background:var(--tinta);color:var(--cal)}
+@media (hover:hover){.fin .btn-agua:hover{background:#2b2b24}}
+.fin :focus-visible{outline-color:var(--tinta)}
+/* Pantalla de carga: una barra que se llena (mínimo 3 s). Hasta que no está todo
+   (vídeo, imágenes, fuentes y 3D) no se puede bajar; entonces la barra deja paso a "Desliza" */
+html.cargando,html.cargando body{overflow:hidden}
+.intro-cap{display:grid;place-items:center}
+.intro-cap>*{grid-area:1/1}
+.carga{width:min(14rem,50vw);height:2px;background:#13140e1f;overflow:hidden;transition:opacity 300ms ease}
+.carga i{display:block;height:100%;background:#13140e;transform:scaleX(0);transform-origin:0 50%}
+html:not(.cargando) .carga{opacity:0}
+html.cargando .scrollcue{visibility:hidden;pointer-events:none}
+html.cargando #solid,html.revelando #solid{opacity:1}
+html.cargando #solid path+path,html.revelando #solid path+path{fill:#13140e}
+html.revelando #solid{opacity:0;transition:opacity 900ms cubic-bezier(.65,0,.35,1)}
+html.cargado .scrollcue>*{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 150ms both}
+html.cargado .scrollcue svg{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 230ms both,cue 1.6s cubic-bezier(.45,0,.55,1) 850ms infinite}
+@keyframes cueIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){html.cargado .scrollcue>*,html.cargado .scrollcue svg{animation:none}}
+/* Navegación
+   - En el hero ocupa todo el ancho, con el logotipo completo.
+   - En el resto se recoge en una píldora centrada con solo la hoja.
+   El cambio es una sola transición (bordes, radio, relleno y ancho del logo a la vez), igual en las dos direcciones.
+   En la intro y mientras el logo grande vuela hacia ella, la barra es invisible y solo queda el logo. */
+.hdr{--nav-e:cubic-bezier(.65,0,.35,1);--nav-d:750ms;
+  inset:auto;top:0;left:0;right:0;transform:none;width:auto;max-width:none;
+  justify-content:space-between;gap:1rem;padding:.75rem clamp(1rem,5vw,5rem);
+  border-radius:0;overflow:hidden;border:1px solid transparent;border-bottom-color:#f4f3e81c;
+  background:#13140e66;-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);
+  transition:top var(--nav-d) var(--nav-e),left var(--nav-d) var(--nav-e),right var(--nav-d) var(--nav-e),
+    padding var(--nav-d) var(--nav-e),border-radius var(--nav-d) var(--nav-e),
+    background-color .5s ease,border-color .5s ease,-webkit-backdrop-filter .5s ease,backdrop-filter .5s ease}
+.hdr.solid{background:#13140e66}
+.hdr.isla{top:clamp(.6rem,2vh,1rem);left:calc(50% - var(--isla-w,22rem)/2);right:calc(50% - var(--isla-w,22rem)/2);
+  padding:.4rem .4rem .4rem 1rem;border-radius:30px;border-color:#f4f3e824;background:#13140e99}
+.hdr.light,.hdr:has(.logo.pre){background:transparent;border-color:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+.hdr:has(.logo.pre) .btn,.hdr:has(.logo.pre) nav a.l{opacity:0;visibility:hidden}
+.hdr.light .prog,.hdr:has(.logo.pre) .prog{opacity:0}
+.hdr .logo{height:24px;width:70px;flex:none;transition:width var(--nav-d) var(--nav-e)}
+.hdr .logo .palabra{transition:opacity calc(var(--nav-d)*.5) ease calc(var(--nav-d)*.25)}
+.hdr.isla .logo{width:24px}
+.hdr.isla .logo .palabra{opacity:0;transition-delay:0s}
+.hdr nav{gap:clamp(.9rem,2vw,1.6rem);flex:none}
+.hdr nav a.l{font:400 .9375rem/1 var(--sans);letter-spacing:-.01em;padding:.5rem 0;white-space:nowrap;transition:color .2s}
+.hdr .btn{min-height:40px;padding:.65rem 1rem;white-space:nowrap;transition:opacity .3s,visibility .3s,transform 160ms var(--ease-out),border-radius var(--nav-d) var(--nav-e),background-color .15s}
+.hdr.isla .btn{border-radius:999px}
+.hdr .prog{left:0;right:0;bottom:0;height:2px}
+@media (prefers-reduced-motion:reduce){.hdr,.hdr .logo,.hdr .logo .palabra,.hdr .btn{transition-duration:.01ms!important;transition-delay:0s!important}}
+/* Hora del día en la finca (solo en la vista de campo) */
+.hora{position:absolute;left:clamp(1rem,4vw,3.5rem);bottom:clamp(1.25rem,4vh,2.5rem);z-index:5;display:flex;align-items:center;gap:.9rem;
+  padding:.6rem .9rem;border-radius:var(--r);background:#13140e8c;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid #f4f3e824;
+  color:var(--bruma);opacity:0;transition:opacity .2s linear}
+.hora.off{pointer-events:none}
+.hora-k{display:flex;align-items:center;gap:.45rem;font:500 .6875rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--bruma-muted);white-space:nowrap}
+.hora-k svg{width:16px;height:16px;color:var(--bruma)}
+.hora .hora-luna,.hora.noche .hora-sol{display:none}.hora.noche .hora-luna{display:block}
+.hora output{font:500 .9375rem/1 var(--mono);font-variant-numeric:tabular-nums;min-width:3.2em;text-align:right}
+.hora input{-webkit-appearance:none;appearance:none;width:clamp(8rem,16vw,12rem);height:24px;margin:0;background:transparent;cursor:pointer;--k:66.7%}
+.hora input::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,var(--bruma) var(--k),#f4f3e833 var(--k))}
+.hora input::-moz-range-track{height:2px;background:#f4f3e833}
+.hora input::-moz-range-progress{height:2px;background:var(--bruma)}
+.hora input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5px;border-radius:2px;background:var(--bruma);border:0;transition:transform .16s var(--ease-out)}
+.hora input::-moz-range-thumb{width:12px;height:12px;border-radius:2px;background:var(--bruma);border:0}
+.hora input:active::-webkit-slider-thumb{transform:scale(1.25)}
+.hora input:focus-visible{outline:2px solid var(--bruma);outline-offset:4px}
+@media(max-width:760px){.hora .hora-k{display:none}.hora{left:50%;transform:translateX(-50%)}}
+/* Cómo funciona: mide, compara y avisa (tarjeta Surco y aviso, como en la app) */
+.como{position:relative;z-index:5;height:320vh;background:var(--noche)}
+.como-stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;display:grid;grid-template-columns:minmax(18rem,30rem) minmax(0,1fr);gap:clamp(1.5rem,6vw,6rem);
+  align-items:center;padding:calc(4.5rem + 2vh) clamp(1rem,5vw,5rem) clamp(1.5rem,4vh,3rem)}
+.como-txt .giant{font-size:clamp(2.4rem,min(5.5vw,9vh),5.5rem);margin:.6rem 0 clamp(.8rem,3vh,2.5rem)}
+.pasos{list-style:none;margin:0;padding:0;display:grid;gap:clamp(.8rem,2.4vh,1.4rem)}
+.paso{display:grid;grid-template-columns:2.2rem 1fr;gap:.6rem;padding-top:clamp(.7rem,2vh,1rem);border-top:1px solid var(--linea);opacity:.38;transition:opacity .45s var(--ease-out)}
+.paso.hecho{opacity:.6}.paso.on{opacity:1}
+.paso .n{font:500 .75rem/1.6 var(--mono);color:var(--bruma-muted)}
+.paso b{display:block;font:400 1.4rem/1.1 var(--display);letter-spacing:-.03em;margin-bottom:.3rem}
+.paso p{margin:0;color:var(--bruma-muted);font-size:.9375rem;line-height:1.55;max-width:26rem;display:none}
+.paso.on p{display:block}
+.demo-app{justify-self:center;width:min(23rem,100%);display:grid;gap:.75rem}
+.dm-vivo{display:flex;align-items:center;gap:.5rem;font:500 .6875rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--bruma-muted)}
+.dm-vivo i{width:7px;height:7px;border-radius:50%;background:var(--verde);animation:vivo 1.6s ease-in-out infinite}
+@keyframes vivo{50%{opacity:.25}}
+.dm-feed{list-style:none;margin:0;padding:0;display:grid;gap:.3rem;min-height:4.2rem}
+.dm-feed li{display:grid;grid-template-columns:5.5rem 4rem 1fr;font:400 .75rem/1.3 var(--mono);color:var(--bruma-muted);animation:entra .35s var(--ease-out) both}
+.dm-feed li:first-child{color:var(--bruma)}
+.dm-feed li span:last-child{text-align:right}
+@keyframes entra{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.dm-aviso{display:flex;gap:.75rem;padding:.8rem .9rem;border-radius:var(--r);background:var(--panel);border:1px solid var(--linea);
+  opacity:0;transform:translateY(10px) scale(.98);transition:opacity .4s var(--ease-out),transform .5s var(--ease-out),border-color .3s}
+.dm-aviso.on{opacity:1;transform:none;border-color:#e5734a66}
+.dm-aviso.visto{border-color:var(--linea);opacity:.7}
+.dm-aviso-ic{flex:none;color:var(--alert);width:20px;height:20px;margin-top:2px}.dm-aviso-ic svg{width:20px;height:20px}
+.dm-aviso p{margin:0}
+.dm-aviso-h{display:flex;justify-content:space-between;gap:1rem;font-size:.9375rem}.dm-aviso-h b{font-weight:500}.dm-aviso-h span{font:400 .6875rem/1.6 var(--mono);color:var(--bruma-muted)}
+.dm-aviso-b{font-size:.8125rem;line-height:1.45;color:var(--bruma-muted);margin-top:.2rem!important}
+.dm-visto{margin-top:.6rem;padding:.45rem .7rem;font:500 .6875rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--bruma);background:transparent;border:1px solid #f4f3e844;border-radius:var(--r);cursor:pointer;transition:border-color .2s,transform .16s var(--ease-out)}
+.dm-visto:hover{border-color:var(--bruma)}.dm-visto:active{transform:scale(.97)}
+.dm-aviso.visto .dm-visto{color:var(--bruma-muted)}
+/* Tarjeta Surco (la misma de marca/tokens.css) */
+.tilth-surco{--estado:var(--ok-cal);background:var(--cal);color:var(--tinta);border-radius:var(--r);padding:20px 20px 16px}
+.tilth-surco[data-estado="vigilar"]{--estado:var(--warn-cal)}
+.tilth-surco[data-estado="alerta"]{--estado:var(--alert-cal)}
+.tilth-surco p{margin:0}
+.tilth-surco__nombre{font:500 1.1875rem/1.1 var(--display);letter-spacing:-.02em}
+.tilth-surco__sensor{font:400 .75rem/1.3 var(--mono);letter-spacing:.02em;color:var(--tinta-muted);margin-top:4px!important}
+.tilth-surco__fila{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:14px}
+.tilth-surco__valor{font:400 4rem/.9 var(--display);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.tilth-surco__valor span+span{font-size:1.625rem;letter-spacing:-.02em;color:var(--tinta-muted);margin-left:4px}
+.tilth-surco:not([data-estado="ok"]) .tilth-surco__valor{color:var(--estado)}
+.tilth-surco__estado{display:inline-flex;align-items:center;gap:6px;font:500 .75rem/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--estado)}
+.tilth-surco__estado svg{width:18px;height:18px;flex:none}
+.tilth-surco__tendencia{font:400 .9375rem/1.4 var(--sans);color:var(--tinta-muted);margin:4px 0 14px!important}
+.tilth-surco__tendencia b{font-weight:500;color:var(--tinta)}
+.tilth-surco__grafica{display:block;width:100%;height:76px}
+.tilth-surco__eje{display:flex;justify-content:space-between;margin-top:8px;font:400 .75rem/1.3 var(--mono);letter-spacing:.02em;color:var(--tinta-muted)}
+.tilth-surco__eje span:nth-child(2){color:var(--estado)}
+@media(max-width:860px){.como-stage{grid-template-columns:1fr;align-content:start;gap:1rem}.como-txt .giant{font-size:2.6rem;margin-bottom:.8rem}.paso p{display:none}.paso.on p{display:block}
+  .pasos{gap:.5rem}.dm-feed{display:none}.tilth-surco__valor{font-size:3rem}.tilth-surco{padding:14px 16px 12px}}
+/* En pantallas bajas: sin la lista de lecturas y la tarjeta más compacta, para que todo quepa */
+@media(max-height:820px){.dm-feed{display:none}.demo-app .tilth-surco__valor{font-size:3rem}.demo-app .tilth-surco__grafica{height:56px}.demo-app .tilth-surco{padding:14px 16px 12px}.demo-app .tilth-surco__tendencia{margin:2px 0 8px!important}}
+@media(max-height:520px){.demo-app .tilth-surco__grafica,.demo-app .tilth-surco__eje{display:none}.dm-aviso{padding:.6rem .8rem}.dm-visto{margin-top:.4rem}.paso b{font-size:1.2rem}}
+/* Cierre: grabado de la Vega y Sierra Nevada */
+.grabado{display:block;width:100%;height:clamp(13rem,32vw,30rem);margin-top:clamp(-2rem,-2vw,0rem)}
+.grabado path{fill:none;stroke:var(--tinta);stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;stroke-dasharray:1 1;opacity:.82}
+.grabado .g-sombra,.grabado .g-campos{opacity:.55}
+.grabado .g-rio{stroke:var(--rio);opacity:.9}
+/* Sin barra de scroll lateral (se sigue pudiendo bajar con rueda, trackpad, teclado y dedo) */
+html{scrollbar-width:none;-ms-overflow-style:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
+/* Sin barra de scroll lateral: la posición ya la marca la línea verde de la barra de navegación */
+html{scrollbar-width:none;-ms-overflow-style:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
+/* Barra de scroll propia: carril fino a la derecha con marcas en cada sección */
+.barra-scroll{position:fixed;top:0;right:0;bottom:0;width:16px;z-index:70;mix-blend-mode:difference;opacity:0;transition:opacity .4s ease;cursor:pointer}
+.barra-scroll.vivo,.barra-scroll:hover{opacity:1}
+html.cargando .barra-scroll{display:none}
+.bs-pulgar{position:absolute;top:0;right:4px;width:3px;border-radius:3px;background:#f4f3e8;opacity:.6;cursor:grab;
+  transition:width .2s var(--ease-out),right .2s var(--ease-out),opacity .2s}
+.barra-scroll:hover .bs-pulgar,.barra-scroll.arrastra .bs-pulgar{width:6px;right:3px;opacity:.85}
+.barra-scroll.arrastra .bs-pulgar{cursor:grabbing}
+.bs-marcas i{position:absolute;right:4px;width:7px;height:1px;background:#f4f3e8;opacity:.45}
+@media (pointer:coarse){.barra-scroll{pointer-events:none;width:8px}}
+@media (prefers-reduced-motion:reduce){.barra-scroll,.bs-pulgar{transition:none}}
+/* Scroll suave con Lenis, como inversa.com */
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-stopped{overflow:hidden}
 </style>
 </head>
 <body>
 <header class="hdr" id="hdr">
-  <a href="#top" aria-label="Tilth, inicio"><svg id="hdrLogo" class="logo pre" viewBox="0 0 292 100" role="img" aria-label="Tilth"><path fill="#6cc24a" d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path fill="#e8eef0" transform="translate(124.43 21.38) scale(0.8244)" d="M1.904296875 12.6953125V0.0H61.669921875V12.6953125H39.404296875V72.75390625H24.21875V12.6953125Z M66.017578125 72.75390625V18.1640625H81.10546875V72.75390625ZM73.537109375 11.181640625Q70.16796875 11.181640625 67.775390625 8.935546875Q65.3828125 6.689453125 65.3828125 3.515625Q65.3828125 0.341796875 67.775390625 -1.8798828125Q70.16796875 -4.1015625 73.537109375 -4.1015625Q76.955078125 -4.1015625 79.34765625 -1.8798828125Q81.740234375 0.341796875 81.740234375 3.515625Q81.740234375 6.689453125 79.34765625 8.935546875Q76.955078125 11.181640625 73.537109375 11.181640625Z M103.080078125 0.0V72.75390625H87.9921875V0.0Z M138.921875 18.1640625V29.58984375H128.619140625V55.95703125Q128.619140625 58.69140625 129.83984375 59.9853515625Q131.060546875 61.279296875 133.74609375 61.279296875Q134.625 61.279296875 135.69921875 61.1328125Q136.7734375 60.986328125 137.5546875 60.791015625L139.947265625 72.119140625Q137.45703125 72.8515625 135.1376953125 73.193359375Q132.818359375 73.53515625 130.572265625 73.53515625Q122.41796875 73.53515625 117.974609375 69.4580078125Q113.53125 65.380859375 113.53125 57.958984375V29.58984375H106.060546875V18.1640625H113.53125V5.17578125H128.619140625V18.1640625Z M158.6015625 41.2109375V72.75390625H143.513671875V0.0H158.11328125V27.880859375H158.796875Q160.65234375 23.046875 164.7783203125 20.263671875Q168.904296875 17.48046875 175.10546875 17.48046875Q180.76953125 17.48046875 185.017578125 19.9462890625Q189.265625 22.412109375 191.6337890625 27.001953125Q194.001953125 31.591796875 194.001953125 38.037109375V72.75390625H178.865234375V40.72265625Q178.865234375 35.693359375 176.3017578125 32.861328125Q173.73828125 30.029296875 169.099609375 30.029296875Q165.974609375 30.029296875 163.630859375 31.3720703125Q161.287109375 32.71484375 159.9443359375 35.205078125Q158.6015625 37.6953125 158.6015625 41.2109375Z"/></svg></a>
+  <a href="#hero" aria-label="Tilth, ir al principio"><svg id="hdrLogo" class="logo pre" viewBox="0 0 292 100" preserveAspectRatio="xMinYMid slice" role="img" aria-label="Tilth"><path fill="#6cc24a" d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path class="palabra" fill="#f4f3e8" d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></svg></a>
   <nav aria-label="Principal">
         <a class="l" href="#nombre">El nombre</a>
         <a class="l" href="#parcela">Tu parcela en 3D</a>
+        <a class="l" href="#como">Cómo funciona</a>
     <a class="btn btn-agua" href="#cierre">Ver demo</a>
   </nav>
   <span class="prog" id="prog" aria-hidden="true"></span>
@@ -311,16 +492,16 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
         <video id="heroVideo" muted playsinline preload="auto" poster="media/hero.jpg" aria-hidden="true"></video>
       </div>
       <div class="hv-end" id="hvEnd" aria-hidden="true"><img id="hvEndImg" src="media/hero-end.jpg" alt="" decoding="async"></div>
-      <svg class="ov" id="ov" aria-hidden="true"><defs><mask id="logoMask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect x="0" y="0" width="100%" height="100%" fill="#fff"/><g id="cut" fill="#000"><path d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path transform="translate(124.43 21.38) scale(0.8244)" d="M1.904296875 12.6953125V0.0H61.669921875V12.6953125H39.404296875V72.75390625H24.21875V12.6953125Z M66.017578125 72.75390625V18.1640625H81.10546875V72.75390625ZM73.537109375 11.181640625Q70.16796875 11.181640625 67.775390625 8.935546875Q65.3828125 6.689453125 65.3828125 3.515625Q65.3828125 0.341796875 67.775390625 -1.8798828125Q70.16796875 -4.1015625 73.537109375 -4.1015625Q76.955078125 -4.1015625 79.34765625 -1.8798828125Q81.740234375 0.341796875 81.740234375 3.515625Q81.740234375 6.689453125 79.34765625 8.935546875Q76.955078125 11.181640625 73.537109375 11.181640625Z M103.080078125 0.0V72.75390625H87.9921875V0.0Z M138.921875 18.1640625V29.58984375H128.619140625V55.95703125Q128.619140625 58.69140625 129.83984375 59.9853515625Q131.060546875 61.279296875 133.74609375 61.279296875Q134.625 61.279296875 135.69921875 61.1328125Q136.7734375 60.986328125 137.5546875 60.791015625L139.947265625 72.119140625Q137.45703125 72.8515625 135.1376953125 73.193359375Q132.818359375 73.53515625 130.572265625 73.53515625Q122.41796875 73.53515625 117.974609375 69.4580078125Q113.53125 65.380859375 113.53125 57.958984375V29.58984375H106.060546875V18.1640625H113.53125V5.17578125H128.619140625V18.1640625Z M158.6015625 41.2109375V72.75390625H143.513671875V0.0H158.11328125V27.880859375H158.796875Q160.65234375 23.046875 164.7783203125 20.263671875Q168.904296875 17.48046875 175.10546875 17.48046875Q180.76953125 17.48046875 185.017578125 19.9462890625Q189.265625 22.412109375 191.6337890625 27.001953125Q194.001953125 31.591796875 194.001953125 38.037109375V72.75390625H178.865234375V40.72265625Q178.865234375 35.693359375 176.3017578125 32.861328125Q173.73828125 30.029296875 169.099609375 30.029296875Q165.974609375 30.029296875 163.630859375 31.3720703125Q161.287109375 32.71484375 159.9443359375 35.205078125Q158.6015625 37.6953125 158.6015625 41.2109375Z"/></g></mask></defs><rect id="dark" x="0" y="0" width="100%" height="100%" fill="#e9e3d8" mask="url(#logoMask)"/></svg>
-      <svg class="ov" id="ovSolid" aria-hidden="true"><g id="solid" opacity="0"><path fill="#6cc24a" d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path fill="#e8eef0" transform="translate(124.43 21.38) scale(0.8244)" d="M1.904296875 12.6953125V0.0H61.669921875V12.6953125H39.404296875V72.75390625H24.21875V12.6953125Z M66.017578125 72.75390625V18.1640625H81.10546875V72.75390625ZM73.537109375 11.181640625Q70.16796875 11.181640625 67.775390625 8.935546875Q65.3828125 6.689453125 65.3828125 3.515625Q65.3828125 0.341796875 67.775390625 -1.8798828125Q70.16796875 -4.1015625 73.537109375 -4.1015625Q76.955078125 -4.1015625 79.34765625 -1.8798828125Q81.740234375 0.341796875 81.740234375 3.515625Q81.740234375 6.689453125 79.34765625 8.935546875Q76.955078125 11.181640625 73.537109375 11.181640625Z M103.080078125 0.0V72.75390625H87.9921875V0.0Z M138.921875 18.1640625V29.58984375H128.619140625V55.95703125Q128.619140625 58.69140625 129.83984375 59.9853515625Q131.060546875 61.279296875 133.74609375 61.279296875Q134.625 61.279296875 135.69921875 61.1328125Q136.7734375 60.986328125 137.5546875 60.791015625L139.947265625 72.119140625Q137.45703125 72.8515625 135.1376953125 73.193359375Q132.818359375 73.53515625 130.572265625 73.53515625Q122.41796875 73.53515625 117.974609375 69.4580078125Q113.53125 65.380859375 113.53125 57.958984375V29.58984375H106.060546875V18.1640625H113.53125V5.17578125H128.619140625V18.1640625Z M158.6015625 41.2109375V72.75390625H143.513671875V0.0H158.11328125V27.880859375H158.796875Q160.65234375 23.046875 164.7783203125 20.263671875Q168.904296875 17.48046875 175.10546875 17.48046875Q180.76953125 17.48046875 185.017578125 19.9462890625Q189.265625 22.412109375 191.6337890625 27.001953125Q194.001953125 31.591796875 194.001953125 38.037109375V72.75390625H178.865234375V40.72265625Q178.865234375 35.693359375 176.3017578125 32.861328125Q173.73828125 30.029296875 169.099609375 30.029296875Q165.974609375 30.029296875 163.630859375 31.3720703125Q161.287109375 32.71484375 159.9443359375 35.205078125Q158.6015625 37.6953125 158.6015625 41.2109375Z"/></g></svg>
-      <div class="intro-cap" id="introCap"><p class="tag">La tierra, en su punto.</p><a class="scrollcue" id="scrollCue" href="#hero" aria-label="Baja para seguir"><span>Desliza</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15"/><path d="M6 13l6 6 6-6"/></svg></a></div>
+      <svg class="ov" id="ov" aria-hidden="true"><defs><mask id="logoMask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect x="0" y="0" width="100%" height="100%" fill="#fff"/><g id="cut" fill="#000"><path d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></g></mask></defs><rect id="dark" x="0" y="0" width="100%" height="100%" fill="#f4f3e8" mask="url(#logoMask)"/></svg>
+      <svg class="ov" id="ovSolid" aria-hidden="true"><g id="solid" opacity="0"><path fill="#6cc24a" d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path fill="#f4f3e8" d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></g></svg>
+      <div class="intro-cap" id="introCap"><div class="carga" id="carga" role="progressbar" aria-label="Cargando la página" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="cargaBarra"></i></div><a class="scrollcue" id="scrollCue" href="#hero" aria-label="Baja para seguir" aria-disabled="true" tabindex="-1"><span>Desliza</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15"/><path d="M6 13l6 6 6-6"/></svg></a></div>
       <div class="shade" id="shade"></div>
       <div class="headline" id="headline">
         <img class="hv-cut" id="hvCut" src="media/hero-cut.webp" alt="" aria-hidden="true">
         <h1 class="giant"><span class="ln"><span>La tierra,<i class="bl" aria-hidden="true"></i></span></span><span class="ln"><span>en su punto.</span></span></h1>
         <div class="hl-row">
           <p>Sensores de suelo, clima y luz en tu parcela. Tilth te dice en tiempo real cuándo regar, cuándo esperar y cuándo algo se sale de su punto.</p>
-          <div class="ctas"><a class="btn btn-agua" href="#cierre">Ver demo</a><a class="btn btn-line" href="#parcela">Cómo funciona</a></div>
+          <div class="ctas"><a class="btn btn-agua" href="#cierre">Ver demo</a><a class="btn btn-line" href="#como">Cómo funciona</a></div>
         </div>
       </div>
     </div>
@@ -373,6 +554,11 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
       </div>
       <div class="vuelo" id="vuelo" aria-hidden="true"><q>Tengo una sed que no veas.</q>
         <div class="nf"><span class="nf-ic"></span><div><p class="nf-h"><b>Riego recomendado</b><span>ahora</span></p><p class="nf-b">Finca del sur · Humedad del suelo al 19&nbsp;% y bajando 12 puntos en 6&nbsp;h.</p></div></div></div>
+      <div class="hora" id="hora">
+        <label class="hora-k" for="horaR"><svg class="hora-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/></svg><svg class="hora-luna" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/></svg>Hora en la finca</label>
+        <input type="range" id="horaR" min="5" max="23" step="0.25" value="17" aria-valuetext="17:00">
+        <output id="horaV" for="horaR">17:00</output>
+      </div>
       <div class="leyenda" id="leyenda" aria-hidden="true"><span>Humedad del suelo</span><em>Seco</em><i></i><em>Encharcado</em></div>
       <div class="stats" id="stats" role="dialog" aria-labelledby="statsT" aria-hidden="true">
         <div class="stats-h"><div><h3 id="statsT"></h3><p id="statsS"></p></div>
@@ -385,30 +571,113 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
     </div>
   </section>
 
-  <!-- 4 CIERRE -->
+  <!-- 4 CÓMO FUNCIONA: mide, compara y avisa, con una tarjeta de sensor de la app -->
+  <section class="como" id="como" aria-labelledby="t-como">
+    <div class="como-stage">
+      <div class="como-txt">
+        <p class="eyebrow">Cómo funciona</p>
+        <h2 class="giant" id="t-como">Mide, compara<br>y avisa.</h2>
+        <ol class="pasos">
+          <li class="paso on"><span class="n">01</span><div><b>Mide</b><p>Cada sensor de humedad, temperatura o luz manda su lectura solo, cada pocos segundos, y la ves en directo.</p></div></li>
+          <li class="paso"><span class="n">02</span><div><b>Compara</b><p>Cada sensor tiene su tempero: un mínimo y un máximo. Tilth compara cada lectura y te dice su estado: en su punto, vigilar o fuera de rango.</p></div></li>
+          <li class="paso"><span class="n">03</span><div><b>Avisa</b><p>Si una lectura se sale del umbral, se crea un aviso con la parcela y lo que le pasa. Lo marcas como visto y queda en el histórico.</p></div></li>
+        </ol>
+      </div>
+      <div class="demo-app" id="demoApp"></div>
+    </div>
+  </section>
+
+  <!-- 5 CIERRE -->
   <section class="fin" id="cierre" aria-labelledby="t4">
     <div class="fin-in">
       <h2 id="t4">Tu tierra,<br>en su punto.</h2>
       <div class="ctas"><a class="btn btn-agua" href="#top">Probar la demo</a><a class="btn btn-line" href="https://github.com/Manolo1709/AgroTech-LosMinions">Ver el código</a></div>
     </div>
+    <svg class="grabado" id="grabado" viewBox="0 0 1600 520" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Grabado de la Vega de Granada con Sierra Nevada al fondo"></svg>
     <footer><span>Equipo Los Minions · II Reto Agrotech 2026 · Granada</span><span>Código abierto · GPL v3</span></footer>
   </section>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (function(){
   var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* ---------- Pantalla de carga ----------
+     La intro hace de pantalla de carga: abajo pone "Cargando 0 %" y el scroll está bloqueado.
+     Cuando están el vídeo del hero, las imágenes, las fuentes y la maqueta 3D, cambia a "Desliza" y se puede bajar. */
+  var raiz=document.documentElement,barra=document.getElementById('cargaBarra'),barraBox=document.getElementById('carga'),cueEl=document.getElementById('scrollCue');
+  var carga={listo:false,real:0,visto:0,parte:{video:0,web:0,tierras:0,fuentes:0,tresd:0},peso:{video:.6,web:.15,tierras:.05,fuentes:.05,tresd:.15}};
+  var CARGA_MIN=3000;   // la pantalla de carga dura como mínimo 3 s (contados desde que se abre la página)
+  if('scrollRestoration' in history)history.scrollRestoration='manual';
+  scrollTo(0,0);raiz.classList.add('cargando');
+  function bloquear(e){if(!carga.listo)e.preventDefault();}
+  addEventListener('wheel',bloquear,{passive:false});
+  addEventListener('touchmove',bloquear,{passive:false});
+  addEventListener('keydown',function(e){if(!carga.listo&&[' ','ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].indexOf(e.key)>=0)e.preventDefault();});
+  function terminarCarga(){
+    if(carga.listo)return;carga.listo=true;
+    barra.style.transform='scaleX(1)';scrollTo(0,0);
+    raiz.classList.add('revelando');raiz.classList.remove('cargando');raiz.classList.add('cargado');
+    setTimeout(function(){raiz.classList.remove('revelando');},1000);
+    barraBox.setAttribute('aria-valuenow','100');
+    cueEl.removeAttribute('aria-disabled');cueEl.removeAttribute('tabindex');
+    if(window.__lenis){window.__lenis.scrollTo(0,{immediate:true});window.__lenis.start();}
+    if(window.ScrollTrigger)ScrollTrigger.refresh();
+  }
+  function avance(k,v){
+    if(carga.listo)return;
+    carga.parte[k]=Math.max(carga.parte[k],Math.min(v,1));
+    var t=0;for(var n in carga.parte)t+=carga.parte[n]*carga.peso[n];
+    carga.real=t;
+  }
+  // La barra enseña lo que va más lento: la carga real o el reloj de 3 s
+  (function pintar(){
+    if(carga.listo)return;
+    var obj=Math.min(carga.real>0.999?1:carga.real,Math.min(performance.now()/CARGA_MIN,1));
+    carga.visto+=(obj-carga.visto)*(reduce?1:0.12);
+    if(obj>=1&&carga.visto>0.995){barra.style.transform='scaleX(1)';setTimeout(terminarCarga,250);return;}
+    barra.style.transform='scaleX('+carga.visto.toFixed(4)+')';
+    barraBox.setAttribute('aria-valuenow',Math.round(carga.visto*100));
+    requestAnimationFrame(pintar);
+  })();
+  window.__tilthCarga=avance;
+  if(document.readyState==='complete')avance('web',1);else addEventListener('load',function(){avance('web',1);});
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){avance('fuentes',1);});else avance('fuentes',1);
+  setTimeout(terminarCarga,30000);   // red de seguridad: si algo se queda colgado, a los 30 s se deja bajar igual
   // El vídeo se descarga entero como blob para poder ir a cualquier fotograma al hacer scroll (adelante y atrás)
   (function(){
     var v=document.getElementById('heroVideo'),src=innerWidth<=760?'media/hero-m.mp4':'media/hero.mp4';
-    if(!window.fetch||!window.URL){v.src=src;return;}
-    fetch(src).then(function(r){if(!r.ok)throw 0;return r.blob();}).then(function(b){v.src=URL.createObjectURL(b);}).catch(function(){v.src=src;});
+    function listo(){avance('video',1);}
+    v.addEventListener('error',listo,{once:true});
+    if(!window.fetch||!window.URL){v.addEventListener('canplaythrough',listo,{once:true});v.src=src;return;}
+    fetch(src).then(function(r){
+      if(!r.ok)throw 0;
+      var total=+r.headers.get('content-length')||0;
+      if(!r.body||!r.body.getReader||!total)return r.blob();
+      var rd=r.body.getReader(),got=0,trozos=[];
+      return (function leer(){return rd.read().then(function(x){
+        if(x.done)return new Blob(trozos,{type:'video/mp4'});
+        trozos.push(x.value);got+=x.value.length;avance('video',got/total*0.95);return leer();});})();
+    }).then(function(b){v.addEventListener('loadeddata',listo,{once:true});v.src=URL.createObjectURL(b);})
+      .catch(function(){v.addEventListener('canplaythrough',listo,{once:true});v.src=src;});
   })();
   var hdr=document.getElementById('hdr');
   addEventListener('scroll',function(){hdr.classList.toggle('solid',scrollY>document.getElementById('nombreHold').offsetTop-80);},{passive:true});
+  // Barra a todo el ancho en el hero; píldora en cuanto "El nombre" empieza a tapar el hero (y al volver, al revés)
+  var hdrNav=hdr.querySelector('nav');
+  function medirIsla(){   // ancho de la píldora = hoja + hueco + enlaces y botón + relleno + borde
+    var w=24+16+hdrNav.scrollWidth+16+6.4+2;hdr.style.setProperty('--isla-w',Math.ceil(w)+'px');
+  }
+  function modoNav(){hdr.classList.toggle('isla',scrollY>document.getElementById('nombreHold').offsetTop-innerHeight*0.6);}
+  medirIsla();modoNav();
+  addEventListener('scroll',modoNav,{passive:true});
+  addEventListener('resize',function(){medirIsla();modoNav();});
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(medirIsla);
+  // Al volver a todo el ancho, la intro vuelve a medir dónde aterriza el logo
+  hdr.addEventListener('transitionend',function(e){if(e.target===hdr&&e.propertyName==='left'&&!hdr.classList.contains('isla')&&window.__tilthGeom)window.__tilthGeom();});
   function fmt(v,d){return v.toFixed(d).replace('.',',');}
 
 
@@ -439,6 +708,17 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
             warn:'<path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>',
             alert:'<path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"/><path d="M12 16h.01"/>'};
   var EST={ok:'var(--ok-cal)',warn:'var(--warn-cal)',alert:'var(--alert-cal)'};
+  // Las lecturas simuladas de temperatura y luz siguen la hora elegida en la finca (las de siempre son las de las 17:00)
+  var HORA=17,A17=Math.sin(Math.PI*(17-6.5)/13.5);
+  function curvaT(hh){return Math.cos(2*Math.PI*(hh-15.5)/24);}
+  function ajustaHora(m){
+    if(HORA===17)return m;var c=Object.assign({},m);
+    if(m.u==='°C'){var dT=6*(curvaT(HORA)-curvaT(17)),v=parseFloat(String(m.v).replace(',','.'))+dT;
+      c.v=fmt(v,1);c.d=m.d.map(function(x){return Math.round((x+dT)*10)/10;});c.e=v>m.r[1]?'warn':'ok';c.st=c.e==='warn'?'Vigilar':'En su punto';}
+    if(m.u==='klx'){var s=Math.max(0,Math.sin(Math.PI*(HORA-6.5)/13.5))/A17,w=Math.round(parseFloat(m.v)*s);
+      c.v=String(w);c.d=m.d.map(function(x){return Math.round(x*s);});c.e='ok';c.st=s===0?'De noche':'En su punto';}
+    return c;
+  }
   function surcoHTML(s,i){
     var W=s.W||182,H=s.H||40,M=4,lo=s.sc[0],hi=s.sc[1];function y(v){return (M+(H-2*M)*(1-(v-lo)/(hi-lo))).toFixed(1);}
     var pts=s.d.map(function(v,k){return (M+k/(s.d.length-1)*(W-2*M)).toFixed(1)+','+y(v);}),last=pts[pts.length-1].split(',');
@@ -446,8 +726,8 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
     var sg='<svg class="sg" viewBox="0 0 '+W+' '+H+'" aria-hidden="true"><defs><pattern id="tp'+i+'" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="2.5" height="6" fill="#367024" opacity=".3"/></pattern></defs>'+
       '<rect x="0" y="'+top+'" width="'+W+'" height="'+(bot-top).toFixed(1)+'" fill="url(#tp'+i+')"/>'+
       '<line x1="0" x2="'+W+'" y1="'+top+'" y2="'+top+'" stroke="#367024" stroke-opacity=".6" stroke-dasharray="2 3" /><line x1="0" x2="'+W+'" y1="'+bot+'" y2="'+bot+'" stroke="#367024" stroke-opacity=".6" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>'+
-      '<polyline points="'+pts.join(' ')+'" fill="none" stroke="#1d2326" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'+
-      '<circle cx="'+last[0]+'" cy="'+last[1]+'" r="3" fill="'+col+'" stroke="#e9e3d8" stroke-width="1.5"/></svg>';
+      '<polyline points="'+pts.join(' ')+'" fill="none" stroke="#13140e" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'+
+      '<circle cx="'+last[0]+'" cy="'+last[1]+'" r="3" fill="'+col+'" stroke="#f4f3e8" stroke-width="1.5"/></svg>';
     return '<span class="pin-in"><span class="nm">'+s.nm+'</span><span class="sb">'+s.sb+'</span>'+
       '<span class="rw"><b'+(s.e==='ok'?'':' style="color:'+col+'"')+'>'+s.v+'<small>'+s.u+'</small></b>'+
       '<span class="st" style="color:'+col+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[s.e]+'</svg>'+s.st+'</span></span>'+
@@ -478,16 +758,31 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
     renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     function col(h){return new THREE.Color(h).convertSRGBToLinear();}
     var scene=new THREE.Scene();
-    scene.background=col('#10161a');
+    scene.background=col('#15160f');
     scene.fog=new THREE.Fog(scene.background.getHex(),190,330);
     var camera=new THREE.PerspectiveCamera(30,1,1,800);
 
     // Luz de tarde: cálida y rasante, con sombras largas como en una maqueta
-    scene.add(new THREE.HemisphereLight(0xcfe3f0,0x4a3a2a,0.75));
+    var hemi=new THREE.HemisphereLight(0xcfe3f0,0x4a3a2a,0.75);scene.add(hemi);
     var sun=new THREE.DirectionalLight(0xffe2b8,2.1);sun.position.set(-60,70,-30);
     sun.castShadow=true;sun.shadow.mapSize.set(wide?2048:1024,wide?2048:1024);
     var shc=sun.shadow.camera;shc.left=-70;shc.right=70;shc.top=60;shc.bottom=-60;shc.near=10;shc.far=220;sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.05;
     scene.add(sun);scene.add(sun.target);
+    /* Hora del día: el sol recorre su arco (sale a las 6:30 y se pone a las 20:00), cambia de color e intensidad,
+       y de noche queda una luz de luna fría. A las 17:00 es exactamente la luz de siempre. */
+    var cSol=[[0,col('#ff8a4c')],[0.64,col('#ffe2b8')],[1,col('#fff6ea')]],cTmp=new THREE.Color();
+    function colorSol(e){var a=cSol[0],b=cSol[1];if(e>b[0]){a=cSol[1];b=cSol[2];}return cTmp.copy(a[1]).lerp(b[1],Math.min(Math.max((e-a[0])/(b[0]-a[0]),0),1));}
+    function ponerHora(hh){
+      var a=Math.PI*(hh-6.5)/13.5,e=Math.sin(a);
+      if(a>0&&a<Math.PI){
+        sun.position.set(80*Math.cos(a),20+80*e,-30);sun.color.copy(colorSol(e));sun.intensity=1.2+1.4*e;
+        hemi.intensity=0.35+0.62*e;hemi.color.set(0xcfe3f0);renderer.toneMappingExposure=0.8+0.39*e;
+      }else{
+        sun.position.set(40,90,20);sun.color.set(0x8fa6ff);sun.intensity=0.45;
+        hemi.intensity=0.22;hemi.color.set(0x6a7fb0);renderer.toneMappingExposure=0.72;
+      }
+    }
+    window.__tilthHora=function(hh){HORA=hh;ponerHora(hh);cardFor=-1;if(sel>=0)pintaStats(sel);};
 
     var rnd=(function(s){return function(){s=(s*16807)%2147483647;return (s-1)/2147483646;};})(11);
     function canvasTex(w,h,draw,rep){var c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
@@ -628,7 +923,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
       var bg=new THREE.BoxGeometry(w,PH,d);bg.translate(0,PH/2,0);
       var block=new THREE.Mesh(bg,[sideM,sideM,topM,sideM,sideM,sideM]);block.castShadow=true;block.receiveShadow=true;block.userData.i=i;grp.add(block);
       // borde que se ilumina al pasar el ratón
-      var edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w+.15,PH+.1,d+.15)),new THREE.LineBasicMaterial({color:col('#e9e3d8'),transparent:true,opacity:0}));
+      var edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w+.15,PH+.1,d+.15)),new THREE.LineBasicMaterial({color:col('#f4f3e8'),transparent:true,opacity:0}));
       edge.position.y=PH/2;grp.add(edge);
       var plants=new THREE.Group();plants.position.y=PH;grp.add(plants);
       parcelas.push({f:f,grp:grp,block:block,top:topM,edge:edge,plants:plants,lift:0,v:0,t0:0,u:null,cx:cx,cz:cz});
@@ -856,6 +1151,11 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
     // Clic en una parcela: sube al centro girando media vuelta y se abre su panel; al cerrar, vuelve deshaciendo el giro. Clic fuera, Esc o la X: se cierra.
     var sel=-1,selT=0,selP=0,closing=-1,closeT=0,downX=0,downY=0,panelTimer=0;
     var stats=document.getElementById('stats');
+    function pintaStats(i){
+      var f=parcelas[i].f,L=LECTURAS[i];
+      document.getElementById('statsL').innerHTML=L.map(function(m,k){var s=Object.assign({sb:'Sensor '+(10+i*3+k)+' · '+f.nombre,W:300,H:34},ajustaHora(m));return '<div class="pin">'+surcoHTML(s,'p'+i+k)+'</div>';}).join('');
+      [].forEach.call(document.querySelectorAll('#statsL .pin'),function(p){p.classList.add('on');});
+    }
     function abrir(i){
       if(sel===i)return;if(sel>=0)cerrar(true);
       sel=i;selT=performance.now()/1000;selP=p3;closing=-1;
@@ -863,7 +1163,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
       var f=parcelas[i].f,L=LECTURAS[i];
       document.getElementById('statsT').textContent=f.nombre;
       document.getElementById('statsS').textContent=f.ha+' ha · 3 sensores';
-      document.getElementById('statsL').innerHTML=L.map(function(m,k){var s=Object.assign({sb:'Sensor '+(10+i*3+k)+' · '+f.nombre,W:300,H:34},m);return '<div class="pin">'+surcoHTML(s,'p'+i+k)+'</div>';}).join('');
+      pintaStats(i);
       clearTimeout(panelTimer);panelTimer=setTimeout(function(){stats.classList.add('open');stats.setAttribute('aria-hidden','false');},reduce?0:950);
     }
     function cerrar(rapido){
@@ -889,10 +1189,10 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
     function lerp(a,b,t){return a+(b-a)*t;}
     function outBack(t,s){s=s||1.70158;t-=1;return t*t*((s+1)*t+s)+1;}
     function outCubic(t){return 1-Math.pow(1-t,3);}
-    var datosOn=false,titulo=document.getElementById('t3');
+    var datosOn=false,titulo=document.getElementById('t3'),horaEl=document.getElementById('hora');
     var pinsLayer=document.getElementById('pins'),veilP=canvas.parentNode.querySelector('.veil'),avisoEl=document.getElementById('aviso'),phSlot=document.getElementById('phSlot'),phScreen=document.querySelector('.ph-screen');
     canvas.parentNode.style.setProperty('--pt',(phScreen.clientWidth||270)/402+'px');
-    var vuelo=document.getElementById('vuelo'),vQ=vuelo.querySelector('q'),vN=vuelo.querySelector('.nf'),vA=null;
+    var vuelo=document.getElementById('vuelo'),vQ=vuelo.querySelector('q'),vN=vuelo.querySelector('.nf'),vA=null,avisoL=0,avisoT=-1;   // avisoL: avance de la secuencia del aviso (0–1), por tiempo
     // icono de la app en las notificaciones: la hoja de Tilth
     var hojaD=document.querySelector('#hdrLogo path').getAttribute('d');
     [].forEach.call(document.querySelectorAll('.nf-ic'),function(e){e.innerHTML='<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#6cc24a" d="'+hojaD+'"/></svg>';});
@@ -916,7 +1216,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
       anim.forEach(function(u){u.uT.value=te;});
       aguaU.uT.value=now;
       // Parcela activa: la del ratón; si no, la que toca por el paso del scroll
-      var pAll=Math.min(Math.max(p3,0),1),p=Math.min(pAll/0.55,1),pn=clamp((pAll-0.58)/0.27),auto=-1;   // p: campo → datos; pn: el aviso (completo en 0.85; después, pausa)
+      var pAll=Math.min(Math.max(p3,0),1),p=Math.min(pAll/0.42,1),pnS=pAll>=0.55?1:0,auto=-1;   // p: campo → datos (0–0.42); pausa en datos; desde 0.55 se dispara la secuencia del aviso (por tiempo)
       activo=pointerIn&&hover>=0?hover:auto;
       if(te<2.4||sel>=0||closing>=0||p>0.2)activo=-1;
       if(sel>=0&&Math.abs(p3-selP)>0.05)cerrar();   // si se sigue haciendo scroll, se cierra
@@ -967,9 +1267,16 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
         el.style.transform='translate('+((v.x*.5+.5)*w)+'px,'+((-v.y*.5+.5)*h)+'px) translate(-50%,-50%)';
       });
       heads.forEach(function(g){g.scale.setScalar(Math.max(1-dk,0.001));});
+      // Secuencia del aviso (finca se apaga → entra el móvil → el globo vuela y se hace notificación → texto):
+      // va por tiempo, no por scroll. Al pasar el punto arranca entera y dura AVISO_S segundos, bajes como bajes;
+      // si vuelves hacia arriba, se deshace al mismo ritmo.
+      var AVISO_S=2.2,dtA=avisoT<0?0:Math.min(now-avisoT,0.1);avisoT=now;
+      if(reduce)avisoL=pnS;else avisoL=pnS>avisoL?Math.min(avisoL+dtA/AVISO_S,1):Math.max(avisoL-dtA/AVISO_S,0);
+      var pn=avisoL;
       var fade=1-clamp(pn/0.25);
       document.getElementById('leyenda').style.opacity=clamp((dk-0.4)/0.4)*fade;
       titulo.style.opacity=fade;
+      var hk=clamp((te-2.4)/0.6)*(1-clamp(dk/0.12));horaEl.style.opacity=hk;horaEl.classList.toggle('off',hk<0.05);
       // Aviso: la finca se apaga, entra el móvil y el bocadillo de la finca seca vuela hasta él y se convierte en notificación
       var mk2=inOut(clamp(pn/0.35)),wideV=innerWidth>760;
       var tf=wideV?'translateX('+(-mk2*14)+'%) scale('+(1-mk2*0.14)+')':'translateY('+(-mk2*10)+'%) scale('+(1-mk2*0.2)+')';
@@ -985,8 +1292,8 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
         vuelo.style.display='block';qSeca.style.visibility='hidden';
         vuelo.style.left=lerp(vA.x,B.x,ff)+'px';vuelo.style.top=(lerp(vA.y,B.y,ff)-Math.sin(ff*Math.PI)*60)+'px';
         vuelo.style.width=lerp(vA.w,B.w,ff)+'px';vuelo.style.height=lerp(vA.h,B.h,ff)+'px';
-        var r1=lerp(14,24*ptPx,ff),r4=lerp(4,24*ptPx,ff);vuelo.style.borderRadius=r1+'px '+r1+'px '+r1+'px '+r4+'px';
-        vuelo.style.background='rgba('+Math.round(lerp(233,246,ff))+','+Math.round(lerp(227,246,ff))+','+Math.round(lerp(216,246,ff))+','+lerp(1,0.62,ff).toFixed(3)+')';
+        var r1=lerp(vA.h/2,24*ptPx,ff),r4=r1;vuelo.style.borderRadius=r1+'px '+r1+'px '+r1+'px '+r4+'px';
+        vuelo.style.background='rgba('+Math.round(lerp(244,246,ff))+','+Math.round(lerp(243,246,ff))+','+Math.round(lerp(232,246,ff))+','+lerp(1,0.62,ff).toFixed(3)+')';
         vuelo.style.boxShadow=ff>0.9?'inset 0 1px 0 rgba(255,255,255,.75),inset 0 0 0 .5px rgba(255,255,255,.35)':'0 12px 30px rgba(0,0,0,.28)';
         var qo=1-clamp((ff-0.3)/0.3),no=clamp((ff-0.45)/0.35);
         vQ.style.opacity=qo;vQ.style.filter='blur('+(1-qo)*4+'px)';
@@ -998,7 +1305,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
         parcelas.forEach(function(pc,i){var q=pc.dataEl;q.style.setProperty('--d',dOn?(520+[60,180,0,140,100,30][i])+'ms':'0ms');q.classList.toggle('habla',dOn);});}
       if(activo>=0){
         var si=sensors.findIndex(function(s){return s.p===activo;}),s=sensors[si];
-        if(cardFor!==activo){card.innerHTML=surcoHTML(s,si);cardFor=activo;card.classList.remove('on');void card.offsetWidth;}
+        if(cardFor!==activo){card.innerHTML=surcoHTML(ajustaHora(s),si);cardFor=activo;card.classList.remove('on');void card.offsetWidth;}
         var pc=parcelas[activo];v.set(s.x,pc.grp.position.y+island.position.y+PH+3.4,s.z).project(camera);
         var cx=(v.x*.5+.5)*w,cy=(-v.y*.5+.5)*h-44;
         card.style.transform='translate('+Math.min(Math.max(cx,110),w-110)+'px,'+Math.max(cy,250)+'px) translate(-50%,-100%)';
@@ -1007,10 +1314,25 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
       if(!reduce)requestAnimationFrame(loop);
     }
     window.__tilthRender=loop;
+    // Precalentado para la pantalla de carga: compila los shaders y sube las texturas antes de que se vea la finca
+    window.__tilthCalentar=function(){
+      try{renderer.compile(scene,camera);renderer.setRenderTarget(rt);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(post,orto);}catch(e){}
+    };
     return true;
   }
   glOK=initGL();
+  (function(){
+    var r=document.getElementById('horaR'),o=document.getElementById('horaV'),box=document.getElementById('hora');
+    if(!glOK){box.style.display='none';return;}
+    function hhmm(x){var hh=Math.floor(x),mm=Math.round((x-hh)*60);return hh+':'+(mm<10?'0':'')+mm;}
+    function cambia(){var x=parseFloat(r.value),t=hhmm(x);o.textContent=t;r.setAttribute('aria-valuetext',t);
+      box.classList.toggle('noche',x<6.5||x>=20);r.style.setProperty('--k',((x-5)/18*100).toFixed(1)+'%');
+      if(window.__tilthHora)window.__tilthHora(x);}
+    r.addEventListener('input',cambia);cambia();
+  })();
   if(!glOK){canvas.style.display='none';document.getElementById('glFallback').style.display='block';}
+  // La maqueta cuenta como cargada cuando ya ha pintado (shaders compilados y texturas subidas)
+  requestAnimationFrame(function(){if(glOK&&window.__tilthCalentar)window.__tilthCalentar();requestAnimationFrame(function(){avance('tresd',1);});});
   if(reduce){p3=0.7;if(window.__tilthRender)window.__tilthRender();}
 
   var steps=[].slice.call(document.querySelectorAll('.step'));
@@ -1022,6 +1344,34 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
     return;
   }
   gsap.registerPlugin(ScrollTrigger);
+  /* Scroll suave (Lenis): la rueda y el trackpad empujan, y la página se desliza hasta su sitio */
+  var lenis=null,freno={on:false,t:0,last:Infinity};
+  if(!reduce&&window.Lenis){
+    lenis=new Lenis({lerp:0.075,wheelMultiplier:0.85,touchMultiplier:1,smoothWheel:true,anchors:false,
+      // Tras una parada, la inercia del gesto que traías no cuenta: hace falta un gesto nuevo para seguir
+      virtualScroll:function(d){
+        if(!freno.on)return true;
+        var now=performance.now(),ad=Math.abs(d.deltaY||0);
+        if(now-freno.t>220||(ad>freno.last*1.6&&ad>12)||(d.event&&d.event.type&&d.event.type.indexOf('touch')===0)){freno.on=false;return true;}
+        freno.last=Math.min(freno.last,ad)||ad;freno.t=now;return false;}});
+    window.__lenis=lenis;
+    if(!carga.listo)lenis.stop();
+    lenis.on('scroll',ScrollTrigger.update);
+    gsap.ticker.add(function(t){lenis.raf(t*1000);});
+    gsap.ticker.lagSmoothing(0);
+  }
+  // Saltos del menú y de los botones: van suaves y no se paran en las paradas de la finca
+  var saltando=false;window.__tilthSalto=function(v){saltando=v;};
+  function irA(y){
+    if(lenis){saltando=true;lenis.scrollTo(y,{duration:1.6,easing:function(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;},onComplete:function(){setTimeout(function(){saltando=false;},60);}});}
+    else scrollTo({top:y,behavior:'smooth'});
+  }
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a||e.defaultPrevented)return;
+    var id=a.getAttribute('href').slice(1),el=id?document.getElementById(id):null;
+    if(id==='top'){e.preventDefault();irA(0);return;}
+    if(!el)return;e.preventDefault();irA(el.getBoundingClientRect().top+scrollY);
+  });
 
   /* ---------- título de la parcela: la frase hecha se "dice" letra a letra; el remate entra de golpe ---------- */
   (function(){
@@ -1041,6 +1391,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
     var s0=Math.min(0.84*W/292,0.42*H/100);
     A={s:s0,x:(W-292*s0)/2,y:(H-100*s0)/2*0.9};B={s:r.height/100,x:r.left,y:r.top};
   }
+  window.__tilthGeom=geom;
   function clamp01(x){return Math.min(Math.max(x,0),1);}
   function applyLogo(t){
     var s=A.s*Math.pow(B.s/A.s,t),k=(A.s-s)/(A.s-B.s||1);
@@ -1083,7 +1434,10 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
   }
   layoutEnd();ScrollTrigger.addEventListener('refreshInit',layoutEnd);addEventListener('resize',layoutEnd);
   fitHead();
-  document.getElementById('scrollCue').addEventListener('click',function(e){e.preventDefault();var h=document.getElementById('hero');scrollTo({top:h.offsetTop+(h.offsetHeight-2*innerHeight)*0.6,behavior:'smooth'});});
+  function irATitular(e){e.preventDefault();e.stopPropagation();var h=document.getElementById('hero');irA(h.offsetTop+(h.offsetHeight-2*innerHeight)*0.6);}
+  document.getElementById('scrollCue').addEventListener('click',irATitular);
+  // El logo del menú lleva a "La tierra, en su punto.", no a la pantalla de carga
+  document.querySelector('.hdr a[href="#hero"]').addEventListener('click',irATitular);
   ScrollTrigger.addEventListener('refreshInit',fitHead);
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){ScrollTrigger.refresh();});
   gsap.from('#cut',{opacity:0,duration:.9,ease:'power2.out'});
@@ -1155,6 +1509,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
       })();
     }
     var loaded=Promise.all(frames.map(function(f){return new Promise(function(r){var im=new Image();im.onload=im.onerror=r;im.src=f.getAttribute('href');});}));
+    loaded.then(function(){avance('tierras',1);});
     var io=new IntersectionObserver(function(es){
       var e=es[0];
       if(e.isIntersecting&&e.intersectionRatio>=.6&&armed){armed=false;reset();var id=run;loaded.then(function(){tm=setTimeout(function(){if(id===run)play();},450);});}
@@ -1164,7 +1519,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
   })();
 
   /* ---------- 3 cámara 3D ---------- */
-  ScrollTrigger.create({trigger:'#parcela',start:'top top',end:pinEnd('#parcela'),scrub:true,onUpdate:function(s){p3=s.progress;setStep(p3);}});
+  var stPar=ScrollTrigger.create({trigger:'#parcela',start:'top top',end:pinEnd('#parcela'),scrub:true,onUpdate:function(s){p3=s.progress;setStep(p3);}});
 
   /* ---------- 4 cierre ---------- */
   /* ---------- transiciones ---------- */
@@ -1204,63 +1559,223 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
     .fromTo(t4Words,{yPercent:110},{yPercent:0,duration:.9,ease:'power4.out',stagger:{amount:.25,ease:'power2.out'}},0)
     .fromTo('#cierre .ctas',{opacity:0,y:12},{opacity:1,y:0,duration:.6,ease:'power3.out'},.3);
 
-  /* ---------- paradas: cada pantalla completa es un punto donde el scroll se asienta ---------- */
-  function snapPts(){
-    var vh=innerHeight,max=ScrollTrigger.maxScroll(window),hero=document.getElementById('hero'),par=document.getElementById('parcela');
-    var heroRange=hero.offsetHeight-2*vh,parRange=par.offsetHeight-2*vh;
-    var px=[0,heroRange*0.6,document.getElementById('nombreHold').offsetTop,
-            par.offsetTop,par.offsetTop+parRange*0.56,par.offsetTop+parRange*0.92,   // vista de datos completa · aviso en el móvil (pausa)
-            document.getElementById('cierre').offsetTop,max];
-    return px.map(function(y){return Math.min(Math.max(y/max,0),1);});
+  /* Paradas suaves (solo con Lenis): el scroll sigue siendo continuo, pero al cruzar estos momentos
+     la página se asienta en ellos y para seguir hace falta un gesto nuevo.
+     Posiciones dentro de la finca (0–1): al llegar (vista de campo) y con los globos (vista de datos). */
+  var PARADAS=[0.005,0.47];   // finca vista de campo con el título · vista de datos con los globos
+  if(lenis){
+    var armada=PARADAS.map(function(){return true;}),prevY=null;
+    lenis.on('scroll',function(e){
+      var y=e.scroll;if(prevY===null){prevY=y;return;}
+      PARADAS.forEach(function(f,i){
+        var t=stPar.start+(stPar.end-stPar.start)*f;
+        if(!armada[i]&&Math.abs(y-t)>innerHeight*0.5)armada[i]=true;
+        if(!saltando&&armada[i]&&!freno.on&&((prevY<t&&y>=t)||(prevY>t&&y<=t))){
+          armada[i]=false;freno={on:true,t:performance.now(),last:Infinity};
+          lenis.scrollTo(t,{duration:0.8,easing:function(x){return 1-Math.pow(1-x,3);},lock:true,force:true});
+        }
+      });
+      prevY=y;
+    });
   }
-  // Regla fija, sin lotería: si te mueves más que el umbral del tramo en una dirección, la animación se completa
-  // en esa dirección; si te mueves menos, vuelve a la pantalla de la que venías.
-  // Umbral para AVANZAR desde cada parada (mismo orden que snapPts): salir del hero cuesta poco, salir de El nombre cuesta más.
-  var UMBRAL_BAJAR=[0.04,0.04,0.35,0.2,0.2,0.3,0.2,0.2],UMBRAL_SUBIR=0.2;
-  ScrollTrigger.create({start:0,end:'max',snap:{snapTo:function(v,self){
-      // Mientras la finca pasa a vista de datos, el scroll es libre; a partir de ahí hay paradas (datos, aviso)
-      var par=document.getElementById('parcela'),mxs=ScrollTrigger.maxScroll(window),a0=par.offsetTop/mxs,a1=(par.offsetTop+(par.offsetHeight-2*innerHeight)*0.56)/mxs;
-      if(v>a0+0.002&&v<a1-0.002)return v;
-      var pts=snapPts(),ia=0,ib=pts.length-1;
-      for(var i=0;i<pts.length;i++){if(pts[i]<=v)ia=i;}
-      for(var j=pts.length-1;j>=0;j--){if(pts[j]>=v)ib=j;}
-      var a=pts[ia],b=pts[ib];if(b-a<1e-6)return a;
-      var f=(v-a)/(b-a);
-      return self.direction>0?(f>=UMBRAL_BAJAR[ia]?b:a):((1-f)>=UMBRAL_SUBIR?a:b);},
-    duration:{min:.35,max:1.1},delay:.12,ease:'power2.inOut',inertia:false}});
-
-  /* ---------- frenada en El nombre ----------
-     Si un gesto del trackpad (o su inercia) iba a pasar de largo, el scroll se queda justo en El nombre.
-     Se sigue bajando con un gesto nuevo, o si el mismo gesto es muy fuerte (más de ~2 pantallas de empuje). */
-  var gate={on:false,last:0,sum:0,t:0,dir:0},gateArmed=true,gPrevY=scrollY,lastWheelT=0,lastWheelAd=0;
-  addEventListener('scroll',function(){
-    var g=document.getElementById('nombreHold').offsetTop,y=scrollY;
-    if(!gateArmed&&Math.abs(y-g)>innerHeight*.6)gateArmed=true;
-    // respaldo para ratones con scroll suavizado: si se cruza El nombre durante un gesto, se vuelve a él y se frena
-    if(gateArmed&&performance.now()-lastWheelT<250&&((gPrevY<g&&y>=g)||(gPrevY>g&&y<=g))){
-      var gd=y>gPrevY?1:-1;scrollTo(0,g);y=g;gateArmed=false;gate={on:true,last:lastWheelAd,sum:0,t:performance.now(),dir:gd};
-    }
-    gPrevY=y;
-  },{passive:true});
-  addEventListener('wheel',function(e){
-    var d=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1),ad=Math.abs(d),now=performance.now(),dir=d>0?1:-1;
-    if(!d)return;
-    lastWheelT=now;lastWheelAd=ad;
-    if(gate.on){
-      var nuevo=(now-gate.t>250)||(ad>gate.last*1.6&&ad>12);
-      gate.sum+=ad;
-      if(dir!==gate.dir||nuevo||gate.sum>2.2*innerHeight){gate.on=false;return;}
-      gate.last=Math.min(gate.last,ad)||ad;gate.t=now;e.preventDefault();return;
-    }
-    var g=document.getElementById('nombreHold').offsetTop,y=scrollY,ny=y+d;
-    if(gateArmed&&((y<g&&ny>=g)||(y>g&&ny<=g))){
-      e.preventDefault();scrollTo(0,g);gateArmed=false;   // una vez frenado, el siguiente gesto ya pasa
-      gate={on:true,last:ad,sum:0,t:now,dir:dir};
-    }
-  },{passive:false});
 
   // barra de progreso bajo el header
   gsap.to('#prog',{scaleX:1,ease:'none',scrollTrigger:{trigger:document.body,start:'top top',end:'bottom bottom',scrub:.3}});
+})();
+</script>
+<script>
+/* ================= Tilth · extras de la landing =================
+   1) «Cómo funciona»: mide, compara y avisa, con una tarjeta Surco de verdad.
+   2) Cierre: grabado en línea fina de la Vega de Granada con Sierra Nevada, que se dibuja con el scroll. */
+(function(){
+  var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function clamp(x){return Math.min(Math.max(x,0),1);}
+  function easeOut(t){return 1-Math.pow(1-t,3);}
+  function inOut(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
+  function rndGen(s){return function(){s=(s*16807)%2147483647;return (s-1)/2147483646;};}
+
+  /* ---------- 1 · Cómo funciona: mide, compara y avisa (con las piezas reales de la app) ----------
+     Una tarjeta Surco de la finca del sur: la lectura llega en directo, baja del umbral del tempero
+     (30 %), cambia de estado y se crea el aviso, que se puede marcar como visto. Todo con el scroll. */
+  (function(){
+    var sec=document.getElementById('como'),app=document.getElementById('demoApp');
+    if(!sec||!app)return;
+    var pasos=[].slice.call(sec.querySelectorAll('.paso'));
+    var LO=30,HI=60,SC=[10,70],V0=34,V1=19;
+    var ICO={vigilar:'<path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>',ok:'<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 12l2 2l4 -4"/>',
+      alerta:'<path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"/><path d="M12 16h.01"/>'};
+    function svgI(d){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';}
+    function num(v){return v.toFixed(1).replace('.',',').replace(',0','');}
+    app.innerHTML=
+      '<div class="dm-vivo"><i></i>En directo · lectura cada 5 s</div>'+
+      '<article class="tilth-surco dm-card" data-estado="ok">'+
+        '<p class="tilth-surco__nombre">Humedad del suelo</p>'+
+        '<p class="tilth-surco__sensor">Sensor hs006 · Finca del sur</p>'+
+        '<div class="tilth-surco__fila"><p class="tilth-surco__valor"><span class="dm-v">34</span><span>%</span></p><p class="tilth-surco__estado dm-e"></p></div>'+
+        '<p class="tilth-surco__tendencia dm-t"></p>'+
+        '<svg class="tilth-surco__grafica dm-g" viewBox="0 0 320 76" preserveAspectRatio="none" aria-hidden="true"></svg>'+
+        '<div class="tilth-surco__eje"><span>Hace 6 h</span><span class="dm-temp">Tempero, 30–60 %</span><span>Ahora</span></div>'+
+      '</article>'+
+      '<ul class="dm-feed" aria-hidden="true"></ul>'+
+      '<div class="dm-aviso" role="status"><span class="dm-aviso-ic">'+svgI(ICO.alerta)+'</span><div><p class="dm-aviso-h"><b>Riego recomendado</b><span>ahora</span></p>'+
+        '<p class="dm-aviso-b">Finca del sur · Humedad del suelo al 19 % y bajando 15 puntos en 6 h.</p>'+
+        '<button type="button" class="dm-visto">Marcar como visto</button></div></div>';
+    var card=app.querySelector('.dm-card'),vEl=app.querySelector('.dm-v'),eEl=app.querySelector('.dm-e'),tEl=app.querySelector('.dm-t'),
+        g=app.querySelector('.dm-g'),feed=app.querySelector('.dm-feed'),aviso=app.querySelector('.dm-aviso'),visto=app.querySelector('.dm-visto');
+    visto.addEventListener('click',function(){aviso.classList.toggle('visto');visto.textContent=aviso.classList.contains('visto')?'Visto · en el histórico':'Marcar como visto';});
+    function y(v){return 5+66*(1-(v-SC[0])/(SC[1]-SC[0]));}
+    var ultimo=-1,lineas=[];
+    function pinta(prog){
+      var baja=inOut(clamp((prog-0.3)/0.36)),v=V0+(V1-V0)*baja,est=v<LO?'alerta':(v<LO+3?'vigilar':'ok');
+      // la serie de 6 h empieza en 34 % y termina en la lectura actual
+      var d=[];for(var k=0;k<13;k++){var t=k/12;d.push(V0-(V0-v)*Math.pow(t,1.25)+Math.sin(k*1.7)*0.4);}d[12]=v;
+      var pts=d.map(function(val,k){return (5+k/12*310).toFixed(1)+','+y(val).toFixed(1);}),ult=pts[12].split(',');
+      var foco=inOut(clamp((prog-0.33)/0.1)),col={ok:'#367024',vigilar:'#8a5d0c',alerta:'#a63f18'}[est];
+      g.innerHTML='<defs><pattern id="dmTp" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="3" height="7" fill="#367024" opacity=".3"/></pattern></defs>'+
+        '<rect x="0" y="'+y(HI).toFixed(1)+'" width="320" height="'+(y(LO)-y(HI)).toFixed(1)+'" fill="url(#dmTp)"/>'+
+        '<line x1="0" x2="320" y1="'+y(HI).toFixed(1)+'" y2="'+y(HI).toFixed(1)+'" stroke="#367024" stroke-opacity=".6" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>'+
+        '<line x1="0" x2="320" y1="'+y(LO).toFixed(1)+'" y2="'+y(LO).toFixed(1)+'" stroke="'+(foco>0.5?'#a63f18':'#367024')+'" stroke-opacity="'+(0.6+0.4*foco).toFixed(2)+'" stroke-width="'+(1+foco)+'" stroke-dasharray="'+(foco>0.5?'4 3':'2 3')+'" vector-effect="non-scaling-stroke"/>'+
+        '<polyline points="'+pts.join(' ')+'" fill="none" stroke="#13140e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'+
+        '<circle cx="'+ult[0]+'" cy="'+ult[1]+'" r="4" fill="'+col+'" stroke="#f4f3e8" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+      vEl.textContent=num(Math.round(v*10)/10);
+      card.setAttribute('data-estado',est);
+      eEl.innerHTML=svgI(ICO[est])+{ok:'En su punto',vigilar:'Vigilar',alerta:'Seco'}[est];
+      var caida=Math.round((V0-v)*10)/10;
+      tEl.innerHTML=caida<1?'<b>Estable</b> en las últimas 6 horas':'<b>Baja '+num(caida)+' puntos</b> en las últimas 6 horas';
+      app.querySelector('.dm-temp').textContent=foco>0.5?'Umbral mínimo, 30 %':'Tempero, 30–60 %';
+      // lecturas que van llegando (una por cada tramo de scroll)
+      var n=Math.floor(clamp(prog/0.66)*9);
+      if(n!==ultimo){ultimo=n;var hh=[];for(var i=Math.max(0,n-3);i<n;i++){var vv=V0+(V1-V0)*inOut(clamp((i/9*0.66-0.3)/0.36));
+        var min=10*60+30+i*40;hh.push('<li><span>'+Math.floor(min/60)+':'+('0'+min%60).slice(-2)+'</span><span>hs006</span><span>'+num(Math.round(vv*10)/10)+' %</span></li>');}
+        feed.innerHTML=hh.reverse().join('');}
+      aviso.classList.toggle('on',prog>0.68);
+      sec.classList.toggle('dm-alerta',prog>0.68);
+    }
+    function paso(i){pasos.forEach(function(p,k){p.classList.toggle('on',k===i);p.classList.toggle('hecho',k<i);});}
+    if(window.gsap&&window.ScrollTrigger&&!reduce){
+      pinta(0);
+      ScrollTrigger.create({trigger:sec,start:'top top',end:'bottom bottom',onUpdate:function(s){
+        pinta(s.progress);paso(s.progress<0.33?0:(s.progress<0.68?1:2));}});
+    }else{pinta(1);paso(2);}
+  })();
+
+  /* ---------- 2 · Grabado de la Vega y Sierra Nevada ---------- */
+  (function(){
+    var svg=document.getElementById('grabado');if(!svg)return;
+    var NS='http://www.w3.org/2000/svg',W=1600,Hh=520,r=rndGen(7);
+    function ruido1(seed){var g=rndGen(seed),v=[];for(var i=0;i<64;i++)v.push(g());
+      return function(x){var i=Math.floor(x),f=x-i,a=v[i&63],b=v[(i+1)&63],t=f*f*(3-2*f);return a+(b-a)*t;};}
+    var n1=ruido1(3),n2=ruido1(9),n3=ruido1(21);
+    function cresta(x){   // Sierra Nevada: macizo ancho con las cumbres hacia la derecha del centro
+      var u=x/W,masa=Math.exp(-Math.pow((u-0.58)/0.3,2));
+      var picos=Math.abs(n2(x/48)-0.5)*2;   // crestas afiladas
+      return 300-masa*165-n1(x/90)*34*masa-picos*48*masa-n3(x/13)*7-n3(x/5+40)*2;
+    }
+    function lomas(x){return 318-n2(x/140+5)*30-n3(x/40+3)*10;}
+    var d={sierra:'',sombra:'',lomas:'',chopos:'',campos:'',rio:''},f=function(v){return v.toFixed(1);};
+    // perfil de la sierra
+    for(var x=0;x<=W;x+=4)d.sierra+=(x?'L':'M')+f(x)+' '+f(cresta(x));
+    // sombreado: rayas verticales bajo la línea de nieve; las laderas que miran a la izquierda, más densas
+    for(x=2;x<W;x+=3.5){
+      var y0=cresta(x),pend=cresta(x+5)-cresta(x-5),nieve=158+n1(x/60+11)*24;
+      if(pend<1.2)continue;   // solo la ladera en sombra (la que mira a la izquierda), el resto queda en blanco
+      var arranque=Math.max(y0+2,nieve);if(arranque>292)continue;
+      var largo=Math.min(296,arranque+16+r()*Math.min(70,pend*9));d.sombra+='M'+f(x)+' '+f(arranque)+'L'+f(x-4)+' '+f(largo);
+    }
+    // lomas de primer plano, con rayado inclinado
+    for(x=0;x<=W;x+=6)d.lomas+=(x?'L':'M')+f(x)+' '+f(lomas(x));
+    for(x=3;x<W;x+=4){var yl=lomas(x);d.lomas+='M'+f(x)+' '+f(yl+3)+'L'+f(x-6)+' '+f(Math.min(yl+12+r()*10,340));}
+    // hilera de chopos (la Vega): llamas estrechas con dos trazos dentro
+    var vpX=W*0.46,vpY=330;
+    for(x=20;x<W;x+=16+r()*22){
+      if(r()<0.18){x+=40;continue;}
+      var hb=342+r()*4,alto=30+r()*26,an=5+r()*3;
+      d.chopos+='M'+f(x)+' '+f(hb)+'C'+f(x-an*1.4)+' '+f(hb-alto*0.45)+' '+f(x-an*0.4)+' '+f(hb-alto*0.9)+' '+f(x)+' '+f(hb-alto)+
+        'C'+f(x+an*0.4)+' '+f(hb-alto*0.9)+' '+f(x+an*1.4)+' '+f(hb-alto*0.45)+' '+f(x)+' '+f(hb);
+      d.chopos+='M'+f(x-1.5)+' '+f(hb-alto*0.2)+'L'+f(x-1)+' '+f(hb-alto*0.75)+'M'+f(x+1.8)+' '+f(hb-alto*0.25)+'L'+f(x+1.2)+' '+f(hb-alto*0.7);
+    }
+    // campos en perspectiva: lindes horizontales, lindes que fugan, y surcos en cada parcela
+    var filas=[350,362,380,408,450,520],cols=[-1600,-700,-120,300,700,1100,1600,2600,4200];
+    function xEn(xb,y){return vpX+(xb-vpX)*(y-vpY)/(Hh-vpY);}   // recta que pasa por (xb, borde inferior) y fuga a vp
+    filas.forEach(function(y){d.campos+='M0 '+f(y)+'L'+W+' '+f(y);});
+    cols.forEach(function(xb){d.campos+='M'+f(xEn(xb,filas[0]))+' '+f(filas[0])+'L'+f(xEn(xb,Hh))+' '+Hh;});
+    for(var a=0;a<filas.length-1;a++)for(var b=0;b<cols.length-1;b++){
+      var ya=filas[a],yb=filas[a+1],tipo=(a*3+b)%4;if(tipo===3||a<2||cols[b]<-800||cols[b+1]>2700)continue;
+      if(tipo<2){   // surcos que fugan: si en pantalla quedarían a menos de 7 px entre sí, se apelotonan; mejor de través
+        var sm=(cols[b]+cols[b+1])/2,th=Math.atan2(Hh-vpY,Math.abs(sm-vpX)),sep=(tipo===0?44:72)*(yb-vpY)/(Hh-vpY)*Math.sin(th);
+        if(sep<7)tipo=2;
+      }   // las dos franjas del fondo, lisas: de lejos no se ven los surcos   // alguna parcela en barbecho, sin surcos
+      if(tipo===2){   // surcos de través
+        for(var yy=ya+3;yy<yb;yy+=Math.max(7,(yy-vpY)*0.16)){var xa=Math.max(0,xEn(cols[b],yy)),xb2=Math.min(W,xEn(cols[b+1],yy));if(xb2>xa)d.campos+='M'+f(xa)+' '+f(yy)+'L'+f(xb2)+' '+f(yy);}
+      }else{          // surcos que fugan
+        var paso2=tipo===0?44:72;
+        for(var s=cols[b]+paso2/2;s<cols[b+1];s+=paso2){var x1=xEn(s,ya),x2=xEn(s,yb);if(Math.max(x1,x2)<0||Math.min(x1,x2)>W)continue;d.campos+='M'+f(x1)+' '+f(ya)+'L'+f(x2)+' '+f(yb);}
+      }
+    }
+    // el río (el Genil), serpenteando entre los campos
+    var pts=[];for(var t=0;t<=1.0001;t+=0.02){var yr=348+Math.pow(t,1.6)*(Hh-348);pts.push([W*0.62+Math.sin(t*7.5)*(30+t*260)-t*240,yr]);}
+    d.rio='M'+pts.map(function(p){return f(p[0])+' '+f(p[1]);}).join('L');
+    var capas=[['sierra',0,.42,1.1],['sombra',.08,.55,.75],['lomas',.25,.65,.8],['chopos',.38,.78,.9],['campos',.45,.95,.7],['rio',.65,1,1.6]];
+    var els=capas.map(function(c){var p=document.createElementNS(NS,'path');p.setAttribute('d',d[c[0]]);p.setAttribute('pathLength','1');
+      p.setAttribute('class','g-'+c[0]);p.style.strokeWidth=c[3];svg.appendChild(p);return {el:p,a:c[1],b:c[2]};});
+    function pinta(k){els.forEach(function(c){var t=reduce?1:inOut(clamp((k-c.a)/(c.b-c.a)));c.el.style.strokeDashoffset=(1-t).toFixed(4);});}
+    if(window.gsap&&window.ScrollTrigger&&!reduce){
+      pinta(0);
+      ScrollTrigger.create({trigger:svg,start:'top 95%',end:'bottom bottom',onUpdate:function(s){pinta(s.progress);}});
+    }else pinta(1);
+  })();
+
+  /* ---------- 3 · Barra de scroll propia ----------
+     Fina, en el borde derecho; aparece al moverse y se esconde sola. Marca dónde empieza cada sección,
+     se puede arrastrar y al pulsar el carril salta a ese punto. Con mix-blend-mode se ve clara sobre oscuro y oscura sobre crema. */
+  (function(){
+    var raiz=document.documentElement,bar=document.createElement('div');
+    bar.className='barra-scroll';bar.setAttribute('aria-hidden','true');
+    bar.innerHTML='<span class="bs-marcas"></span><i class="bs-pulgar"></i>';
+    document.body.appendChild(bar);
+    var pul=bar.querySelector('.bs-pulgar'),marcas=bar.querySelector('.bs-marcas');
+    var docH=0,vh=0,th=0,oculto=0,arrastre=null;
+    function medir(){
+      vh=innerHeight;docH=raiz.scrollHeight;th=Math.max(36,vh*vh/docH);pul.style.height=th+'px';
+      marcas.innerHTML=['hero','nombre','parcela','como','cierre'].map(function(id){
+        var el=document.getElementById(id);if(!el)return '';
+        var y=el.getBoundingClientRect().top+scrollY,f=y/Math.max(1,docH-vh);
+        return '<i style="top:'+(Math.min(f,1)*(vh-th)+th/2).toFixed(1)+'px"></i>';}).join('');
+      pintar();
+    }
+    function pintar(){
+      var max=Math.max(1,docH-vh),f=Math.min(Math.max(scrollY/max,0),1);
+      pul.style.transform='translateY('+(f*(vh-th)).toFixed(1)+'px)';
+    }
+    function despierta(){bar.classList.add('vivo');clearTimeout(oculto);oculto=setTimeout(function(){if(!arrastre&&!bar.matches(':hover'))bar.classList.remove('vivo');},1100);}
+    addEventListener('scroll',function(){pintar();despierta();},{passive:true});
+    addEventListener('resize',medir);
+    addEventListener('load',medir);
+    if(window.ScrollTrigger)ScrollTrigger.addEventListener('refresh',medir);
+    setTimeout(medir,300);
+    function ir(y,suave){
+      var L=window.__lenis;if(window.__tilthSalto)window.__tilthSalto(true);
+      if(L)L.scrollTo(y,suave?{duration:1.1,onComplete:function(){if(window.__tilthSalto)window.__tilthSalto(false);}}:{immediate:true});
+      else scrollTo(0,y);
+      if(!suave&&!L&&window.__tilthSalto)window.__tilthSalto(false);
+    }
+    pul.addEventListener('pointerdown',function(e){
+      if(raiz.classList.contains('cargando'))return;
+      e.preventDefault();e.stopPropagation();pul.setPointerCapture(e.pointerId);
+      arrastre={y:e.clientY,s:scrollY};bar.classList.add('arrastra','vivo');
+    });
+    pul.addEventListener('pointermove',function(e){
+      if(!arrastre)return;
+      var k=(docH-vh)/Math.max(1,vh-th);ir(arrastre.s+(e.clientY-arrastre.y)*k,false);
+    });
+    function suelta(){if(!arrastre)return;arrastre=null;bar.classList.remove('arrastra');if(window.__tilthSalto)window.__tilthSalto(false);despierta();}
+    pul.addEventListener('pointerup',suelta);pul.addEventListener('pointercancel',suelta);
+    bar.addEventListener('pointerdown',function(e){
+      if(e.target===pul||raiz.classList.contains('cargando'))return;
+      var f=Math.min(Math.max((e.clientY-th/2)/(vh-th),0),1);ir(f*(docH-vh),true);
+    });
+    bar.addEventListener('pointerenter',despierta);bar.addEventListener('pointerleave',despierta);
+  })();
 })();
 </script>
 </body>

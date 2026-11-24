@@ -2,6 +2,8 @@
 
 Guía para el frontend de la app. Si hay dudas, manda lo que se ve en la landing (`landing/index.html`): esta ficha sale de ella.
 
+El estilo parte de **INVERSA** (ficha de Refero Styles, `inversa-8a6dc9c8`; web original: https://inversa.com): fondo casi negro con un toque oliva, texto crema, todo plano, etiquetas en mono y un único punto de color. En Tilth ese punto de color es la hoja del logo.
+
 Archivos de esta carpeta:
 
 | Archivo | Para qué |
@@ -19,9 +21,11 @@ Archivos de esta carpeta:
 
 ## 1. Principios
 
-- **Oscuro por defecto.** La app se usa sobre fondo `noche`. El claro (`cal`) es para secciones de marca, impresión o documentos.
-- **Un color de acción.** Todo lo que se pulsa es `agua`. El `verde` es la marca y el estado "en su punto", no un botón.
-- **Los datos mandan.** Las cifras van grandes y en Familjen Grotesk; la unidad, más pequeña y en gris, en la misma fuente.
+- **Oscuro por defecto.** La app se usa sobre fondo `noche`. El claro (`cal`) es para secciones de marca, tarjetas de sensor, impresión o documentos.
+- **Un solo color de marca: la hoja.** Botones, enlaces y etiquetas van en crema y gris cálido. El `verde` es la hoja y el estado "en su punto"; el `rio` (azul) es solo para el agua en los datos. Ninguno de los dos es un botón.
+- **Plano.** Sin sombras ni brillos. La profundidad sale del contraste entre `noche`, `panel` y `panel_2`.
+- **Mono para la interfaz, sans para el contenido.** Botones, etiquetas, metadatos y unidades en JetBrains Mono; titulares, cifras y texto en Inter.
+- **Los datos mandan.** Las cifras van grandes, en Inter fina (400); la unidad, más pequeña y en gris.
 - **Nada de palabras resaltadas** en otro color o tipo dentro de un titular.
 - **Fotos con su color original**, sin filtros fríos ni virados.
 
@@ -31,24 +35,27 @@ Archivos de esta carpeta:
 
 | Token | Hex | Uso |
 |---|---|---|
-| `noche` | `#0e1215` | Fondo principal |
-| `panel` | `#171e23` | Tarjetas y paneles |
-| `panel_2` | `#1f2a30` | Tarjeta elevada, fila en hover |
-| `linea` | `#2a363d` | Bordes y separadores (1px) |
-| `cal` | `#e9e3d8` | Fondo claro |
-| `bruma` | `#e8eef0` | Texto principal sobre oscuro |
-| `bruma_muted` | `#a9b6bc` | Texto secundario sobre oscuro |
-| `tinta` | `#1d2326` | Texto principal sobre cal |
-| `tinta_muted` | `#5b6366` | Texto secundario sobre cal |
+| `noche` | `#13140e` | Fondo principal. Negro con un toque oliva; nunca `#000` |
+| `panel` | `#1b1c15` | Tarjetas y paneles |
+| `panel_2` | `#24251c` | Tarjeta elevada, fila en hover |
+| `linea` | `#33342b` | Bordes y separadores (1px) |
+| `cal` | `#f4f3e8` | Fondo claro, tarjetas Surco y globos |
+| `bruma` | `#f4f3e8` | Texto principal sobre oscuro (crema, no blanco) |
+| `bruma_muted` | `#a3a297` | Texto secundario, etiquetas y antetítulos sobre oscuro |
+| `tinta` | `#13140e` | Texto principal sobre cal |
+| `tinta_muted` | `#5e5d55` | Texto secundario sobre cal |
 
-### Marca y acción
+### Marca, acción y datos
 
 | Token | Hex | Uso |
 |---|---|---|
-| `verde` | `#6cc24a` | Hoja del logo, acentos de marca |
-| `agua` | `#4fa3c7` | Botón principal, enlaces, anillo de foco |
-| `agua_hover` | `#6bb6d6` | Hover del botón principal |
-| `sobre_agua` | `#06141b` | Texto encima de un botón agua |
+| `verde` | `#6cc24a` | Hoja del logo. Único color de marca |
+| `accion` | `#f4f3e8` | Botón principal sobre oscuro (crema) |
+| `accion_hover` | `#ffffff` | Hover del botón principal |
+| `sobre_accion` | `#13140e` | Texto encima del botón principal |
+| `rio` | `#4fa3c7` | Agua en los datos: encharcado, balsas, acequias. Nunca en botones |
+
+Sobre fondo `cal` el botón principal se invierte: fondo `tinta`, texto `cal`.
 
 ### Estados de los sensores
 
@@ -70,46 +77,50 @@ Todas las combinaciones de uso pasan AA:
 
 | Texto / fondo | Contraste |
 |---|---|
-| `bruma` sobre `noche` | 16,1 : 1 |
-| `bruma_muted` sobre `noche` | 9,1 : 1 |
-| `bruma_muted` sobre `panel` | 8,1 : 1 |
-| `sobre_agua` sobre `agua` (botón) | 6,6 : 1 |
-| `agua` sobre `noche` (enlace) | 6,6 : 1 |
-| `alert` sobre `panel` | 5,5 : 1 |
-| `tinta` sobre `cal` | 12,5 : 1 |
-| `tinta_muted` sobre `cal` | 4,8 : 1 |
-| `ok_cal` sobre `cal` | 4,7 : 1 |
-| `warn_cal` sobre `cal` | 4,5 : 1 |
-| `alert_cal` sobre `cal` | 4,9 : 1 |
+| `bruma` sobre `noche` | 16,6 : 1 |
+| `bruma_muted` sobre `noche` | 7,2 : 1 |
+| `bruma_muted` sobre `panel` | 6,7 : 1 |
+| `sobre_accion` sobre `accion` (botón) | 16,6 : 1 |
+| `verde` sobre `noche` | 8,3 : 1 |
+| `rio` sobre `noche` | 6,5 : 1 |
+| `alert` sobre `panel` | 5,6 : 1 |
+| `tinta` sobre `cal` | 16,6 : 1 |
+| `tinta_muted` sobre `cal` | 5,9 : 1 |
+| `ok_cal` sobre `cal` | 5,4 : 1 |
+| `warn_cal` sobre `cal` | 5,2 : 1 |
+| `alert_cal` sobre `cal` | 5,6 : 1 |
 
 ## 3. Tipografía
 
-Las tres son de Google Fonts:
+Dos familias, de Google Fonts:
 
 ```html
-<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 ```
 
 | Familia | Uso | Pesos |
 |---|---|---|
-| **Familjen Grotesk** | Titulares y cifras de sensores | 600 |
-| **Inter** | Texto, botones, formularios | 400, 500, 600 |
-| **JetBrains Mono** | Solo etiquetas de sección en mayúsculas (`01 · TU PARCELA, EN 3D`). No se usa en tarjetas de sensor | 500 |
+| **Inter** | Titulares, cifras, texto. En tamaños grandes el navegador usa su versión Display (eje `opsz`) | 400 titulares y cifras · 500 nombres · 300 cursiva para los globos |
+| **JetBrains Mono** | Botones, etiquetas, metadatos, IDs, unidades en tarjetas, estados | 400, 500 |
+
+Titulares y cifras van en **peso 400** con `letter-spacing:-0.03em`: la fuerza sale del tamaño, no del grosor.
 
 ### Escala
 
 | Token | Tamaño | Fuente | Uso |
 |---|---|---|---|
-| `3xl` | 56px / 3.5rem | Familjen 600, `letter-spacing:-0.04em`, `line-height:0.95` | Título de pantalla |
-| `2xl` | 32px / 2rem | Familjen 600, `-0.04em` | Título de sección |
-| `valor` | 64px / 4rem | Familjen 600, `-0.05em`, `line-height:0.9` | Cifra de la tarjeta de sensor (`41 %`) |
-| `xl` | 22px / 1.4rem | Familjen 600, `-0.03em` | Cifra en tarjeta compacta, subtítulos |
-| `lg` | 20px / 1.25rem | Inter 400 | Entradilla |
+| `3xl` | 56px / 3.5rem | Inter 400, `-0.03em`, `line-height:0.9` | Título de pantalla |
+| `2xl` | 32px / 2rem | Inter 400, `-0.03em` | Título de sección |
+| `valor` | 64px / 4rem | Inter 400, `-0.04em`, `line-height:0.9` | Cifra de la tarjeta de sensor (`41 %`) |
+| `xl` | 22px / 1.4rem | Inter 400, `-0.03em` | Cifra en tarjeta compacta, subtítulos |
+| `lg` | 18px / 1.125rem | Inter 400, `line-height:1.62` | Entradilla |
 | `base` | 16px / 1rem | Inter 400, `line-height:1.6` | Texto normal |
-| `sm` | 13px / 0.8125rem | Inter 400 | Texto de tarjeta |
-| `xs` | 11px / 0.6875rem | Inter 400 | Notas al pie |
+| `sm` | 13px / 0.8125rem | JetBrains Mono 500, mayúsculas | Botones |
+| `xs` | 12px / 0.75rem | JetBrains Mono 400–500 | Etiquetas, sensor, eje de la gráfica, estados |
 
-**Etiqueta (eyebrow):** JetBrains Mono 500, 12px, mayúsculas, `letter-spacing:0.08em`, color `agua`. Va encima de los títulos: `01 · TU PARCELA, EN 3D`.
+**Etiqueta (eyebrow):** JetBrains Mono 500, 12px, mayúsculas, `letter-spacing:0.08em`, color `bruma_muted`. Va encima de los títulos: `01 · TU PARCELA, EN 3D`.
+
+**Lo que piensa el suelo:** Inter 300 en cursiva. Es la voz de las parcelas («Si el suelo hablara…», los globos). La respuesta («ahora lo hace.») va en Inter recta.
 
 Formato de números: coma decimal y espacio antes de la unidad (`23,4 °C`, `41 %`).
 
@@ -117,14 +128,15 @@ Formato de números: coma decimal y espacio antes de la unidad (`23,4 °C`, `41 
 
 | Variante | Fondo | Texto | Borde | Hover |
 |---|---|---|---|---|
-| **Primario** | `agua` | `sobre_agua` | — | fondo `agua_hover` |
-| **Secundario** | transparente | `bruma` | 1px `#e8eef066` | borde `bruma` |
+| **Primario** (sobre oscuro) | `accion` (crema) | `sobre_accion` | — | fondo `accion_hover` |
+| **Primario** (sobre cal) | `tinta` | `cal` | — | fondo `#2b2b24` |
+| **Secundario** | transparente | `bruma` (o `tinta` sobre cal) | 1px `#f4f3e866` (`#13140e44` sobre cal) | borde del color del texto |
 
-- Forma: píldora (`border-radius: 999px`).
+- Forma: esquinas de **3,6px**, como todo lo demás.
 - Alto mínimo 48px (44px en el header, variante `--sm`). Relleno `1rem 1.4rem`.
-- Texto: Inter 600, 16px.
+- Texto: JetBrains Mono 500, 13px, mayúsculas, `letter-spacing:0.06em`.
 - **Pulsado:** `scale(0.97)` en 160ms con `ease-out`. Nada más: sin sombras ni brillos.
-- **Foco (teclado):** anillo de 2px `agua` a 3px del botón.
+- **Foco (teclado):** anillo de 2px del color del texto a 3px del botón.
 - **Desactivado:** opacidad 45%, sin animación.
 - Un solo botón primario por pantalla o por grupo. Al lado, como mucho uno secundario.
 - Texto en infinitivo o imperativo corto: "Ver demo", "Probar la demo", "Ver cómo funciona".
@@ -136,19 +148,19 @@ Formato de números: coma decimal y espacio antes de la unidad (`23,4 °C`, `41 
 Es la pieza principal de la app. Responde de un vistazo a tres preguntas: **cuánto hay ahora**, **si está bien** y **hacia dónde va**.
 
 ```
-╭─────────────────────────────────╮
-│ Humedad del suelo               │  ← Familjen 600, 19px
-│ Sensor 14 · Olivar norte        │  ← Inter 13px, tinta_muted
+┌─────────────────────────────────┐
+│ Humedad del suelo               │  ← Inter 500, 19px
+│ SENSOR 14 · OLIVAR NORTE        │  ← JetBrains Mono 12px, tinta_muted
 │                                 │
-│ 41 %              ✓ En su punto │  ← Familjen 600, 64px · Inter 500, 15px + icono
+│ 41 %              ✓ EN SU PUNTO │  ← Inter 400, 64px · Mono 500, 12px + icono
 │ Sube 3 puntos en las últimas 6 h│  ← Inter 15px (lo importante en 500)
 │ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱__/‾‾‾‾●   │  ← línea de 6 h sobre la franja del tempero
-│ Hace 6 h   Tempero, 30–60 %  Ahora│ ← Inter 13px
-╰─────────────────────────────────╯
+│ Hace 6 h   Tempero, 30–60 %  Ahora│ ← JetBrains Mono 12px
+└─────────────────────────────────┘
 ```
 
-- **Fondo:** `cal` (`#e9e3d8`), sin borde ni sombra.
-- **Forma de hoja:** `border-radius: 20px 4px 34px 4px` (dos esquinas redondeadas, como la hoja del logo).
+- **Fondo:** `cal` (`#f4f3e8`), sin borde ni sombra.
+- **Forma:** esquinas de 3,6px, como botones y paneles.
 - **Cifra:** en `tinta` cuando está en su punto. En "vigilar" o "alerta" la cifra toma el color del estado.
 - **Rango (tempero):** franja rayada a −45° (como las franjas del logo) en `ok_cal` al 30 %, con dos líneas discontinuas en los límites. Se llama "Tempero", no "óptimo".
 - **Tendencia:** línea de 2px en `tinta` con las últimas 6 horas; el punto final lleva el color del estado. Debajo, una frase: "Sube 3 puntos en las últimas 6 horas".
@@ -184,7 +196,17 @@ def tarjeta(nombre, sensor, valor, unidad, estado, tendencia, datos, rango, esca
 
 ### Panel o tarjeta grande
 
-Fondo `panel`, borde 1px `linea`, radio 20px, relleno 24px. Para agrupar contenido sobre el fondo oscuro (listas, ajustes), no para los sensores.
+Fondo `panel`, borde 1px `linea`, radio 3,6px, relleno 24px, sin sombra. Para agrupar contenido sobre el fondo oscuro (listas, ajustes), no para los sensores.
+
+### Globo de pensamiento
+
+Lo que "piensa" una parcela, encima de su cifra en el mapa de humedad: «Tengo una sed que no veas.»
+
+- Píldora `cal` (radio 999px; es la única excepción a los 3,6px) con dos burbujas debajo, de 8px y 5px, como en un cómic.
+- Texto: Inter 300 en cursiva, 15px, `tinta`.
+- Una frase corta, con humor. Es tono de landing: en la app los avisos son serios (ver abajo).
+
+Web: `<q class="tilth-globo">…</q>` de `tokens.css`. Reflex: estilo `globo` de `tokens.py`.
 
 ### Avisos (notificaciones push)
 
@@ -198,12 +220,14 @@ Las notificaciones de Tilth siguen siempre el mismo patrón, para que se entiend
 - Tono serio y concreto: sin bromas ni exclamaciones (el humor es de la landing, no de la app).
 - Siempre la cifra con su unidad y la tendencia de las últimas 6 h, igual que la tarjeta Surco.
 - El icono de la app es la hoja verde sobre fondo noche.
+- En la landing, el globo de la finca seca vuela hasta el móvil y se convierte en esta notificación: la frase con humor se vuelve un aviso serio.
 
 ## 6. Espaciado y radios
 
 - Espaciado en múltiplos de 4px: 4, 8, 12, 16, 24, 32, 48, 64.
 - Margen lateral de página: `clamp(1rem, 5vw, 5rem)`.
-- Radios: 6px (inputs, chips), 20px (paneles), 999px (botones). La tarjeta de sensor usa la forma de hoja: `20px 4px 34px 4px`.
+- Radios: **3,6px en todo** (botones, tarjetas, paneles, inputs, etiquetas). Solo los globos de pensamiento son píldora.
+- Sin sombras.
 
 ## 7. Movimiento
 
@@ -213,6 +237,7 @@ Las notificaciones de Tilth siguen siempre el mismo patrón, para que se entiend
 - Solo se animan `transform` y `opacity`.
 - Respetar `prefers-reduced-motion`: sin desplazamientos, solo fundidos.
 - Las animaciones grandes con scroll son de la landing; la app debe sentirse rápida.
+- En la landing el scroll es suave (Lenis) y continuo, con dos paradas suaves en la finca. La secuencia del aviso en el móvil va por tiempo (2,2 s), no por scroll.
 
 ## 8. Logotipo
 
@@ -223,6 +248,7 @@ Las notificaciones de Tilth siguen siempre el mismo patrón, para que se entiend
 | `tilth-simbolo.svg` | Espacios pequeños, favicon, avatar |
 | `tilth-icono-app.svg` | Icono de app / PWA |
 
+- La palabra «Tilth» está en Inter Display Medium, con espaciado de −0,03em, convertida a trazos (no hace falta tener la fuente).
 - La hoja siempre en `verde`. No cambiar su color, ni girarla, ni deformarla.
 - Espacio libre alrededor: como mínimo el ancho de una franja de la hoja.
 - Alto mínimo del logotipo completo: 24px en pantalla.

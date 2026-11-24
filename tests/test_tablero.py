@@ -1,0 +1,132 @@
+# AgroTech - Monitorización de parcelas
+# Copyright (C) 2026 Los Minions
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Pruebas de lo que pinta la interfaz (agrotech/datos.py), sin arrancar Reflex."""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from sqlmodel import Session
+
+from agrotech import datos
+from backend import services, texto
+from backend.models import Sensor
+
+
+def lectura(session, sensor_id, valor, horas_atras=0.0):
+    sensor = session.get(Sensor, sensor_id)
+    t = datetime.now(timezone.utc) - timedelta(hours=horas_atras)
+    services.add_reading(session, sensor, valor, timestamp=t)
+
+
+@pytest.fixture()
+def session(engine):
+    with Session(engine) as s:
+        yield s
+
+
+def test_sin_lecturas_todo_sin_datos(session):
+    t = datos.tablero(session)
+    assert [p["nombre"] for p in t["parcelas"]] == [
+        "Olivar", "Almendros", "Aguacates", "Maíz", "Tierra labrada", "Finca del sur",
+    ]
+    assert t["n_sin_datos"] == 18 and t["n_ok"] == 0 and t["avisos"] == []
+    tarjeta = t["parcelas"][0]["sensores"][0]
+    assert tarjeta["estado_texto"] == "Sin datos" and tarjeta["svg"] == ""
+
+
+def test_orden_y_textos_de_la_tarjeta(session):
+    for h, v in [(5.5, 40), (3, 37), (1, 34)]:
+        lectura(session, "hs001", v, h)
+    lectura(session, "t001", 24.14, 0.1)
+    p = datos.tablero(session)["parcelas"][0]
+    # Humedad, temperatura y luz, en ese orden.
+    assert [s["id"] for s in p["sensores"]] == ["hs001", "t001", "l001"]
+    hs, t1, luz = p["sensores"]
+    assert (hs["valor"], hs["unidad"], hs["estado"]) == ("34", "%", "ok")
+    assert hs["estado_texto"] == "En su punto" and hs["eje_rango"] == "Tempero, 30–60 %"
+    assert hs["tendencia"] == "Baja 6 puntos en las últimas 6 horas"
+    assert hs["etiqueta"] == "SENSOR HS001 · OLIVAR" and "<svg" in hs["svg"]
+    assert (t1["valor"], t1["unidad"]) == ("24,1", "ºC")
+    assert luz["estado"] == "sin_datos"
+
+
+def test_estados_y_palabra_de_alerta(session):
+    lectura(session, "hs006", 16)   # Finca del sur, seca
+    lectura(session, "hs005", 74)   # Tierra labrada, encharcada
+    lectura(session, "t003", 32)    # Aguacates, vigilar
+    lectura(session, "t001", 24)
+    t = datos.tablero(session)
+    por_id = {s["id"]: s for p in t["parcelas"] for s in p["sensores"]}
+    assert (por_id["hs006"]["estado"], por_id["hs006"]["estado_texto"]) == ("alerta", "Seco")
+    assert (por_id["hs005"]["estado"], por_id["hs005"]["estado_texto"]) == ("alerta", "Encharcado")
+    assert (por_id["t003"]["estado"], por_id["t003"]["estado_texto"]) == ("vigilar", "Vigilar")
+    assert (t["n_alerta"], t["n_vigilar"], t["n_ok"]) == (2, 1, 1)
+    # El estado de la parcela es el peor de sus sensores.
+    estados = {p["nombre"]: p["estado"] for p in t["parcelas"]}
+    assert estados["Finca del sur"] == "alerta" and estados["Aguacates"] == "vigilar"
+    assert estados["Olivar"] == "ok" and estados["Maíz"] == "sin_datos"
+
+
+def test_luz_en_klux_y_sin_franja(session):
+    for h, v in [(5, 1000), (0.1, 56100)]:
+        lectura(session, "l001", v, h)
+    luz = datos.tablero(session)["parcelas"][0]["sensores"][2]
+    assert (luz["valor"], luz["unidad"]) == ("56,1", "klux")
+    assert luz["tendencia"] == "Sube 55,1 klux en las últimas 6 horas"
+    assert luz["eje_rango"] == "" and "tempero" not in luz["svg"]
+
+
+def test_avisos_abiertos(session):
+    lectura(session, "hs006", 16)
+    avisos = datos.tablero(session)["avisos"]
+    assert len(avisos) == 1
+    assert avisos[0]["titulo"] == "Riego recomendado" and avisos[0]["parcela"] == "Finca del sur"
+    assert avisos[0]["hace"] == "ahora" and avisos[0]["tipo"] == "LOW"
+    assert "Finca del sur · Humedad del suelo al 16 %" in avisos[0]["mensaje"]
+
+
+def test_hace_y_palabras_de_estado():
+    assert texto.hace(10) == "ahora" and texto.hace(300) == "hace 5 min"
+    assert texto.hace(7200) == "hace 2 h" and texto.hace(86400) == "hace 1 día"
+    assert texto.hace(3 * 86400) == "hace 3 días"
+    assert texto.estado_texto("ok", "temperatura") == "En su punto"
+    assert texto.estado_texto("alerta", "temperatura", "LOW") == "Helada"
+    assert texto.estado_texto("alerta", "raro", "HIGH") == "Alerta"
+
+
+def test_gestion_filas_para_formularios(session):
+    filas = datos.gestion(session)
+    assert [f["nombre"] for f in filas][:2] == ["Olivar", "Almendros"]
+    olivar = filas[0]
+    assert olivar["n_sensores"] == 3 and olivar["area"] == "3.1"
+    t001 = next(s for s in olivar["sensores"] if s["id"] == "t001")
+    # Números sin ceros de más; los límites que no existen salen vacíos.
+    assert (t001["umbral_bajo"], t001["umbral_alto"], t001["rango_bajo"], t001["rango_alto"]) == ("5", "35", "16", "28")
+    l001 = next(s for s in olivar["sensores"] if s["id"] == "l001")
+    assert l001["umbral_bajo"] == "" and l001["umbral_alto"] == "100000"
+
+
+def test_historial_de_un_sensor(session):
+    assert datos.historial(session, "no-existe")["existe"] is False
+    vacio = datos.historial(session, "hs001")
+    assert vacio["existe"] and not vacio["hay_datos"] and vacio["svg"] == ""
+
+    for horas, valor in [(30, 40), (29.5, 44), (5, 50), (4.5, 54), (0.5, 46)]:
+        lectura(session, "hs001", valor, horas_atras=horas)
+    h = datos.historial(session, "hs001", "hour")
+    assert h["hay_datos"] and h["svg"].startswith("<svg") and "tempero-h" in h["svg"]
+    assert (h["minimo"], h["maximo"], h["lecturas"]) == ("40 %", "54 %", "5")
+    assert h["media"] == "47 %"  # (40+44+50+54+46) / 5 = 46,8
+    assert h["rango_texto"] == "Tempero, 30 % a 60 %"
+
+    por_dia = datos.historial(session, "hs001", "day")
+    assert por_dia["lecturas"] == "5"
+    # Un periodo desconocido se trata como "hour".
+    assert datos.historial(session, "hs001", "mes")["lecturas"] == "5"
+
+
+def test_historial_de_luz_en_klux(session):
+    lectura(session, "l001", 82000, horas_atras=1)
+    h = datos.historial(session, "l001")
+    assert h["maximo"] == "82 klux" and h["rango_texto"] == ""

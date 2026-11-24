@@ -18,12 +18,37 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] Datos de ejemplo (`python -m backend.seed --history`)
 - [x] 10 tests con pytest, licencia GPLv3, README con ejemplos, arquitectura
 
+## Hecho (PR #2, rama `feature/alineacion-diseno`)
+
+- [x] Estados ok / vigilar / alerta con rango "tempero" por sensor
+- [x] `GET /api/sensors/{id}/trend?hours=6`: 12 puntos, cambio y frase lista
+- [x] Avisos con título y texto "Parcela · medida y valor · tendencia"
+- [x] Datos de ejemplo con las 6 parcelas de la landing y sensores en distintos estados
+- [x] 16 tests
+
+## Hecho (PR #3, rama `feature/frontend-reflex`)
+
+- [x] Tablero en Reflex con la marca Tilth: resumen, filtro por parcela, tarjetas Surco, avisos
+- [x] Login en `/entrar` y botón para marcar avisos como vistos
+- [x] Actualización automática cada 5 s
+- [x] 22 tests (6 nuevos para lo que pinta la interfaz)
+
+## Hecho (rama `feature/frontend-gestion`)
+
+- [x] Pantalla `/gestion` para el admin: crear, editar y borrar parcelas y sensores, y cambiar umbrales
+- [x] Lógica de alta/cambio/baja compartida entre API e interfaz (`backend/mantenimiento.py`)
+
+## Hecho (rama `feature/frontend-historial`)
+
+- [x] Página `/sensor/<id>` con media, mínimo y máximo por horas o por días (usa `/stats`)
+- [x] Las tarjetas de sensor llevan al historial
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
-- [ ] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (el fichero está preparado en la carpeta del proyecto)
-- [ ] Acordar con frontend qué datos necesita cada pantalla y ajustar `/api/dashboard`
-- [ ] `feature/historico-agregado` · `GET /api/sensors/{id}/stats?interval=hour|day` (media, mín, máx) para gráficas rápidas
-- [ ] `feature/crud-parcelas` · crear/editar/borrar parcelas y sensores, y cambiar umbrales (solo rol admin)
+- [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)
+- [x] Acordar con frontend qué datos necesita cada pantalla y ajustar `/api/dashboard` (la tarjeta Surco sale de `/dashboard` y `/trend`)
+- [x] `feature/historico-agregado` · `GET /api/sensors/{id}/stats?interval=hour|day` (media, mín, máx) para gráficas de más de 6 h
+- [x] `feature/crud-parcelas` · crear/editar/borrar parcelas y sensores, y cambiar umbrales (solo rol admin)
 
 ## Semana 2 (26 nov – 2 dic): robustez
 
@@ -35,7 +60,7 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 
 ## Semana 3 (3–8 dic): entrega
 
-- [ ] Despliegue (Docker + VPS o Reflex Cloud) y prueba con el simulador encendido
+- [x] Despliegue con Docker (ver docs/DESPLIEGUE.md) · falta elegir servidor y probar con el simulador encendido
 - [ ] Revisar README, arquitectura y evolución; capturas de la app
 - [ ] Ensayo de la demo: simulador con `--spike` para enseñar alertas en directo
 

@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from simulator.model import SENSOR_PROFILES, simulated_value
+from simulator.model import SENSOR_BIAS, SENSOR_PROFILES, simulated_value
 
 
 def login(client: httpx.Client, user: str, password: str) -> str:
@@ -50,7 +50,7 @@ def tick(client: httpx.Client, sensors: list[dict], spike: float) -> None:
     for s in sensors:
         if s["type"] not in SENSOR_PROFILES:
             continue
-        value = simulated_value(s["type"], now)
+        value = simulated_value(s["type"], now, bias=SENSOR_BIAS.get(s["id"], 0.0))
         if random.random() < spike:
             value = spike_value(s) or value
         body = {
