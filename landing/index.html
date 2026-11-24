@@ -11,7 +11,7 @@
 <script>document.documentElement.classList.add('cargando');if('scrollRestoration' in history)history.scrollRestoration='manual';</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&display=swap" rel="stylesheet">
 <style>
 :root{
   --ease-out:cubic-bezier(0.23,1,0.32,1);
@@ -19,7 +19,7 @@
   --agua:#f4f3e8;--agua-hover:#ffffff;--rio:#4fa3c7;--verde:#6cc24a;--seco:#e5734a;--linea:#33342b;
   --ok:#6cc24a;--warn:#e8b04a;--alert:#e5734a;
   --cal:#f4f3e8;--tinta:#13140e;--tinta-muted:#5e5d55;--ok-cal:#367024;--warn-cal:#8a5d0c;--alert-cal:#a63f18;
-  --display:"Inter",system-ui,sans-serif;--sans:"Inter",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
+  --display:"Inter",system-ui,sans-serif;--sans:"Inter",system-ui,sans-serif;--acento:"Bricolage Grotesque",system-ui,sans-serif;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -27,7 +27,7 @@ html,body{margin:0;background:var(--noche);color:var(--bruma);font-family:var(--
 a{color:inherit}
 :focus-visible{outline:2px solid var(--agua);outline-offset:3px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.eyebrow{font:500 .75rem/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--agua);margin:0}
+.eyebrow{font:500 .875rem/1.3 var(--acento);color:var(--agua);margin:0}
 .giant{font-family:var(--display);font-weight:600;letter-spacing:-.05em;line-height:.9;margin:0}
 .btn{display:inline-flex;align-items:center;gap:.6rem;font:600 1rem/1 var(--sans);padding:1rem 1.4rem;border-radius:999px;text-decoration:none;border:1px solid transparent;cursor:pointer;min-height:48px;transition:transform 160ms var(--ease-out)}
 .btn:active{transform:scale(.97)}
@@ -65,7 +65,7 @@ a{color:inherit}
 .mask-word{font-family:var(--display);font-weight:900;font-stretch:80%;color:#fff;font-size:min(38vw,62vh);line-height:.8;letter-spacing:-.04em;white-space:nowrap}
 .intro-cap{position:absolute;left:0;right:0;bottom:7vh;text-align:center}
 .intro-cap p{margin:0}
-.scrollcue{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#3b3b33;font:500 .8rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;text-decoration:none}
+.scrollcue{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#3b3b33;font:500 .875rem/1 var(--acento);text-decoration:none}
 .scrollcue svg{width:28px;height:28px;animation:cue 1.6s cubic-bezier(.45,0,.55,1) infinite}
 @keyframes cue{0%,100%{transform:translateY(0);opacity:1}50%{transform:translateY(7px);opacity:.55}}
 .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.28) 0%,rgba(0,0,0,0) 16%,rgba(0,0,0,0) 55%,rgba(0,0,0,.6) 100%);opacity:0;pointer-events:none}
@@ -105,7 +105,7 @@ a{color:inherit}
 .nombre .lead em{font-style:italic}
 .dict{border-top:1px solid #13140e33;padding-top:clamp(.8rem,2.5vh,1.5rem);max-width:34rem}
 .dict .word{font:600 1.6rem/1 var(--display);letter-spacing:-.02em;margin:0}
-.dict .phon{font:400 .85rem/1.4 var(--mono);color:#5e5d55;margin:.4rem 0 clamp(.5rem,1.6vh,1rem)}
+.dict .phon{font:400 .9375rem/1.4 var(--acento);color:#5e5d55;margin:.4rem 0 clamp(.5rem,1.6vh,1rem)}
 .dict ol{font-size:clamp(.9rem,.55rem + 1vh,1rem)}
 .dict ol{margin:0;padding-left:1.25rem;display:grid;gap:.6rem;color:#2b2b24}
 .dict strong{font-weight:600}
@@ -131,11 +131,11 @@ a{color:inherit}
 .ba .knob{position:absolute;top:50%;left:50%;width:56px;height:56px;border-radius:50%;background:var(--bruma);color:#13140e;transform:translate(-50%,-50%);display:grid;place-items:center;box-shadow:0 8px 30px #0008}
 .ba input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}
 .ba input:focus-visible + .handle .knob{outline:3px solid var(--agua);outline-offset:3px}
-.ba .lbl{position:absolute;top:1rem;font:500 .75rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:.5rem .7rem;border-radius:999px;background:#13140eb3;backdrop-filter:blur(6px)}
+.ba .lbl{position:absolute;top:1rem;font:500 .875rem/1 var(--acento);padding:.5rem .7rem;border-radius:999px;background:#13140eb3;backdrop-filter:blur(6px)}
 .ba .lbl.l{left:1rem}.ba .lbl.r{right:1rem;color:var(--verde)}
 .readout{background:var(--panel);border:1px solid var(--linea);border-radius:14px;padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem}
 .readout .row p{margin:0}
-.readout .k{font:500 .75rem/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--bruma-muted)}
+.readout .k{font:500 .875rem/1.3 var(--acento);color:var(--bruma-muted)}
 .readout .v{font-family:var(--display);font-weight:600;font-size:4.5rem;line-height:.9;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .readout .v small{font-size:1.5rem;color:var(--bruma-muted);margin-left:.2rem;font-weight:600}
 .state{display:inline-flex;align-items:center;gap:.5rem;font-weight:600;font-size:.9375rem;padding:.45rem .8rem;border-radius:999px;background:#ffffff10;align-self:flex-start}
@@ -267,7 +267,7 @@ a{color:inherit}
 .steps{position:absolute;left:clamp(1rem,5vw,5rem);top:50%;transform:translateY(-50%);max-width:26rem;display:flex;flex-direction:column;gap:1.75rem}
 .step{opacity:.28;transition:opacity 250ms var(--ease-out)}
 .step.on{opacity:1}
-.step .n{font:500 .75rem/1 var(--mono);color:var(--bruma-muted)}
+.step .n{font:500 .875rem/1 var(--acento);color:var(--bruma-muted)}
 .step h3{font-family:var(--display);font-weight:600;letter-spacing:-.04em;font-size:clamp(2rem,4vw,3.5rem);line-height:.95;margin:.4rem 0 .5rem}
 .step p{margin:0;color:var(--bruma-muted);font-size:1rem}
 .p3d .vign{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#13140e 0%,#13140ecc 14%,#13140e00 34%,#13140e00 86%,#13140e 100%)}
@@ -298,17 +298,17 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
 .giant,h1,h2,.mask-word{font-weight:400!important;letter-spacing:-.03em!important}
 .giant{line-height:.9}
 .eyebrow{color:var(--bruma-muted)}
-.btn{font:500 .8125rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;border-radius:var(--r)}
+.btn{font:600 .9375rem/1 var(--acento);border-radius:var(--r)}
 .btn-agua:hover{background:var(--agua-hover)}
 .ba,.readout,.state,.ba .lbl,.leyenda,.dato q,.pin-in,.surco,.p3d-card,.stats,.panel,.card{border-radius:var(--r)!important}
 .ba .knob,.mk{box-shadow:none!important}
 .readout .v,.dato b,.num{font-weight:400!important;letter-spacing:-.03em}
-.readout .k,.state,.leyenda{font-family:var(--mono)}
-.state{font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;font-weight:500}
+.readout .k,.state,.leyenda{font-family:var(--acento)}
+.state{font-size:.875rem;font-weight:500}
 .hl-row p,.lead{font-size:clamp(1.05rem,1rem + .3vw,1.125rem);line-height:1.62}
 .stats-h h3,.pin b,.pin .nm,.dict .word,.readout .v small{font-weight:400!important}
 .pin .nm{font-weight:500!important}
-.pin .sb,.pin .st,.stats-h p,.stats-f{font-family:var(--mono);letter-spacing:.02em}
+.pin .sb,.pin .st,.stats-h p,.stats-f{font-family:var(--acento)}
 .stats-x{border-radius:var(--r)}
 /* La tierra piensa en voz alta: Inter fina en cursiva y globos de pensamiento */
 .p3d-t .hecha{font-family:var(--sans)!important;font-style:italic!important;font-weight:300!important;letter-spacing:-.035em!important}
@@ -366,19 +366,37 @@ html.cargado .scrollcue svg{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 230m
 .hdr.isla .logo .palabra{opacity:0;transition-delay:0s}
 .hdr nav{gap:clamp(.9rem,2vw,1.6rem);flex:none}
 .hdr nav a.l{font:400 .9375rem/1 var(--sans);letter-spacing:-.01em;padding:.5rem 0;white-space:nowrap;transition:color .2s}
-.hdr .btn{min-height:40px;padding:.65rem 1rem;white-space:nowrap;transition:opacity .3s,visibility .3s,transform 160ms var(--ease-out),border-radius var(--nav-d) var(--nav-e),background-color .15s}
+.hdr .btn{min-height:40px;padding:.65rem 1rem;white-space:nowrap;transition:opacity .3s,visibility .3s,transform 160ms var(--ease-out),border-radius var(--nav-d) var(--nav-e),background-color .2s ease,border-color .2s ease}
 .hdr.isla .btn{border-radius:999px}
 .hdr .prog{left:0;right:0;bottom:0;height:2px}
+/* Transición de los saltos del menú: los surcos del logo, en grande, tapan la pantalla mientras saltamos */
+.arado{position:fixed;inset:0;z-index:9999;pointer-events:none;overflow:hidden;visibility:hidden}
+.arado.on{visibility:visible;pointer-events:auto}
+.arado-g{will-change:transform;contain:strict}
+.arado-g{position:absolute;left:50%;top:50%;width:calc((100vw + 100vh)*.71);height:calc((100vw + 100vh)*.71);transform:translate(-50%,-50%) rotate(-45deg);display:flex;flex-direction:column}
+.arado-g i{flex:1 1 0;display:block;background:#6cc24a;transform:scaleX(0);opacity:0;margin:-1px 0;will-change:transform,opacity;backface-visibility:hidden}
+.arado-g i.h{background:#13140e}
+/* Botones: flecha que dice a dónde lleva el botón (abajo = sección de la página, derecha = otra página, diagonal = sitio externo).
+   Al pasar el ratón se adelanta 3px en su dirección. */
+.btn{transition:transform 160ms var(--ease-out),background-color 200ms ease,border-color 200ms ease}
+.btn-i{width:14px;height:14px;flex:none;margin-right:-.15rem;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.6;transition:transform 200ms var(--ease-out),opacity 200ms ease}
+@media (hover:hover) and (pointer:fine){
+  .btn:hover .btn-i{opacity:1}
+  .btn:hover .btn-i--abajo{transform:translateY(3px)}
+  .btn:hover .btn-i--der{transform:translateX(3px)}
+  .btn:hover .btn-i--fuera{transform:translate(2px,-2px)}
+}
+@media (prefers-reduced-motion:reduce){.btn{transition:background-color 200ms ease,border-color 200ms ease}.btn-i{transition:opacity 200ms ease}.btn:hover .btn-i{transform:none!important}}
 @media (prefers-reduced-motion:reduce){.hdr,.hdr .logo,.hdr .logo .palabra,.hdr .btn{transition-duration:.01ms!important;transition-delay:0s!important}}
 /* Hora del día en la finca (solo en la vista de campo) */
 .hora{position:absolute;left:clamp(1rem,4vw,3.5rem);bottom:clamp(1.25rem,4vh,2.5rem);z-index:5;display:flex;align-items:center;gap:.9rem;
   padding:.6rem .9rem;border-radius:var(--r);background:#13140e8c;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid #f4f3e824;
   color:var(--bruma);opacity:0;transition:opacity .2s linear}
 .hora.off{pointer-events:none}
-.hora-k{display:flex;align-items:center;gap:.45rem;font:500 .6875rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--bruma-muted);white-space:nowrap}
+.hora-k{display:flex;align-items:center;gap:.45rem;font:500 .8125rem/1 var(--acento);color:var(--bruma-muted);white-space:nowrap}
 .hora-k svg{width:16px;height:16px;color:var(--bruma)}
 .hora .hora-luna,.hora.noche .hora-sol{display:none}.hora.noche .hora-luna{display:block}
-.hora output{font:500 .9375rem/1 var(--mono);font-variant-numeric:tabular-nums;min-width:3.2em;text-align:right}
+.hora output{font:500 1rem/1 var(--acento);font-variant-numeric:tabular-nums;min-width:3.2em;text-align:right}
 .hora input{-webkit-appearance:none;appearance:none;width:clamp(8rem,16vw,12rem);height:24px;margin:0;background:transparent;cursor:pointer;--k:66.7%}
 .hora input::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,var(--bruma) var(--k),#f4f3e833 var(--k))}
 .hora input::-moz-range-track{height:2px;background:#f4f3e833}
@@ -396,16 +414,16 @@ html.cargado .scrollcue svg{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 230m
 .pasos{list-style:none;margin:0;padding:0;display:grid;gap:clamp(.8rem,2.4vh,1.4rem)}
 .paso{display:grid;grid-template-columns:2.2rem 1fr;gap:.6rem;padding-top:clamp(.7rem,2vh,1rem);border-top:1px solid var(--linea);opacity:.38;transition:opacity .45s var(--ease-out)}
 .paso.hecho{opacity:.6}.paso.on{opacity:1}
-.paso .n{font:500 .75rem/1.6 var(--mono);color:var(--bruma-muted)}
+.paso .n{font:500 .875rem/1.6 var(--acento);color:var(--bruma-muted)}
 .paso b{display:block;font:400 1.4rem/1.1 var(--display);letter-spacing:-.03em;margin-bottom:.3rem}
 .paso p{margin:0;color:var(--bruma-muted);font-size:.9375rem;line-height:1.55;max-width:26rem;display:none}
 .paso.on p{display:block}
 .demo-app{justify-self:center;width:min(23rem,100%);display:grid;gap:.75rem}
-.dm-vivo{display:flex;align-items:center;gap:.5rem;font:500 .6875rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--bruma-muted)}
+.dm-vivo{display:flex;align-items:center;gap:.5rem;font:500 .8125rem/1 var(--acento);color:var(--bruma-muted)}
 .dm-vivo i{width:7px;height:7px;border-radius:50%;background:var(--verde);animation:vivo 1.6s ease-in-out infinite}
 @keyframes vivo{50%{opacity:.25}}
 .dm-feed{list-style:none;margin:0;padding:0;display:grid;gap:.3rem;min-height:4.2rem}
-.dm-feed li{display:grid;grid-template-columns:5.5rem 4rem 1fr;font:400 .75rem/1.3 var(--mono);color:var(--bruma-muted);animation:entra .35s var(--ease-out) both}
+.dm-feed li{display:grid;grid-template-columns:5.5rem 4rem 1fr;font:400 .875rem/1.3 var(--acento);color:var(--bruma-muted);animation:entra .35s var(--ease-out) both}
 .dm-feed li:first-child{color:var(--bruma)}
 .dm-feed li span:last-child{text-align:right}
 @keyframes entra{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
@@ -415,9 +433,9 @@ html.cargado .scrollcue svg{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 230m
 .dm-aviso.visto{border-color:var(--linea);opacity:.7}
 .dm-aviso-ic{flex:none;color:var(--alert);width:20px;height:20px;margin-top:2px}.dm-aviso-ic svg{width:20px;height:20px}
 .dm-aviso p{margin:0}
-.dm-aviso-h{display:flex;justify-content:space-between;gap:1rem;font-size:.9375rem}.dm-aviso-h b{font-weight:500}.dm-aviso-h span{font:400 .6875rem/1.6 var(--mono);color:var(--bruma-muted)}
+.dm-aviso-h{display:flex;justify-content:space-between;gap:1rem;font-size:.9375rem}.dm-aviso-h b{font-weight:500}.dm-aviso-h span{font:400 .8125rem/1.6 var(--acento);color:var(--bruma-muted)}
 .dm-aviso-b{font-size:.8125rem;line-height:1.45;color:var(--bruma-muted);margin-top:.2rem!important}
-.dm-visto{margin-top:.6rem;padding:.45rem .7rem;font:500 .6875rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--bruma);background:transparent;border:1px solid #f4f3e844;border-radius:var(--r);cursor:pointer;transition:border-color .2s,transform .16s var(--ease-out)}
+.dm-visto{margin-top:.6rem;padding:.45rem .7rem;font:500 .8125rem/1 var(--acento);color:var(--bruma);background:transparent;border:1px solid #f4f3e844;border-radius:var(--r);cursor:pointer;transition:border-color .2s,transform .16s var(--ease-out)}
 .dm-visto:hover{border-color:var(--bruma)}.dm-visto:active{transform:scale(.97)}
 .dm-aviso.visto .dm-visto{color:var(--bruma-muted)}
 /* Tarjeta Surco (la misma de marca/tokens.css) */
@@ -426,17 +444,17 @@ html.cargado .scrollcue svg{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 230m
 .tilth-surco[data-estado="alerta"]{--estado:var(--alert-cal)}
 .tilth-surco p{margin:0}
 .tilth-surco__nombre{font:500 1.1875rem/1.1 var(--display);letter-spacing:-.02em}
-.tilth-surco__sensor{font:400 .75rem/1.3 var(--mono);letter-spacing:.02em;color:var(--tinta-muted);margin-top:4px!important}
+.tilth-surco__sensor{font:400 .875rem/1.3 var(--acento);color:var(--tinta-muted);margin-top:4px!important}
 .tilth-surco__fila{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:14px}
 .tilth-surco__valor{font:400 4rem/.9 var(--display);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .tilth-surco__valor span+span{font-size:1.625rem;letter-spacing:-.02em;color:var(--tinta-muted);margin-left:4px}
 .tilth-surco:not([data-estado="ok"]) .tilth-surco__valor{color:var(--estado)}
-.tilth-surco__estado{display:inline-flex;align-items:center;gap:6px;font:500 .75rem/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--estado)}
+.tilth-surco__estado{display:inline-flex;align-items:center;gap:6px;font:500 .875rem/1.3 var(--acento);color:var(--estado)}
 .tilth-surco__estado svg{width:18px;height:18px;flex:none}
 .tilth-surco__tendencia{font:400 .9375rem/1.4 var(--sans);color:var(--tinta-muted);margin:4px 0 14px!important}
 .tilth-surco__tendencia b{font-weight:500;color:var(--tinta)}
 .tilth-surco__grafica{display:block;width:100%;height:76px}
-.tilth-surco__eje{display:flex;justify-content:space-between;margin-top:8px;font:400 .75rem/1.3 var(--mono);letter-spacing:.02em;color:var(--tinta-muted)}
+.tilth-surco__eje{display:flex;justify-content:space-between;margin-top:8px;font:400 .875rem/1.3 var(--acento);color:var(--tinta-muted)}
 .tilth-surco__eje span:nth-child(2){color:var(--estado)}
 @media(max-width:860px){.como-stage{grid-template-columns:1fr;align-content:start;gap:1rem}.como-txt .giant{font-size:2.6rem;margin-bottom:.8rem}.paso p{display:none}.paso.on p{display:block}
   .pasos{gap:.5rem}.dm-feed{display:none}.tilth-surco__valor{font-size:3rem}.tilth-surco{padding:14px 16px 12px}}
@@ -478,7 +496,8 @@ html.lenis,html.lenis body{height:auto}
         <a class="l" href="#nombre">El nombre</a>
         <a class="l" href="#parcela">Tu parcela en 3D</a>
         <a class="l" href="#como">Cómo funciona</a>
-    <a class="btn btn-agua" href="#cierre">Ver demo</a>
+    <a class="btn btn-line" href="entrar.html">Entrar<svg class="btn-i btn-i--der" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+    <a class="btn btn-agua" href="#cierre">Ver demo<svg class="btn-i btn-i--abajo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
   </nav>
   <span class="prog" id="prog" aria-hidden="true"></span>
 </header>
@@ -501,7 +520,7 @@ html.lenis,html.lenis body{height:auto}
         <h1 class="giant"><span class="ln"><span>La tierra,<i class="bl" aria-hidden="true"></i></span></span><span class="ln"><span>en su punto.</span></span></h1>
         <div class="hl-row">
           <p>Sensores de suelo, clima y luz en tu parcela. Tilth te dice en tiempo real cuándo regar, cuándo esperar y cuándo algo se sale de su punto.</p>
-          <div class="ctas"><a class="btn btn-agua" href="#cierre">Ver demo</a><a class="btn btn-line" href="#como">Cómo funciona</a></div>
+          <div class="ctas"><a class="btn btn-agua" href="#cierre">Ver demo<svg class="btn-i btn-i--abajo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a><a class="btn btn-line" href="#como">Cómo funciona<svg class="btn-i btn-i--abajo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a></div>
         </div>
       </div>
     </div>
@@ -591,7 +610,7 @@ html.lenis,html.lenis body{height:auto}
   <section class="fin" id="cierre" aria-labelledby="t4">
     <div class="fin-in">
       <h2 id="t4">Tu tierra,<br>en su punto.</h2>
-      <div class="ctas"><a class="btn btn-agua" href="#top">Probar la demo</a><a class="btn btn-line" href="https://github.com/Manolo1709/AgroTech-LosMinions">Ver el código</a></div>
+      <div class="ctas"><a class="btn btn-agua" href="#top">Probar la demo<svg class="btn-i btn-i--der" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a><a class="btn btn-line" href="https://github.com/Manolo1709/AgroTech-LosMinions">Ver el código<svg class="btn-i btn-i--fuera" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg></a></div>
     </div>
     <svg class="grabado" id="grabado" viewBox="0 0 1600 520" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Grabado de la Vega de Granada con Sierra Nevada al fondo"></svg>
     <footer><span>Equipo Los Minions · II Reto Agrotech 2026 · Granada</span><span>Código abierto · GPL v3</span></footer>
@@ -1200,6 +1219,7 @@ html.lenis,html.lenis body{height:auto}
     function inOut(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
     function loop(){
       if(!visible)return;
+      if(window.__tilthTapado){requestAnimationFrame(loop);return;}   // durante el barrido de los saltos no se pinta
       var now=performance.now()/1000;
       if(tEnt<0){var r=canvas.getBoundingClientRect();if(reduce||r.top<innerHeight*0.7){startAt=now-(reduce?99:0);tEnt=0;}}
       var te=tEnt<0?0:now-startAt;if(tEnt>=0)tEnt=te;
@@ -1362,9 +1382,53 @@ html.lenis,html.lenis body{height:auto}
   }
   // Saltos del menú y de los botones: van suaves y no se paran en las paradas de la finca
   var saltando=false;window.__tilthSalto=function(v){saltando=v;};
+  // En vez de recorrer la página, cinco surcos en diagonal (los del logo) tapan la pantalla como una pasada de arado,
+  // saltamos al destino debajo y los surcos siguen su camino destapando la sección nueva.
+  var arado=null,arando=false;
+  function hazArado(){
+    arado=document.createElement('div');arado.className='arado';arado.setAttribute('aria-hidden','true');
+    var g=document.createElement('div');g.className='arado-g';
+    // Proporciones del logo a lo largo de la diagonal (en unidades del símbolo de 100x100): surco de la esquina,
+    // tres surcos de 12 con huecos de 8 y la mitad sólida. Verde = surco, oscuro = hueco.
+    [36,8,12,8,12,8,12,8,96].forEach(function(w,i){var b=document.createElement('i');b.style.flexGrow=w;if(i%2)b.className='h';g.appendChild(b);});
+    arado.appendChild(g);document.body.appendChild(arado);
+  }
+  hazArado();
+  function salta(y){
+    if(lenis)lenis.scrollTo(y,{immediate:true,force:true});else window.scrollTo(0,y);
+    if(window.ScrollTrigger)ScrollTrigger.update();
+  }
   function irA(y){
-    if(lenis){saltando=true;lenis.scrollTo(y,{duration:1.6,easing:function(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;},onComplete:function(){setTimeout(function(){saltando=false;},60);}});}
-    else scrollTo({top:y,behavior:'smooth'});
+    if(arando)return;
+    if(Math.abs(y-scrollY)<innerHeight*0.6){   // destino casi a la vista: basta un desplazamiento corto
+      if(lenis){saltando=true;lenis.scrollTo(y,{duration:0.7,easing:function(t){return 1-Math.pow(1-t,3);},onComplete:function(){setTimeout(function(){saltando=false;},60);}});}
+      else window.scrollTo({top:y,behavior:reduce?'auto':'smooth'});
+      return;
+    }
+    arando=true;saltando=true;
+    var bandas=arado.querySelectorAll('i'),E='cubic-bezier(0.77,0,0.175,1)',D=260,P=30;
+    arado.classList.add('on');window.__tilthTapado=!reduce;
+    if(reduce||!arado.animate){   // sin movimiento: fundido corto y salto
+      arado.style.background='#13140e';
+      var f=arado.animate?arado.animate([{opacity:0},{opacity:1}],{duration:150,fill:'forwards'}):null;
+      setTimeout(function(){salta(y);requestAnimationFrame(function(){requestAnimationFrame(function(){
+        var o=arado.animate?arado.animate([{opacity:1},{opacity:0}],{duration:200,fill:'forwards'}):null;
+        setTimeout(function(){if(f)f.cancel();if(o)o.cancel();arado.classList.remove('on');arado.style.background='';arando=false;saltando=false;},210);});});},f?160:0);
+      return;
+    }
+    var entra=[].map.call(bandas,function(b,i){return b.animate([{transform:'scaleX(0)',transformOrigin:'0 50%',opacity:0},{transform:'scaleX(.02)',transformOrigin:'0 50%',opacity:1,offset:.02},{transform:'scaleX(1)',transformOrigin:'0 50%',opacity:1}],{duration:D,delay:i*P,easing:E,fill:'both'});});
+    entra[entra.length-1].finished.then(function(){
+      window.__tilthTapado=false;salta(y);
+      // con la pantalla tapada: tres fotogramas y una pausa corta para que el 3D, el vídeo y las animaciones de scroll
+      // se coloquen en la sección nueva antes de destaparla (así el destape no tropieza)
+      requestAnimationFrame(function(){requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(function(){
+        var sale=[].map.call(bandas,function(b,i){return b.animate([{transform:'scaleX(1)',transformOrigin:'100% 50%',opacity:1},{transform:'scaleX(.02)',transformOrigin:'100% 50%',opacity:1,offset:.98},{transform:'scaleX(0)',transformOrigin:'100% 50%',opacity:0}],{duration:D,delay:i*P,easing:E,fill:'forwards'});});
+        sale[sale.length-1].finished.then(function(){
+          entra.concat(sale).forEach(function(a){a.cancel();});
+          arado.classList.remove('on');arando=false;setTimeout(function(){saltando=false;},60);
+        });
+      },90);});});});
+    });
   }
   document.addEventListener('click',function(e){
     var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a||e.defaultPrevented)return;
