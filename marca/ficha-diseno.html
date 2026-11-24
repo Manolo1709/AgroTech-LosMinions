@@ -6,7 +6,7 @@
 <title>Tilth · Ficha de diseño</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="tokens.css">
 <style>
 *{box-sizing:border-box}
@@ -23,9 +23,9 @@ p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
 .sw i{display:block;height:5.5rem}
 .sw div{padding:.6rem .75rem}
 .sw b{display:block;font-weight:500;font-size:.9375rem}
-.sw code,.mono{font:400 .75rem/1.4 var(--tilth-mono);color:var(--tilth-bruma-muted)}
+.sw code,.mono{font:400 .875rem/1.4 var(--tilth-acento);color:var(--tilth-bruma-muted)}
 .sw small{display:block;color:var(--tilth-bruma-muted);font-size:.8125rem;line-height:1.35;margin-top:.25rem}
-.group{font:500 .75rem/1 var(--tilth-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tilth-bruma-muted);margin:2rem 0 .8rem}
+.group{font:500 .875rem/1 var(--tilth-acento);color:var(--tilth-bruma-muted);margin:2rem 0 .8rem}
 .type-row{display:grid;grid-template-columns:9rem 1fr;gap:1.5rem;align-items:baseline;padding:1rem 0;border-bottom:1px solid var(--tilth-linea)}
 .row{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
 .demo{background:var(--tilth-panel);border:1px solid var(--tilth-linea);border-radius:var(--tilth-radius);padding:1.5rem}
@@ -34,7 +34,7 @@ p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
 .logos{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1rem}
 .logos figure{margin:0;border-radius:var(--tilth-radius);border:1px solid var(--tilth-linea);padding:2rem;display:flex;flex-direction:column;gap:1.25rem;justify-content:space-between;min-height:11rem}
 .logos img{max-height:56px;max-width:100%;align-self:flex-start}
-.logos figcaption{font:400 .75rem/1.4 var(--tilth-mono);color:inherit;opacity:.75}
+.logos figcaption{font:400 .875rem/1.4 var(--tilth-acento);color:inherit;opacity:.75}
 .rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem;list-style:none;padding:0;margin:0}
 .rules li{background:var(--tilth-panel);border:1px solid var(--tilth-linea);border-radius:var(--tilth-radius);padding:1.25rem}
 .rules b{display:block;font:500 1.1rem/1.2 var(--tilth-display);letter-spacing:-.02em;margin-bottom:.35rem}
@@ -46,7 +46,7 @@ p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
 <main>
   <header class="top">
     <img src="tilth-logo-fondo-oscuro.svg" alt="Tilth">
-    <span class="mono">Ficha de diseño · v2 · II Reto Agrotech 2026</span>
+    <span class="mono">Ficha de diseño · v3 · II Reto Agrotech 2026</span>
   </header>
 
   <p class="tilth-eyebrow">Guía para el frontend</p>
@@ -93,7 +93,7 @@ p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
 
   <section>
     <p class="tilth-eyebrow">02 · Tipografía</p>
-    <h2>Dos familias: Inter para el contenido, mono para la interfaz</h2>
+    <h2>Dos familias: Inter para el contenido, Bricolage Grotesque para la interfaz</h2>
     <div class="type-row"><span class="mono">3xl · 56 · Inter 400</span><span style="font:400 3.5rem/.9 var(--tilth-display);letter-spacing:-.03em">Tu parcela</span></div>
     <div class="type-row"><span class="mono">2xl · 32 · Inter 400</span><span style="font:400 2rem/1 var(--tilth-display);letter-spacing:-.03em">Humedad del suelo</span></div>
     <div class="type-row"><span class="mono">valor · 64 · Inter 400</span><span style="font:400 4rem/.9 var(--tilth-display);letter-spacing:-.04em">41<span style="font-size:1.625rem;letter-spacing:-.02em;color:var(--tilth-bruma-muted);margin-left:4px">%</span></span></div>
@@ -101,9 +101,9 @@ p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
     <div class="type-row"><span class="mono">lg · 18 · Inter 400</span><span style="font-size:1.125rem;line-height:1.62">Tilth te dice cuándo regar, cuándo esperar y cuándo algo se sale de su punto.</span></div>
     <div class="type-row"><span class="mono">base · 16 · Inter 400</span><span>Sensores de suelo, clima y luz en tu parcela, actualizados cada pocos minutos.</span></div>
     <div class="type-row"><span class="mono">pensamiento · Inter 300 cursiva</span><span style="font:italic 300 2rem/1.1 var(--tilth-sans);letter-spacing:-.035em">«Si el suelo hablara…»</span></div>
-    <div class="type-row"><span class="mono">botón · 13 · Mono 500</span><span style="font:500 .8125rem/1 var(--tilth-mono);letter-spacing:.06em;text-transform:uppercase">Probar la demo</span></div>
-    <div class="type-row"><span class="mono">eyebrow · 12 · Mono 500</span><span class="tilth-eyebrow">01 · Tu parcela, en 3D</span></div>
-    <div class="type-row"><span class="mono">xs · 12 · Mono 400</span><span style="font:400 .75rem/1.4 var(--tilth-mono);letter-spacing:.02em;color:var(--tilth-bruma-muted)">Última lectura hace 3 minutos · Sensor 14</span></div>
+    <div class="type-row"><span class="mono">botón · 15 · Bricolage 600</span><span style="font:600 .9375rem/1 var(--tilth-acento)">Probar la demo</span></div>
+    <div class="type-row"><span class="mono">eyebrow · 14 · Bricolage 500</span><span class="tilth-eyebrow">01 · Tu parcela, en 3D</span></div>
+    <div class="type-row"><span class="mono">xs · 14 · Bricolage 400</span><span style="font:400 .875rem/1.4 var(--tilth-acento);color:var(--tilth-bruma-muted)">Última lectura hace 3 minutos · Sensor 14</span></div>
   </section>
 
   <section>
@@ -123,7 +123,7 @@ p.lead{color:var(--tilth-bruma-muted);max-width:40rem;margin:0}
         <span>Desactivado · opacidad 45 %</span>
       </div>
     </div>
-    <p class="lead" style="margin-top:1rem">Esquinas de 3,6px, 48px de alto, JetBrains Mono en mayúsculas. Sobre cal, el primario se invierte (fondo tinta). Al pulsar: <code class="mono">scale(.97)</code> en 160ms. Prueba a pulsarlos o a moverte con Tab para ver el foco.</p>
+    <p class="lead" style="margin-top:1rem">Esquinas de 3,6px, 48px de alto, Bricolage Grotesque en minúsculas normales. Sobre cal, el primario se invierte (fondo tinta). Al pulsar: <code class="mono">scale(.97)</code> en 160ms. Prueba a pulsarlos o a moverte con Tab para ver el foco.</p>
   </section>
 
   <section>
