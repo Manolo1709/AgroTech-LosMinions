@@ -43,6 +43,12 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] Página `/sensor/<id>` con media, mínimo y máximo por horas o por días (usa `/stats`)
 - [x] Las tarjetas de sensor llevan al historial
 
+## Hecho (rama `feature/mapa-parcelas`)
+
+- [x] Marcar la parcela en un mapa (posición, contorno y hectáreas) desde `/gestion`
+- [x] `lat`, `lon` y `polygon` en la API de parcelas; las bases de datos antiguas reciben las columnas nuevas al arrancar
+- [x] `crop`, `soil_type`, `kc` e `indoor_cover` por parcela (datos para el modelo de riego), editables en `/gestion`
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
 - [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)

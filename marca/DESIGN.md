@@ -2,7 +2,7 @@
 
 Guía para el frontend de la app. Si hay dudas, manda lo que se ve en la landing (`landing/index.html`): esta ficha sale de ella.
 
-El estilo parte de **INVERSA** (ficha de Refero Styles, `inversa-8a6dc9c8`; web original: https://inversa.com): fondo casi negro con un toque oliva, texto crema, todo plano, etiquetas en mono y un único punto de color. En Tilth ese punto de color es la hoja del logo.
+El estilo parte de **INVERSA** (ficha de Refero Styles, `inversa-8a6dc9c8`; web original: https://inversa.com): fondo casi negro con un toque oliva, texto crema, todo plano, etiquetas en una grotesca con carácter y un único punto de color. En Tilth ese punto de color es la hoja del logo.
 
 Archivos de esta carpeta:
 
@@ -24,7 +24,7 @@ Archivos de esta carpeta:
 - **Oscuro por defecto.** La app se usa sobre fondo `noche`. El claro (`cal`) es para secciones de marca, tarjetas de sensor, impresión o documentos.
 - **Un solo color de marca: la hoja.** Botones, enlaces y etiquetas van en crema y gris cálido. El `verde` es la hoja y el estado "en su punto"; el `rio` (azul) es solo para el agua en los datos. Ninguno de los dos es un botón.
 - **Plano.** Sin sombras ni brillos. La profundidad sale del contraste entre `noche`, `panel` y `panel_2`.
-- **Mono para la interfaz, sans para el contenido.** Botones, etiquetas, metadatos y unidades en JetBrains Mono; titulares, cifras y texto en Inter.
+- **Dos voces: Inter para el contenido y Bricolage Grotesque para la interfaz.** Botones, etiquetas, metadatos y unidades en Bricolage Grotesque, siempre en minúsculas normales (nada de mayúsculas con espaciado); titulares, cifras y texto en Inter. Antes era JetBrains Mono: se cambió porque se veía genérica y "muy IA".
 - **Los datos mandan.** Las cifras van grandes, en Inter fina (400); la unidad, más pequeña y en gris.
 - **Nada de palabras resaltadas** en otro color o tipo dentro de un titular.
 - **Fotos con su color original**, sin filtros fríos ni virados.
@@ -95,13 +95,13 @@ Todas las combinaciones de uso pasan AA:
 Dos familias, de Google Fonts:
 
 ```html
-<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&display=swap" rel="stylesheet">
 ```
 
 | Familia | Uso | Pesos |
 |---|---|---|
 | **Inter** | Titulares, cifras, texto. En tamaños grandes el navegador usa su versión Display (eje `opsz`) | 400 titulares y cifras · 500 nombres · 300 cursiva para los globos |
-| **JetBrains Mono** | Botones, etiquetas, metadatos, IDs, unidades en tarjetas, estados | 400, 500 |
+| **Bricolage Grotesque** | Botones, etiquetas, metadatos, IDs, unidades en tarjetas, estados. En minúsculas normales | 400, 500, 600 |
 
 Titulares y cifras van en **peso 400** con `letter-spacing:-0.03em`: la fuerza sale del tamaño, no del grosor.
 
@@ -115,10 +115,10 @@ Titulares y cifras van en **peso 400** con `letter-spacing:-0.03em`: la fuerza s
 | `xl` | 22px / 1.4rem | Inter 400, `-0.03em` | Cifra en tarjeta compacta, subtítulos |
 | `lg` | 18px / 1.125rem | Inter 400, `line-height:1.62` | Entradilla |
 | `base` | 16px / 1rem | Inter 400, `line-height:1.6` | Texto normal |
-| `sm` | 13px / 0.8125rem | JetBrains Mono 500, mayúsculas | Botones |
-| `xs` | 12px / 0.75rem | JetBrains Mono 400–500 | Etiquetas, sensor, eje de la gráfica, estados |
+| `sm` | 15px / 0.9375rem | Bricolage Grotesque 600 | Botones |
+| `xs` | 14px / 0.875rem | Bricolage Grotesque 400–500 | Etiquetas, sensor, eje de la gráfica, estados |
 
-**Etiqueta (eyebrow):** JetBrains Mono 500, 12px, mayúsculas, `letter-spacing:0.08em`, color `bruma_muted`. Va encima de los títulos: `01 · TU PARCELA, EN 3D`.
+**Etiqueta (eyebrow):** Bricolage Grotesque 500, 14px, en minúsculas normales, color `bruma_muted`. Va encima de los títulos: `01 · Tu parcela, en 3D`.
 
 **Lo que piensa el suelo:** Inter 300 en cursiva. Es la voz de las parcelas («Si el suelo hablara…», los globos). La respuesta («ahora lo hace.») va en Inter recta.
 
@@ -134,7 +134,7 @@ Formato de números: coma decimal y espacio antes de la unidad (`23,4 °C`, `41 
 
 - Forma: esquinas de **3,6px**, como todo lo demás.
 - Alto mínimo 48px (44px en el header, variante `--sm`). Relleno `1rem 1.4rem`.
-- Texto: JetBrains Mono 500, 13px, mayúsculas, `letter-spacing:0.06em`.
+- Texto: Bricolage Grotesque 600, 15px, en minúsculas normales.
 - **Pulsado:** `scale(0.97)` en 160ms con `ease-out`. Nada más: sin sombras ni brillos.
 - **Foco (teclado):** anillo de 2px del color del texto a 3px del botón.
 - **Desactivado:** opacidad 45%, sin animación.
@@ -150,12 +150,12 @@ Es la pieza principal de la app. Responde de un vistazo a tres preguntas: **cuá
 ```
 ┌─────────────────────────────────┐
 │ Humedad del suelo               │  ← Inter 500, 19px
-│ SENSOR 14 · OLIVAR NORTE        │  ← JetBrains Mono 12px, tinta_muted
+│ Sensor 14 · Olivar norte        │  ← Bricolage Grotesque 14px, tinta_muted
 │                                 │
-│ 41 %              ✓ EN SU PUNTO │  ← Inter 400, 64px · Mono 500, 12px + icono
+│ 41 %              ✓ En su punto │  ← Inter 400, 64px · Bricolage 500, 14px + icono
 │ Sube 3 puntos en las últimas 6 h│  ← Inter 15px (lo importante en 500)
 │ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱__/‾‾‾‾●   │  ← línea de 6 h sobre la franja del tempero
-│ Hace 6 h   Tempero, 30–60 %  Ahora│ ← JetBrains Mono 12px
+│ Hace 6 h   Tempero, 30–60 %  Ahora│ ← Bricolage Grotesque 14px
 └─────────────────────────────────┘
 ```
 

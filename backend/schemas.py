@@ -3,10 +3,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Formatos JSON de entrada y salida de la API."""
 
+import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field, model_validator
+
+from backend.cultivos import SUELOS
 
 
 def iso(dt: datetime) -> str:
@@ -32,6 +35,14 @@ class ParcelOut(BaseModel):
     name: str
     location: str
     area_ha: Optional[float] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    # Contorno de la parcela: lista de [latitud, longitud].
+    polygon: Optional[list[list[float]]] = None
+    crop: str = "aguacate"
+    soil_type: str = "franco_arenoso"
+    kc: float = 0.85
+    indoor_cover: bool = False
     sensor_count: int = 0
 
 
@@ -47,10 +58,46 @@ class SensorOut(BaseModel):
     range_high: Optional[float] = None
 
 
+def _check_agronomia(crop, soil_type):
+    if crop is not None and not re.fullmatch(r"[a-z0-9_]{2,30}", crop):
+        raise ValueError("cultivo: minúsculas, números o guion bajo (por ejemplo aguacate)")
+    if soil_type is not None and soil_type not in SUELOS:
+        raise ValueError("tipo de suelo no válido: " + ", ".join(SUELOS))
+
+
+def _check_polygon(polygon):
+    if polygon is None:
+        return polygon
+    if len(polygon) < 3:
+        raise ValueError("el contorno necesita al menos 3 puntos")
+    if len(polygon) > 500:
+        raise ValueError("el contorno tiene demasiados puntos (máximo 500)")
+    for punto in polygon:
+        if len(punto) != 2 or not (-90 <= punto[0] <= 90) or not (-180 <= punto[1] <= 180):
+            raise ValueError("cada punto del contorno es [latitud, longitud] válido")
+    return polygon
+
+
 class ParcelIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     location: str = Field("", max_length=120)
     area_ha: Optional[float] = Field(None, gt=0, le=100000)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
+    polygon: Optional[list[list[float]]] = None
+    crop: str = "aguacate"
+    soil_type: str = "franco_arenoso"
+    # Si no se envía, se usa el kc típico del cultivo (backend/cultivos.py).
+    kc: Optional[float] = Field(None, ge=0.1, le=1.6)
+    indoor_cover: bool = False
+
+    @model_validator(mode="after")
+    def _posicion(self):
+        _check_polygon(self.polygon)
+        _check_agronomia(self.crop, self.soil_type)
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError("la posición necesita latitud y longitud")
+        return self
 
 
 class ParcelUpdate(BaseModel):
@@ -59,6 +106,22 @@ class ParcelUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=80)
     location: Optional[str] = Field(None, max_length=120)
     area_ha: Optional[float] = Field(None, gt=0, le=100000)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
+    polygon: Optional[list[list[float]]] = None
+    crop: Optional[str] = None
+    soil_type: Optional[str] = None
+    kc: Optional[float] = Field(None, ge=0.1, le=1.6)
+    indoor_cover: Optional[bool] = None
+
+    @model_validator(mode="after")
+    def _posicion(self):
+        _check_polygon(self.polygon)
+        _check_agronomia(self.crop, self.soil_type)
+        enviados = self.model_fields_set
+        if ("lat" in enviados) != ("lon" in enviados) or (self.lat is None) != (self.lon is None):
+            raise ValueError("la posición necesita latitud y longitud")
+        return self
 
 
 def _check_orden(low: Optional[float], high: Optional[float], nombre: str) -> None:
@@ -197,6 +260,12 @@ class ParcelSummary(BaseModel):
     name: str
     location: str
     area_ha: Optional[float] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    crop: str = "aguacate"
+    soil_type: str = "franco_arenoso"
+    kc: float = 0.85
+    indoor_cover: bool = False
     sensors: list[SensorSummary]
 
 

@@ -8,8 +8,11 @@ reglas son las mismas en los dos sitios. Los errores son `ErrorGestion` con el
 código HTTP que corresponde.
 """
 
+import json
+
 from sqlmodel import Session, delete, func, select
 
+from backend.cultivos import kc_de
 from backend.models import Alert, Parcel, Sensor, SensorData
 from backend.schemas import ParcelIn, ParcelOut, ParcelUpdate, SensorIn, SensorUpdate
 
@@ -21,9 +24,27 @@ class ErrorGestion(Exception):
         self.mensaje = mensaje
 
 
+def polygon_of(p: Parcel):
+    """Contorno guardado como texto JSON -> lista de [lat, lon] (o None)."""
+    if not p.polygon:
+        return None
+    try:
+        return json.loads(p.polygon)
+    except ValueError:
+        return None
+
+
+def parcel_to_out(p: Parcel, sensor_count: int) -> ParcelOut:
+    return ParcelOut(
+        id=p.id, name=p.name, location=p.location, area_ha=p.area_ha,
+        lat=p.lat, lon=p.lon, polygon=polygon_of(p), sensor_count=sensor_count,
+        crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover,
+    )
+
+
 def parcel_out(session: Session, p: Parcel) -> ParcelOut:
     n = session.exec(select(func.count(Sensor.id)).where(Sensor.parcel_id == p.id)).one()
-    return ParcelOut(id=p.id, name=p.name, location=p.location, area_ha=p.area_ha, sensor_count=n)
+    return parcel_to_out(p, n)
 
 
 def parcel_or_404(session: Session, parcel_id: int) -> Parcel:
@@ -51,7 +72,12 @@ def _nombre_libre(session: Session, name: str, except_id: int | None = None) -> 
 
 def create_parcel(session: Session, body: ParcelIn) -> ParcelOut:
     _nombre_libre(session, body.name)
-    p = Parcel(name=body.name.strip(), location=body.location.strip(), area_ha=body.area_ha)
+    p = Parcel(
+        name=body.name.strip(), location=body.location.strip(), area_ha=body.area_ha,
+        lat=body.lat, lon=body.lon, polygon=json.dumps(body.polygon) if body.polygon else None,
+        crop=body.crop, soil_type=body.soil_type, indoor_cover=body.indoor_cover,
+        kc=body.kc if body.kc is not None else kc_de(body.crop),
+    )
     session.add(p)
     session.commit()
     session.refresh(p)
@@ -64,6 +90,13 @@ def update_parcel(session: Session, parcel_id: int, body: ParcelUpdate) -> Parce
     for campo in ("name", "location"):  # no admiten null
         if cambios.get(campo, "") is None:
             del cambios[campo]
+    for campo in ("crop", "soil_type", "kc", "indoor_cover"):  # no admiten null
+        if campo in cambios and cambios[campo] is None:
+            del cambios[campo]
+    if "crop" in cambios and "kc" not in cambios and cambios["crop"] != p.crop:
+        cambios["kc"] = kc_de(cambios["crop"])  # al cambiar de cultivo, su kc típico
+    if "polygon" in cambios:  # se guarda como texto JSON
+        cambios["polygon"] = json.dumps(cambios["polygon"]) if cambios["polygon"] else None
     if "name" in cambios:
         _nombre_libre(session, cambios["name"], except_id=p.id)
         cambios["name"] = cambios["name"].strip()

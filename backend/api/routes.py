@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session, func, select
 
 from backend import services
+from backend.mantenimiento import parcel_to_out
 from backend.api.deps import current_user, reader
 from backend.db import get_session
 from backend.live import broadcaster
@@ -57,10 +58,7 @@ def list_parcels(session: Session = Depends(get_session), _=Depends(reader)):
         session.exec(select(Sensor.parcel_id, func.count(Sensor.id)).group_by(Sensor.parcel_id)).all()
     )
     parcels = session.exec(select(Parcel).order_by(Parcel.id)).all()
-    return [
-        ParcelOut(id=p.id, name=p.name, location=p.location, area_ha=p.area_ha, sensor_count=counts.get(p.id, 0))
-        for p in parcels
-    ]
+    return [parcel_to_out(p, counts.get(p.id, 0)) for p in parcels]
 
 
 @router.get("/parcels/{parcel_id}/sensors", response_model=list[SensorOut], tags=["parcelas"])

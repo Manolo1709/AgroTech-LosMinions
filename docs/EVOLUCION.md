@@ -13,6 +13,7 @@ importante (normalmente, al fusionar un Pull Request).
 | 2026-11-23 | Backend | Gestión de parcelas y sensores solo para admin: crear, editar, borrar y cambiar umbrales (`POST/PATCH/DELETE /api/parcels` y `/api/sensors`), con validación y 3 tests nuevos. | #6 |
 | 2026-11-23 | Backend | Pantalla de gestión en la interfaz (`/gestion`, solo admin): parcelas, sensores y umbrales, con la misma lógica que la API. | #7 |
 | 2026-11-23 | Backend | Página de historial por sensor (`/sensor/<id>`): media, mínimo y máximo por horas o por días, con la franja de tempero. Cada tarjeta lleva a ella. | #8 |
+| 2026-11-23 | Backend | Mapa para marcar la parcela (posición, contorno y hectáreas) en la pantalla de gestión, con `lat`, `lon` y `polygon` en la API, y migración automática de columnas nuevas en bases de datos antiguas. Además, cultivo, tipo de suelo, kc e invernadero por parcela para el modelo de riego. | #9 |
 
 ## Problemas encontrados y cómo se resolvieron
 
@@ -22,8 +23,9 @@ importante (normalmente, al fusionar un Pull Request).
   intermedio ("vigilar"). Las bases solo hablan de umbrales, así que se añadió
   un rango bueno aparte (`range_low`/`range_high`) en vez de cambiar el
   significado de los umbrales.
-- **Base de datos antigua**: al añadir columnas, quien tenga un `agrotech.db`
-  anterior debe borrarlo y volver a ejecutar `python -m backend.seed --history`.
+- **Base de datos antigua**: al arrancar, `init_db` añade solas las columnas
+  opcionales nuevas (`parcels.lat/lon/polygon`), así que ya no hay que borrar
+  `agrotech.db`. Las columnas obligatorias nuevas sí exigirían una migración.
 - **Rejillas responsivas**: en Reflex, `grid_template_columns` con valores por
   breakpoint no se aplicaba en `rx.box`; se usan `rx.grid(columns={...})` y
   `rx.flex(direction={...})`. Además el breakpoint `xl` de Radix empieza en

@@ -1,7 +1,7 @@
 /* Tilth · tokens de diseño
    Importar al principio de la hoja de estilos de la app:  @import "tokens.css";
    Fuentes (Google Fonts):
-   https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=JetBrains+Mono:wght@300;400;500&display=swap
+   https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&display=swap
 
    Estilo de referencia: INVERSA (refero-styles/inversa-8a6dc9c8.md). Fondo casi negro con un toque oliva,
    texto crema, todo plano y casi en blanco y negro. El único color de marca es la hoja verde.
@@ -42,7 +42,8 @@
   /* ---- Tipografía ---- */
   --tilth-display:"Inter",system-ui,sans-serif;              /* titulares y cifras grandes: peso 400, -0.03em */
   --tilth-sans:"Inter",system-ui,sans-serif;                 /* texto e interfaz */
-  --tilth-mono:"JetBrains Mono",ui-monospace,monospace;      /* botones, etiquetas, metadatos, IDs, unidades */
+  --tilth-acento:"Bricolage Grotesque",system-ui,sans-serif; /* botones, etiquetas, metadatos, IDs, unidades: en minúsculas normales */
+  --tilth-mono:var(--tilth-acento);                         /* alias antiguo */
 
   --tilth-text-xs:.6875rem;   /* 11px  ids de sensor, estados */
   --tilth-text-sm:.8125rem;   /* 13px  etiquetas, texto de tarjeta */
@@ -69,7 +70,7 @@
 
 /* ---- Componentes base ---- */
 .tilth-btn{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;min-height:48px;padding:1rem 1.4rem;
-  font:500 .8125rem/1 var(--tilth-mono);letter-spacing:.06em;text-transform:uppercase;
+  font:600 .9375rem/1 var(--tilth-acento);
   border-radius:var(--tilth-radius);border:1px solid transparent;cursor:pointer;
   text-decoration:none;transition:transform var(--tilth-dur-press) var(--tilth-ease-out),background-color 150ms ease,border-color 150ms ease}
 .tilth-btn:active{transform:scale(.97)}
@@ -89,7 +90,7 @@
   .tilth-claro .tilth-btn--secundario:hover{border-color:var(--tilth-tinta)}
 }
 
-.tilth-eyebrow{font:500 .75rem/1.3 var(--tilth-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tilth-bruma-muted);margin:0}
+.tilth-eyebrow{font:500 .875rem/1.3 var(--tilth-acento);color:var(--tilth-bruma-muted);margin:0}
 
 /* ---- Globo de pensamiento ----
    Lo que "piensa" una parcela: Inter fina en cursiva, píldora crema y dos burbujas debajo.
@@ -122,17 +123,17 @@
 .tilth-surco[data-estado="alerta"]{--estado:var(--tilth-alert-cal)}
 .tilth-surco p{margin:0}
 .tilth-surco__nombre{font:500 1.1875rem/1.1 var(--tilth-display);letter-spacing:-.02em}
-.tilth-surco__sensor{font:400 .75rem/1.3 var(--tilth-mono);letter-spacing:.02em;color:var(--tilth-tinta-muted);margin-top:4px!important}
+.tilth-surco__sensor{font:400 .875rem/1.3 var(--tilth-acento);color:var(--tilth-tinta-muted);margin-top:4px!important}
 .tilth-surco__fila{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:14px}
 .tilth-surco__valor{font:400 4rem/.9 var(--tilth-display);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .tilth-surco__valor span{font-size:1.625rem;letter-spacing:-.02em;color:var(--tilth-tinta-muted);margin-left:4px}
 .tilth-surco:not([data-estado="ok"]) .tilth-surco__valor{color:var(--estado)}
-.tilth-surco__estado{display:inline-flex;align-items:center;gap:6px;font:500 .75rem/1.3 var(--tilth-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--estado)}
+.tilth-surco__estado{display:inline-flex;align-items:center;gap:6px;font:500 .875rem/1.3 var(--tilth-acento);color:var(--estado)}
 .tilth-surco__estado svg{width:18px;height:18px;flex:none}
 .tilth-surco__tendencia{font:400 .9375rem/1.4 var(--tilth-sans);color:var(--tilth-tinta-muted);margin:4px 0 14px!important}
 .tilth-surco__tendencia b{font-weight:500;color:var(--tilth-tinta)}
 .tilth-surco__grafica{display:block;width:100%;height:76px}
-.tilth-surco__eje{display:flex;justify-content:space-between;margin-top:8px;font:400 .75rem/1.3 var(--tilth-mono);letter-spacing:.02em;color:var(--tilth-tinta-muted)}
+.tilth-surco__eje{display:flex;justify-content:space-between;margin-top:8px;font:400 .875rem/1.3 var(--tilth-acento);color:var(--tilth-tinta-muted)}
 .tilth-surco__eje span:nth-child(2){color:var(--tilth-ok-cal)}
 
 @media (prefers-reduced-motion:reduce){

@@ -29,6 +29,15 @@ class Parcel(SQLModel, table=True):
     name: str
     location: str = ""
     area_ha: Optional[float] = None  # superficie en hectáreas (opcional)
+    # Posición en el mapa (opcional). El contorno es una lista JSON de [lat, lon].
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    polygon: Optional[str] = None
+    # Datos agronómicos para el modelo de riego (ver backend/cultivos.py).
+    crop: str = "aguacate"  # aguacate, chirimoyo, mango, tomate...
+    soil_type: str = "franco_arenoso"  # arenoso, franco_arenoso, franco, franco_arcilloso, arcilloso
+    kc: float = 0.85  # coeficiente de cultivo (FAO)
+    indoor_cover: bool = False  # True si es invernadero
 
 
 class Sensor(SQLModel, table=True):
