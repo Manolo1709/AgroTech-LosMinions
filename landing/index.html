@@ -8,7 +8,9 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>document.documentElement.classList.add('cargando');requestAnimationFrame(function(){requestAnimationFrame(function(){document.documentElement.classList.add('logo-anda');});});if('scrollRestoration' in history)history.scrollRestoration='manual';</script>
+<script>/* Al volver desde la pantalla de entrar (./#hero) no hay pantalla de carga: se va directo al titular.
+   La página no se pinta hasta que el script principal la ha dejado en su sitio (#fin-vuelta) */
+if(location.hash==='#hero'){document.documentElement.classList.add('vuelta');document.write('<link rel="expect" href="#fin-vuelta" blocking="render">');}else document.documentElement.classList.add('cargando');requestAnimationFrame(function(){requestAnimationFrame(function(){document.documentElement.classList.add('logo-anda');});});if('scrollRestoration' in history)history.scrollRestoration='manual';</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&display=swap" rel="stylesheet">
@@ -503,7 +505,37 @@ html.cargando .barra-scroll{display:none}
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
 .lenis.lenis-stopped{overflow:hidden}
+
+/* Transición entre la landing y la pantalla de entrar (View Transitions entre documentos).
+   La página nueva entra con un corte en diagonal, en el mismo ángulo que los surcos del logo,
+   y si el logo de la barra se ve, vuela hasta el logo de la página de entrar.
+   Navegadores sin soporte: cambian de página sin animación, como siempre */
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:vtQueda .6s cubic-bezier(.77,0,.175,1) both}
+::view-transition-new(root){animation:vtAra .6s cubic-bezier(.77,0,.175,1) both}
+::view-transition-group(logo-tilth){animation-duration:.6s;animation-timing-function:cubic-bezier(.77,0,.175,1)}
+@keyframes vtAra{from{clip-path:polygon(0 0,0 0,0 0)}to{clip-path:polygon(0 0,200% 0,0 200%)}}
+@keyframes vtQueda{to{opacity:.5;transform:scale(.98)}}
+@media (prefers-reduced-motion:no-preference){html:active-view-transition-type(vuelta)::view-transition-new(root){animation-name:vtAraVuelta}}
+@keyframes vtAraVuelta{from{clip-path:polygon(100% 100%,100% 100%,100% 100%)}to{clip-path:polygon(100% 100%,-100% 100%,100% -100%)}}
+@media (prefers-reduced-motion:reduce){
+  ::view-transition-old(root){animation:vtFuera .2s ease both}
+  ::view-transition-new(root){animation:vtDentro .2s ease both}
+  ::view-transition-group(logo-tilth){animation-duration:0s}
+}
+@keyframes vtFuera{to{opacity:0}}
+@keyframes vtDentro{from{opacity:0}}
 </style>
+<script>
+/* Al llegar desde la pantalla de entrar, el logo de la barra recoge el que viene volando */
+addEventListener('pagereveal',function(e){
+  if(!e.viewTransition||!document.documentElement.classList.contains('vuelta'))return;
+  e.viewTransition.types.add('vuelta');   // el barrido va al revés: de abajo a la derecha hacia arriba a la izquierda
+  var l=document.getElementById('hdrLogo');if(!l||l.classList.contains('pre'))return;
+  l.style.viewTransitionName='logo-tilth';
+  e.viewTransition.finished.finally(function(){l.style.viewTransitionName='';});
+});
+</script>
 </head>
 <body>
 <header class="hdr" id="hdr">
@@ -647,7 +679,9 @@ html.lenis,html.lenis body{height:auto}
   var carga={listo:false,real:0,visto:0,parte:{video:0,web:0,tierras:0,fuentes:0,tresd:0},peso:{video:.6,web:.15,tierras:.05,fuentes:.05,tresd:.15}};
   var CARGA_MIN=3000;   // la pantalla de carga dura como mínimo 3 s (contados desde que se abre la página)
   if('scrollRestoration' in history)history.scrollRestoration='manual';
-  scrollTo(0,0);raiz.classList.add('cargando');
+  var vuelta=raiz.classList.contains('vuelta');
+  if(vuelta)history.replaceState(null,'',location.pathname+location.search);   // si luego recarga, ve la carga normal
+  scrollTo(0,0);if(!vuelta)raiz.classList.add('cargando');
   function bloquear(e){if(!carga.listo)e.preventDefault();}
   addEventListener('wheel',bloquear,{passive:false});
   addEventListener('touchmove',bloquear,{passive:false});
@@ -669,6 +703,7 @@ html.lenis,html.lenis body{height:auto}
     carga.real=t;
   }
   // La barra enseña lo que va más lento: la carga real o el reloj de 3 s
+  if(vuelta)terminarCarga();
   (function pintar(){
     if(carga.listo)return;
     var obj=Math.min(carga.real>0.999?1:carga.real,Math.min(performance.now()/CARGA_MIN,1));
@@ -1661,8 +1696,14 @@ html.lenis,html.lenis body{height:auto}
 
   // barra de progreso bajo el header
   gsap.to('#prog',{scaleX:1,ease:'none',scrollTrigger:{trigger:document.body,start:'top top',end:'bottom bottom',scrub:.3}});
+
+  // Vuelta desde la pantalla de entrar: aparece ya en "La tierra, en su punto.", sin carga ni barrido
+  if(vuelta){var hv0=document.getElementById('hero');ScrollTrigger.refresh();salta(hv0.offsetTop+(hv0.offsetHeight-2*innerHeight)*0.6);
+    // las animaciones con scrub llegan ya a su sitio, sin ponerse al día delante del usuario
+    ScrollTrigger.getAll().forEach(function(st){var tw=st.getTween&&st.getTween();if(tw)tw.progress(1);});}
 })();
 </script>
+<i id="fin-vuelta" hidden></i><!-- al volver desde entrar, la página no se pinta hasta aquí: ya está en el titular -->
 <script>
 /* ================= Tilth · extras de la landing =================
    1) «Cómo funciona»: mide, compara y avisa, con una tarjeta Surco de verdad.
@@ -1857,6 +1898,14 @@ html.lenis,html.lenis body{height:auto}
     bar.addEventListener('pointerenter',despierta);bar.addEventListener('pointerleave',despierta);
   })();
 })();
+</script>
+<script>
+/* Al salir hacia la pantalla de entrar, el logo de la barra (si se ve) se lleva el nombre de la transición */
+addEventListener('pageswap',function(e){
+  if(!e.viewTransition)return;
+  var l=document.getElementById('hdrLogo');
+  if(l&&!l.classList.contains('pre'))l.style.viewTransitionName='logo-tilth';
+});
 </script>
 </body>
 </html>
