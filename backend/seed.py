@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from sqlmodel import Session, select
 
 from backend import db
+from backend.cultivos import kc_de
 from backend.models import Parcel, Sensor, User
 from backend.security import hash_password
 from backend.services import add_reading
@@ -25,14 +26,16 @@ USERS = [
     ("simulador", "simulador123", "tecnico"),
 ]
 
-# Las 6 parcelas de la maqueta de la landing: id, nombre, superficie (ha)
+# Las 6 parcelas de la maqueta de la landing:
+# id, nombre, superficie (ha), latitud, longitud, cultivo, suelo, invernadero.
+# Posiciones, cultivos y suelos son de ejemplo; el admin los cambia en la pantalla de gestión.
 PARCELS = [
-    (1, "Olivar", 3.1),
-    (2, "Almendros", 2.2),
-    (3, "Aguacates", 1.6),
-    (4, "Maíz", 2.8),
-    (5, "Tierra labrada", 2.4),
-    (6, "Finca del sur", 1.7),
+    (1, "Olivar", 3.1, 36.7420, -3.6850, "olivo", "franco_arcilloso", False),
+    (2, "Almendros", 2.2, 36.7510, -3.6620, "almendro", "franco_arenoso", False),
+    (3, "Aguacates", 1.6, 36.7330, -3.6480, "aguacate", "franco_arenoso", False),
+    (4, "Maíz", 2.8, 36.7580, -3.6310, "maiz", "franco", False),
+    (5, "Tierra labrada", 2.4, 36.7460, -3.6100, "cereal", "arcilloso", False),
+    (6, "Finca del sur", 1.7, 36.7270, -3.6230, "chirimoyo", "franco_arenoso", False),
 ]
 LOCATION = "Costa Tropical (Granada)"
 
@@ -40,7 +43,7 @@ LOCATION = "Costa Tropical (Granada)"
 # Ids: t001..t006, hs001..hs006, l001..l006 (el número es el de la parcela).
 SENSORS = [
     (f"{prefix}{pid:03d}", pid, kind)
-    for pid, _, _ in PARCELS
+    for pid, *_ in PARCELS
     for prefix, kind in (("t", "temperatura"), ("hs", "humedad_suelo"), ("l", "luminosidad"))
 ]
 
@@ -49,9 +52,14 @@ def seed(session: Session) -> None:
     for username, password, role in USERS:
         if not session.exec(select(User).where(User.username == username)).first():
             session.add(User(username=username, password_hash=hash_password(password), role=role))
-    for pid, name, area in PARCELS:
+    for pid, name, area, lat, lon, cultivo, suelo, invernadero in PARCELS:
         if session.get(Parcel, pid) is None:
-            session.add(Parcel(id=pid, name=name, location=LOCATION, area_ha=area))
+            session.add(
+                Parcel(
+                    id=pid, name=name, location=LOCATION, area_ha=area, lat=lat, lon=lon,
+                    crop=cultivo, soil_type=suelo, kc=kc_de(cultivo), indoor_cover=invernadero,
+                )
+            )
     session.commit()
     for sid, pid, kind in SENSORS:
         if session.get(Sensor, sid) is None:

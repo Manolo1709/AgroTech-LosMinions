@@ -170,7 +170,7 @@ Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). Las rutas que escriben
 | GET | `/api/parcels/{id}/sensors` | Sensores de una parcela |
 | POST | `/api/sensors/{sensor_id}/data` | Enviar una lectura (dispositivo o simulador) |
 | GET | `/api/sensors/{sensor_id}/data?from=&to=&limit=` | Histórico (más reciente primero) |
-| POST | `/api/parcels` | **Admin.** Crea una parcela (`name`, `location`, `area_ha`) |
+| POST | `/api/parcels` | **Admin.** Crea una parcela (`name`, `location`, `area_ha`, y opcionalmente `lat`, `lon`, `polygon` (el contorno, lista de `[lat, lon]`), `crop`, `soil_type`, `kc` e `indoor_cover`) |
 | PATCH | `/api/parcels/{id}` | **Admin.** Cambia solo los campos enviados |
 | DELETE | `/api/parcels/{id}` | **Admin.** Borra la parcela; 409 si aún tiene sensores |
 | POST | `/api/sensors` | **Admin.** Crea un sensor (`id`, `parcel_id`, `type`, `unit`, umbrales y rango bueno) |

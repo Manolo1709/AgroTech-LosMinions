@@ -281,3 +281,115 @@ def test_crud_sensores_y_umbrales(client, auth):
     assert client.get("/api/sensors/t900/data").status_code == 404
     assert all(a["sensor_id"] != "t900" for a in client.get("/api/alerts").json())
     assert client.delete("/api/sensors/t900", headers=adm).status_code == 404
+
+
+# --- Posición y contorno de la parcela --------------------------------------
+
+CUADRO = [[36.7340, -3.6900], [36.7340, -3.6880], [36.7330, -3.6880], [36.7330, -3.6900]]
+
+
+def test_parcela_con_posicion_y_contorno(client):
+    adm = _admin(client)
+    r = client.post(
+        "/api/parcels",
+        json={"name": "Con mapa", "lat": 36.7335, "lon": -3.689, "polygon": CUADRO, "area_ha": 1.8},
+        headers=adm,
+    )
+    assert r.status_code == 201
+    pid = r.json()["id"]
+    assert r.json()["polygon"] == CUADRO and r.json()["lat"] == 36.7335
+    listada = next(p for p in client.get("/api/parcels").json() if p["id"] == pid)
+    assert listada["polygon"] == CUADRO and listada["lon"] == -3.689
+    # El resumen del panel lleva la posición para el tiempo y el riego.
+    resumen = next(p for p in client.get("/api/dashboard").json()["parcels"] if p["id"] == pid)
+    assert resumen["lat"] == 36.7335 and resumen["lon"] == -3.689
+
+    # Cambiar solo el contorno y luego quitar la posición.
+    r = client.patch(f"/api/parcels/{pid}", json={"polygon": CUADRO[:3]}, headers=adm)
+    assert len(r.json()["polygon"]) == 3
+    r = client.patch(f"/api/parcels/{pid}", json={"lat": None, "lon": None, "polygon": None}, headers=adm)
+    assert r.json()["lat"] is None and r.json()["polygon"] is None
+
+
+def test_posicion_y_contorno_invalidos(client):
+    adm = _admin(client)
+    base = {"name": "Mala"}
+    assert client.post("/api/parcels", json={**base, "lat": 36.7}, headers=adm).status_code == 422
+    assert client.post("/api/parcels", json={**base, "lat": 95, "lon": 0}, headers=adm).status_code == 422
+    assert client.post("/api/parcels", json={**base, "polygon": CUADRO[:2]}, headers=adm).status_code == 422
+    assert client.post("/api/parcels", json={**base, "polygon": [[1, 2], [3, 4, 5], [6, 7]]}, headers=adm).status_code == 422
+    assert client.post("/api/parcels", json={**base, "polygon": [[99, 0], [1, 1], [2, 2]]}, headers=adm).status_code == 422
+
+
+def test_base_de_datos_antigua_recibe_las_columnas_nuevas():
+    from sqlalchemy import inspect, text
+    from sqlalchemy.pool import StaticPool
+    from sqlmodel import create_engine
+
+    from backend import db
+
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    with eng.begin() as conn:  # tabla de una versión anterior, sin lat, lon ni polygon
+        conn.execute(text("CREATE TABLE parcels (id INTEGER NOT NULL PRIMARY KEY, name VARCHAR NOT NULL, location VARCHAR NOT NULL, area_ha FLOAT)"))
+        conn.execute(text("INSERT INTO parcels (id, name, location, area_ha) VALUES (1, 'Vieja', 'x', 2.5)"))
+    db.init_db(eng)
+    columnas = {c["name"] for c in inspect(eng).get_columns("parcels")}
+    assert {"lat", "lon", "polygon"} <= columnas
+    with eng.connect() as conn:
+        assert conn.execute(text("SELECT name, area_ha, lat FROM parcels")).one() == ("Vieja", 2.5, None)
+    db.init_db(eng)  # una segunda vez no hace nada ni falla
+
+
+# --- Cultivo, suelo y kc (datos para el modelo de riego) --------------------
+
+
+def test_parcela_datos_agronomicos(client):
+    adm = _admin(client)
+    sembradas = {p["name"]: p for p in client.get("/api/parcels").json()}
+    assert sembradas["Olivar"]["crop"] == "olivo" and sembradas["Olivar"]["kc"] == 0.65
+    assert sembradas["Maíz"]["soil_type"] == "franco" and sembradas["Maíz"]["indoor_cover"] is False
+
+    # Sin kc se usa el típico del cultivo; con invernadero se guarda.
+    r = client.post("/api/parcels", json={"name": "Tomates", "crop": "tomate", "soil_type": "arcilloso", "indoor_cover": True}, headers=adm)
+    assert r.status_code == 201
+    assert (r.json()["crop"], r.json()["kc"], r.json()["indoor_cover"]) == ("tomate", 1.15, True)
+    pid = r.json()["id"]
+    # Por defecto, los mismos valores que pide el modelo: aguacate, franco arenoso, 0,85, sin invernadero.
+    d = client.post("/api/parcels", json={"name": "Por defecto"}, headers=adm).json()
+    assert (d["crop"], d["soil_type"], d["kc"], d["indoor_cover"]) == ("aguacate", "franco_arenoso", 0.85, False)
+
+    # Cambiar de cultivo sin kc cambia al típico; con kc, se respeta.
+    r = client.patch(f"/api/parcels/{pid}", json={"crop": "mango"}, headers=adm).json()
+    assert (r["crop"], r["kc"]) == ("mango", 0.85)
+    r = client.patch(f"/api/parcels/{pid}", json={"crop": "chirimoyo", "kc": 0.9}, headers=adm).json()
+    assert (r["crop"], r["kc"]) == ("chirimoyo", 0.9)
+    assert client.patch(f"/api/parcels/{pid}", json={"indoor_cover": False}, headers=adm).json()["indoor_cover"] is False
+
+    # También sale en el resumen del panel.
+    resumen = next(p for p in client.get("/api/dashboard").json()["parcels"] if p["id"] == pid)
+    assert resumen["crop"] == "chirimoyo" and resumen["kc"] == 0.9
+
+
+def test_datos_agronomicos_invalidos(client):
+    adm = _admin(client)
+    assert client.post("/api/parcels", json={"name": "A", "soil_type": "roca"}, headers=adm).status_code == 422
+    assert client.post("/api/parcels", json={"name": "B", "crop": "Aguacate!"}, headers=adm).status_code == 422
+    assert client.post("/api/parcels", json={"name": "C", "kc": 5}, headers=adm).status_code == 422
+    assert client.post("/api/parcels", json={"name": "D", "kc": 0}, headers=adm).status_code == 422
+
+
+def test_migracion_con_columnas_obligatorias_con_defecto():
+    from sqlalchemy import text
+    from sqlalchemy.pool import StaticPool
+    from sqlmodel import create_engine
+
+    from backend import db
+
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    with eng.begin() as conn:
+        conn.execute(text("CREATE TABLE parcels (id INTEGER NOT NULL PRIMARY KEY, name VARCHAR NOT NULL, location VARCHAR NOT NULL, area_ha FLOAT)"))
+        conn.execute(text("INSERT INTO parcels (id, name, location) VALUES (1, 'Vieja', 'x')"))
+    db.init_db(eng)
+    with eng.connect() as conn:
+        fila = conn.execute(text("SELECT crop, soil_type, kc, indoor_cover FROM parcels")).one()
+    assert fila == ("aguacate", "franco_arenoso", 0.85, 0)

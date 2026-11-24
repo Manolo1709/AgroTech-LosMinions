@@ -130,3 +130,15 @@ def test_historial_de_luz_en_klux(session):
     lectura(session, "l001", 82000, horas_atras=1)
     h = datos.historial(session, "l001")
     assert h["maximo"] == "82 klux" and h["rango_texto"] == ""
+
+
+def test_gestion_lleva_la_posicion_al_mapa(session):
+    fila = datos.gestion(session)[0]
+    assert fila["tiene_posicion"] and fila["lat"] == "36.742"
+    assert fila["mapa_query"] == "lat=36.742&lon=-3.685"
+
+
+def test_gestion_resumen_de_cultivo(session):
+    fila = datos.gestion(session)[0]
+    assert fila["cultivo"] == "olivo" and fila["suelo"] == "franco_arcilloso" and fila["kc"] == "0.65"
+    assert fila["resumen_cultivo"] == "Olivo · Franco arcilloso · kc 0,65"
