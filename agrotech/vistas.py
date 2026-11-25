@@ -7,7 +7,7 @@ import reflex as rx
 
 from agrotech import datos
 from agrotech.estado import Panel
-from agrotech.rutas import ruta
+from agrotech.rutas import enlace_entrar, ruta
 from marca.tokens import (
     COLOR,
     EASE_OUT,
@@ -91,7 +91,7 @@ def cabecera() -> rx.Component:
                 align="center",
                 spacing="3",
             ),
-            rx.link(rx.button("Entrar", style=boton_pequeno), href="/entrar", underline="none"),
+            enlace_entrar(rx.button("Entrar", style=boton_pequeno)),
         ),
         align="center",
         spacing="5",
@@ -297,9 +297,8 @@ def panel_avisos() -> rx.Component:
         rx.cond(
             Panel.con_sesion,
             rx.fragment(),
-            rx.link(
+            enlace_entrar(
                 rx.text("Entra para marcar los avisos como vistos", style={**etiqueta, "text_decoration": "underline"}),
-                href="/entrar",
                 style={"display": "inline-block", "margin_bottom": "1rem"},
             ),
         ),

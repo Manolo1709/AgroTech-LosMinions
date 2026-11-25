@@ -19,7 +19,7 @@ from backend import db, mantenimiento as m
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import Sensor
 from backend.schemas import ParcelIn, ParcelUpdate, SensorIn, SensorUpdate
-from agrotech.rutas import ruta
+from agrotech.rutas import enlace_entrar, ir_a_entrar, ruta
 from marca.tokens import COLOR, FONT, RADIUS, boton_primario, boton_secundario, tarjeta
 
 
@@ -75,7 +75,7 @@ class Gestion(Panel):
     def _ejecutar(self, hacer, ok: str):
         """Lanza una operación de mantenimiento y deja el aviso con el resultado."""
         if not self.es_admin:
-            return rx.redirect("/entrar")
+            return ir_a_entrar("/gestion")
         try:
             with Session(db.engine) as session:
                 hacer(session)
@@ -503,7 +503,7 @@ def pagina() -> rx.Component:
             ),
             rx.vstack(
                 rx.heading("Solo para el administrador.", style=titulo_pantalla),
-                rx.link(rx.button("Entrar", style=boton_primario), href="/entrar", underline="none"),
+                enlace_entrar(rx.button("Entrar", style=boton_primario), siguiente="/gestion"),
                 spacing="5",
                 align="start",
                 margin_top="3rem",

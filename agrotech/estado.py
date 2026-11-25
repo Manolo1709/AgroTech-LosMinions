@@ -9,6 +9,7 @@ import reflex as rx
 from sqlmodel import Session, select
 
 from agrotech import datos
+from agrotech.rutas import ir_a_entrar
 from backend import db
 from backend.models import Alert, User
 from backend.security import create_token, decode_token, verify_password
@@ -115,7 +116,7 @@ class Panel(rx.State):
     @rx.event
     def reconocer(self, aviso_id: int):
         if not self.con_sesion:
-            return rx.redirect("/entrar")
+            return ir_a_entrar()
         with Session(db.engine) as session:
             alerta = session.get(Alert, aviso_id)
             if alerta is not None:
