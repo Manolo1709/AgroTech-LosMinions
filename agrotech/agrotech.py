@@ -13,7 +13,7 @@ from sqlmodel import Session, select
 
 from agrotech import gestion, historial, vistas
 from agrotech.estado import Panel
-from agrotech.rutas import ruta
+from agrotech.rutas import LOGIN_EN_LANDING, ir_a_entrar, ruta
 from backend import db
 from backend.api import create_api
 from backend.models import Parcel
@@ -38,6 +38,12 @@ app = rx.App(
     style={"font_family": FONT["sans"]},
 )
 app.add_page(vistas.tablero, route="/", title="Tilth · Tus parcelas", on_load=Panel.cargar)
-app.add_page(vistas.entrar, route="/entrar", title="Tilth · Entrar")
+# En producción el login es el de la landing; /app/entrar (enlaces viejos, marcadores) lleva allí
+app.add_page(
+    vistas.entrar,
+    route="/entrar",
+    title="Tilth · Entrar",
+    on_load=ir_a_entrar() if LOGIN_EN_LANDING else None,
+)
 app.add_page(gestion.pagina, route="/gestion", title="Tilth · Gestión", on_load=gestion.Gestion.cargar_gestion)
 app.add_page(historial.pagina, route="/sensor/[sensor_id]", title="Tilth · Historial", on_load=historial.Historia.cargar_historial)
