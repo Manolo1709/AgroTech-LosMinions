@@ -6,10 +6,10 @@
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlmodel import Session, func, select
 
-from backend import services
+from backend import limite, services
 from backend.mantenimiento import parcel_to_out
 from backend.api.deps import current_user, reader
 from backend.db import get_session
@@ -42,10 +42,15 @@ def health():
 
 
 @router.post("/auth/login", response_model=TokenOut, tags=["auth"])
-def login(body: LoginIn, session: Session = Depends(get_session)):
+def login(body: LoginIn, request: Request, session: Session = Depends(get_session)):
+    ip = limite.ip_real(request.client.host if request.client else "", request.headers)
+    if segundos := limite.espera(ip):
+        raise HTTPException(429, limite.mensaje_espera(segundos), {"Retry-After": str(segundos)})
     user = session.exec(select(User).where(User.username == body.username)).first()
     if user is None or not verify_password(body.password, user.password_hash):
+        limite.anotar_fallo(ip)
         raise HTTPException(401, "Usuario o contraseña incorrectos")
+    limite.anotar_acierto(ip)
     return TokenOut(access_token=create_token(user.username, user.role), role=user.role)
 
 

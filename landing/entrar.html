@@ -319,6 +319,7 @@ addEventListener('pageswap',function(e){
     fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:c})})
       .then(function(r){
         if(r.status===401)throw new Error('credenciales');
+        if(r.status===429)return r.json().then(function(d){throw new Error('limite:'+((d&&d.detail)||''));},function(){throw new Error('limite:');});
         if(!r.ok)throw new Error('servidor');
         return r.json();
       })
@@ -331,7 +332,8 @@ addEventListener('pageswap',function(e){
       .catch(function(err){
         estadoBoton('quieto');
         var m=err.message;
-        error(errE,m==='credenciales'?'El usuario o la contraseña no son correctos. Revísalos e inténtalo otra vez.'
+        error(errE,m.indexOf('limite:')===0?(m.slice(7)||'Demasiados intentos fallidos. Espera unos minutos y vuelve a probar.')
+          :m==='credenciales'?'El usuario o la contraseña no son correctos. Revísalos e inténtalo otra vez.'
           :m==='almacen'?'Tu navegador no deja guardar la sesión. Revisa que no estés en modo privado.'
           :'No hemos podido conectar con Tilth. Comprueba la conexión e inténtalo en un momento.');
       });
