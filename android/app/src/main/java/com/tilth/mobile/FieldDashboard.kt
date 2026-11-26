@@ -49,6 +49,7 @@ internal fun DashboardScreen(
     var accountMenu by remember { mutableStateOf(false) }
     var alertFilter by rememberSaveable { mutableStateOf("active") }
     var basemap by rememberSaveable { mutableStateOf(Basemap.Satellite) }
+    var mapParcel by rememberSaveable { mutableStateOf<Int?>(null) }
     val demo = api == null
     val parcels = dashboard?.objects("parcels").orEmpty()
     val active = dashboard?.objects("open_alerts").orEmpty()
@@ -149,7 +150,9 @@ internal fun DashboardScreen(
                         shownPage == "main" && shownTab == Section.Alerts -> AlertsSection(
                             api, dashboard, offline, busy, alertFilter, { alertFilter = it }, openParcel, seeAlert,
                         )
-                        shownPage == "main" && shownTab == Section.Map -> ParcelsMapSection(api, parcels, offline, basemap, { basemap = it }, openParcel)
+                        shownPage == "main" && shownTab == Section.Map -> ParcelsMapSection(
+                            api, parcels, offline, basemap, { basemap = it }, mapParcel, { mapParcel = it }, openParcel,
+                        )
                         api != null && (shownPage == "create" || (shownPage == "edit" && parcel != null)) ->
                             ParcelForm(api, if (shownPage == "edit") parcel else null, !offline && !busy, submit, back)
                         shownPage == "accounts" && isAdmin -> AccountForm(!offline && !busy, submit, back)
@@ -205,50 +208,60 @@ private fun HomeSection(
     if (parcels.isEmpty()) {
         Text("Todavía no hay parcelas para mostrar.", color = InkMuted)
     } else {
+        val byParcel = alerts.groupBy { it.optInt("parcel_id") }
         val sorted = parcels.sortedByDescending { parcelStatus(it, alerts).first }
-        val lead = sorted.first()
-        val leadAlert = alerts.firstOrNull { it.optInt("parcel_id") == lead.optInt("id") }
-        val leadState = parcelStatus(lead, alerts)
-        Surface(
-            onClick = { openParcel(lead.optInt("id")) }, modifier = Modifier.fillMaxWidth(),
-            shape = FieldShape, color = Forest, contentColor = Color.White,
-        ) {
-            Box {
-                Image(painterResource(R.drawable.tilth_field), null,
-                    Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                Column(
-                    Modifier.fillMaxWidth().heightIn(min = 213.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF3152318))))
-                        .padding(17.dp), verticalArrangement = Arrangement.Bottom,
-                ) {
-                    StateTag(leadState.first, leadAlert?.string("title")?.ifBlank { null } ?: leadState.second, onPhoto = true)
-                    Spacer(Modifier.height(7.dp))
-                    Text(lead.string("name"), style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                    val sensors = lead.objects("sensors")
-                    val measure = sensors.firstOrNull { it.string("type") == "humedad_suelo" && it.optJSONObject("last") != null }
-                        ?: sensors.firstOrNull { it.optJSONObject("last") != null }
-                    val value = measure?.optJSONObject("last")?.optDouble("value")
-                    val reading = if (measure != null && value != null && value.isFinite())
-                        "${displayNumber(value)} ${measure.string("unit")} · ${sensorLabel(measure.string("type")).lowercase()}"
-                        else null
-                    val summary = listOfNotNull(reading, parcelArea(lead)).joinToString(" · ")
-                    if (summary.isNotEmpty()) Text(summary, color = Color.White)
-                }
-            }
+        val attention = sorted.filter { parcelStatus(it, alerts).first == 3 }
+        val highlights = attention.ifEmpty { sorted.take(1) }
+        if (attention.isNotEmpty()) Text("Necesitan atención", style = MaterialTheme.typography.titleLarge)
+        for (parcel in highlights) key(parcel.optInt("id")) {
+            val notices = byParcel[parcel.optInt("id")].orEmpty()
+            HighlightedParcel(parcel, notices, parcelStatus(parcel, alerts)) { openParcel(parcel.optInt("id")) }
         }
         if (alerts.isNotEmpty()) TextButton(onClick = openAlerts) {
             Text(if (alerts.size == 1) "Ver 1 aviso activo" else "Ver ${alerts.size} avisos activos")
         }
-        if (sorted.size > 1) {
+        val remaining = sorted - highlights.toSet()
+        if (remaining.isNotEmpty()) {
             Text("Otras parcelas", style = MaterialTheme.typography.titleLarge)
             Column {
-                sorted.drop(1).forEach { item ->
+                remaining.forEach { item ->
                     ParcelRow(item, parcelStatus(item, alerts)) { openParcel(item.optInt("id")) }
                 }
             }
         }
     }
     if (add != null) OutlinedButton(onClick = add, shape = RoundedCornerShape(11.dp)) { Text("Añadir parcela") }
+}
+
+@Composable
+private fun HighlightedParcel(parcel: JSONObject, notices: List<JSONObject>, state: Pair<Int, String>, open: () -> Unit) {
+    val label = notices.firstOrNull()?.string("title")?.ifBlank { null } ?: state.second
+    val sensors = parcel.objects("sensors")
+    val reading = sensors.firstOrNull { it.string("id") == notices.firstOrNull()?.string("sensor_id") }
+        ?: sensors.firstOrNull { it.optBoolean("stale") || it.string("state") == "alerta" }
+        ?: sensors.firstOrNull { it.string("type") == "humedad_suelo" && it.optJSONObject("last") != null }
+        ?: sensors.firstOrNull { it.optJSONObject("last") != null }
+    val value = reading?.optJSONObject("last")?.optDouble("value")
+    val metric = if (reading != null && value != null && value.isFinite() && !reading.optBoolean("stale"))
+        "${displayNumber(value)} ${reading.string("unit")} · ${sensorLabel(reading.string("type")).lowercase()}"
+        else null
+    val details = listOfNotNull(metric, parcelArea(parcel)).joinToString(" · ")
+    Surface(onClick = open, modifier = Modifier.fillMaxWidth(), shape = FieldShape,
+        color = Forest, contentColor = Color.White) {
+        Box {
+            ParcelPhoto(parcel, Modifier.matchParentSize())
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 200.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF3152318))))
+                    .padding(17.dp), verticalArrangement = Arrangement.Bottom,
+            ) {
+                StateTag(state.first, if (notices.size > 1) "$label · ${notices.size} avisos" else label, onPhoto = true)
+                Spacer(Modifier.height(7.dp))
+                Text(parcel.string("name"), style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                if (details.isNotEmpty()) Text(details, color = Color.White)
+            }
+        }
+    }
 }
 
 @Composable

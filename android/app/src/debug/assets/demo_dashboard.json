@@ -63,7 +63,8 @@
           36.7383,
           -3.6614
         ]
-      ]
+      ],
+      "demo_photo": "field"
     },
     {
       "id": 2,
@@ -213,10 +214,10 @@
           "unit": "°C",
           "range_low": 15,
           "range_high": 28,
-          "state": "ok",
+          "state": "alerta",
           "last": {
             "timestamp": "2026-11-26T09:30:00Z",
-            "value": 22.4
+            "value": 36.2
           }
         },
         {
@@ -231,7 +232,8 @@
             "value": 52500
           }
         }
-      ]
+      ],
+      "demo_photo": "mountains"
     },
     {
       "id": 5,
@@ -294,6 +296,15 @@
       "message": "Olivar del sur · 18,4 % de humedad. Revisa el riego.",
       "type": "LOW",
       "timestamp": "2026-11-26T09:30:00Z"
+    },
+    {
+      "id": 4,
+      "parcel_id": 4,
+      "sensor_id": "t004",
+      "title": "Temperatura alta",
+      "type": "HIGH",
+      "timestamp": "2026-11-26T09:30:00Z",
+      "message": "Viña de la ladera · El sensor registró 36,2 °C."
     }
   ],
   "alert_history": [
@@ -304,6 +315,15 @@
       "message": "Olivar del sur · 18,4 % de humedad. Revisa el riego.",
       "type": "LOW",
       "timestamp": "2026-11-26T09:30:00Z"
+    },
+    {
+      "id": 4,
+      "parcel_id": 4,
+      "sensor_id": "t004",
+      "title": "Temperatura alta",
+      "type": "HIGH",
+      "timestamp": "2026-11-26T09:30:00Z",
+      "message": "Viña de la ladera · El sensor registró 36,2 °C."
     },
     {
       "id": 2,

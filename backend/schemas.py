@@ -6,6 +6,7 @@
 import re
 from datetime import datetime, timezone
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -39,6 +40,7 @@ class ParcelOut(BaseModel):
     lon: Optional[float] = None
     # Contorno de la parcela: lista de [latitud, longitud].
     polygon: Optional[list[list[float]]] = None
+    photo_url: Optional[str] = None
     crop: str = "aguacate"
     soil_type: str = "franco_arenoso"
     kc: float = 0.85
@@ -65,6 +67,14 @@ def _check_agronomia(crop, soil_type):
         raise ValueError("tipo de suelo no válido: " + ", ".join(SUELOS))
 
 
+def _check_photo_url(value: str | None) -> None:
+    if value is None:
+        return
+    parsed = urlsplit(value)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None or any(c.isspace() for c in value):
+        raise ValueError("La foto necesita un enlace HTTPS sin credenciales")
+
+
 def _check_polygon(polygon):
     if polygon is None:
         return polygon
@@ -85,6 +95,7 @@ class ParcelIn(BaseModel):
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
     polygon: Optional[list[list[float]]] = None
+    photo_url: Optional[str] = Field(None, max_length=2048)
     crop: str = "aguacate"
     soil_type: str = "franco_arenoso"
     # Si no se envía, se usa el kc típico del cultivo (backend/cultivos.py).
@@ -95,6 +106,7 @@ class ParcelIn(BaseModel):
     def _posicion(self):
         _check_polygon(self.polygon)
         _check_agronomia(self.crop, self.soil_type)
+        _check_photo_url(self.photo_url)
         if (self.lat is None) != (self.lon is None):
             raise ValueError("la posición necesita latitud y longitud")
         return self
@@ -109,6 +121,7 @@ class ParcelUpdate(BaseModel):
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
     polygon: Optional[list[list[float]]] = None
+    photo_url: Optional[str] = Field(None, max_length=2048)
     crop: Optional[str] = None
     soil_type: Optional[str] = None
     kc: Optional[float] = Field(None, ge=0.1, le=1.6)
@@ -118,6 +131,7 @@ class ParcelUpdate(BaseModel):
     def _posicion(self):
         _check_polygon(self.polygon)
         _check_agronomia(self.crop, self.soil_type)
+        _check_photo_url(self.photo_url)
         enviados = self.model_fields_set
         if ("lat" in enviados) != ("lon" in enviados) or (self.lat is None) != (self.lon is None):
             raise ValueError("la posición necesita latitud y longitud")
@@ -269,6 +283,7 @@ class ParcelSummary(BaseModel):
     lat: Optional[float] = None
     lon: Optional[float] = None
     polygon: Optional[list[list[float]]] = None
+    photo_url: Optional[str] = None
     crop: str = "aguacate"
     soil_type: str = "franco_arenoso"
     kc: float = 0.85

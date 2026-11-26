@@ -396,7 +396,7 @@ def dashboard(session: Session, visible: set[int] | None = None, user: User | No
                 )
             )
         summaries.append(
-            ParcelSummary(id=p.id, permissions=permissions(session, user, p.id), name=p.name, location=p.location, area_ha=p.area_ha, lat=p.lat, lon=p.lon, polygon=polygon_of(p), crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover, sensors=items)
+            ParcelSummary(id=p.id, permissions=permissions(session, user, p.id), name=p.name, location=p.location, area_ha=p.area_ha, lat=p.lat, lon=p.lon, polygon=polygon_of(p), photo_url=p.photo_url, crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover, sensors=items)
         )
 
     open_alerts = session.exec(

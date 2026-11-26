@@ -1,6 +1,7 @@
 
 package com.tilth.mobile
 
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -13,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -77,7 +79,7 @@ private fun plot(parcel: JSONObject, sensorCount: Int): Plot? {
 @Composable
 internal fun ParcelsMapSection(
     api: TilthApi?, parcels: List<JSONObject>, offline: Boolean, basemap: Basemap,
-    chooseBasemap: (Basemap) -> Unit, open: (Int) -> Unit,
+    chooseBasemap: (Basemap) -> Unit, selectedId: Int?, select: (Int?) -> Unit, open: (Int) -> Unit,
 ) {
     var legacyBoundaries by remember { mutableStateOf(emptyMap<Int, JSONObject>()) }
     val missing = parcels.filterNot { it.has("polygon") }.map { it.optInt("id") }.toSet()
@@ -103,7 +105,26 @@ internal fun ParcelsMapSection(
         Text("Las parcelas con ubicación aparecerán en el mapa.", color = InkMuted)
     } else {
         BasemapPicker(basemap, chooseBasemap)
-        ParcelOverview(plots, basemap, open)
+        var expanded by remember { mutableStateOf(false) }
+        var recenter by remember { mutableIntStateOf(0) }
+        val selected = parcels.firstOrNull { it.optInt("id") == selectedId && selectedId in located }
+        fun focusParcel(id: Int?) {
+            select(id)
+            recenter++
+            expanded = false
+        }
+        Box {
+            OutlinedButton(
+                onClick = { expanded = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text(selected?.string("name") ?: "Todas las parcelas") }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                DropdownMenuItem(text = { Text("Todas las parcelas") }, onClick = { focusParcel(null) })
+                for (parcel in parcels.filter { it.optInt("id") in located }) {
+                    DropdownMenuItem(text = { Text(parcel.string("name")) }, onClick = { focusParcel(parcel.optInt("id")) })
+                }
+            }
+        }
+        ParcelOverview(plots, basemap, selected?.optInt("id"), recenter, open)
     }
     if (parcels.isNotEmpty()) {
         Text("Parcelas y sensores", style = MaterialTheme.typography.titleLarge)
@@ -129,7 +150,9 @@ internal fun ParcelsMapSection(
 }
 
 @Composable
-private fun ParcelOverview(plots: List<Plot>, basemap: Basemap, open: (Int) -> Unit) {
+private fun ParcelOverview(
+    plots: List<Plot>, basemap: Basemap, selectedId: Int?, recenter: Int, open: (Int) -> Unit,
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val online = rememberMapInternet()
@@ -207,18 +230,19 @@ private fun ParcelOverview(plots: List<Plot>, basemap: Basemap, open: (Int) -> U
             pointSource.setGeoJson(FeatureCollection.fromFeatures(markers))
         }
     }
-    val points = plots.flatMap { it.outline + it.center }.distinct()
-    LaunchedEffect(map, points) {
-        if (map == null) return@LaunchedEffect
-        view.post {
-            if (points.size > 1) {
-                runCatching {
-                    val bounds = LatLngBounds.Builder().includes(points).build()
-                    map?.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 40))
-                }.onFailure { map?.moveCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 15.0)) }
-            } else {
-                map?.moveCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 15.0))
-            }
+    val selected = plots.firstOrNull { it.id == selectedId }
+    val points = if (selected == null) plots.flatMap { it.outline.ifEmpty { listOf(it.center) } }.distinct()
+        else selected.outline.ifEmpty { listOf(selected.center) }.distinct()
+    LaunchedEffect(map, points, selectedId, recenter) {
+        val controller = map ?: return@LaunchedEffect
+        view.doOnLayout {
+            if (!view.isAttachedToWindow || points.isEmpty()) return@doOnLayout
+            val zoom = CameraUpdateFactory.newLatLngZoom(selected?.center ?: points.first(), 16.0)
+            val camera = if (points.size == 1) zoom else runCatching {
+                CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(points).build(), 44)
+            }.getOrDefault(zoom)
+            if (recenter > 0 && ValueAnimator.areAnimatorsEnabled()) controller.animateCamera(camera, 420)
+            else controller.moveCamera(camera)
         }
     }
 

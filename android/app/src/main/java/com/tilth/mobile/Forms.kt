@@ -65,6 +65,7 @@ fun ParcelForm(api: TilthApi, parcel: JSONObject?, enabled: Boolean, submit: Sub
     var map by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(parcel?.string("name").orEmpty()) }
     var location by remember { mutableStateOf(parcel?.string("location").orEmpty()) }
+    var photoUrl by remember { mutableStateOf(parcel?.string("photo_url").orEmpty()) }
     var crop by remember { mutableStateOf(parcel?.string("crop").orEmpty()) }
     var soil by remember { mutableStateOf(parcel?.string("soil_type").orEmpty()) }
     var area by remember { mutableStateOf(parcel?.string("area_ha").orEmpty()) }
@@ -90,6 +91,7 @@ fun ParcelForm(api: TilthApi, parcel: JSONObject?, enabled: Boolean, submit: Sub
     if (advanced) {
         catalog?.optJSONObject("soils")?.let { Choices("Tipo de suelo", soil, it) { value -> soil = value } }
         Input("Superficie (ha)", area) { area = it }
+        Input("Foto (enlace HTTPS)", photoUrl) { photoUrl = it }
         Input("Coeficiente de cultivo", coefficient) { coefficient = it }
         Check("Cultivo bajo cubierta", indoor) { indoor = it }
         if (lat.isNotBlank() || lon.isNotBlank()) {
@@ -114,6 +116,8 @@ fun ParcelForm(api: TilthApi, parcel: JSONObject?, enabled: Boolean, submit: Sub
                 .put("area_ha", decimal(area) ?: JSONObject.NULL)
                 .put("lat", decimal(lat) ?: JSONObject.NULL)
                 .put("lon", decimal(lon) ?: JSONObject.NULL)
+            if (photoUrl.isNotBlank() || parcel?.string("photo_url").orEmpty().isNotBlank())
+                body.put("photo_url", photoUrl.trim().ifBlank { null } ?: JSONObject.NULL)
             if (soil.isNotEmpty()) body.put("soil_type", soil)
             decimal(coefficient)?.let { body.put("kc", it) }
             val id = parcel?.optInt("id")

@@ -28,11 +28,16 @@ def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkey
     polygon = [[36.73, -3.68], [36.74, -3.68], [36.74, -3.67]]
     parcel = client.post("/api/parcels", headers=ana, json={
         "name": "Olivar Norte", "area_ha": 3.2, "polygon": polygon,
+        "photo_url": "https://example.test/olivar.jpg",
     }).json()
     summary = client.get("/api/dashboard", headers=ana).json()["parcels"][0]
     assert summary["area_ha"] == 3.2 and summary["polygon"] == polygon
+    assert summary["photo_url"] == "https://example.test/olivar.jpg"
     pid = parcel["id"]
     path = f"/api/parcels/{pid}"
+    assert client.patch(path, headers=ana, json={"photo_url": "http://example.test/olivar.jpg"}).status_code == 422
+    cleared = client.patch(path, headers=ana, json={"photo_url": None})
+    assert cleared.status_code == 200 and cleared.json()["photo_url"] is None
     assert client.get("/api/dashboard", headers=luis).json()["parcels"] == []
     with Session(engine) as session:
         user = session.exec(select(User).where(User.username == "ana")).one()
