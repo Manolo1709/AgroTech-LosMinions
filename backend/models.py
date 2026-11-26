@@ -55,6 +55,10 @@ class Sensor(SQLModel, table=True):
     # umbrales = "vigilar". Es opcional; sin rango, solo hay ok/alerta.
     range_low: Optional[float] = None
     range_high: Optional[float] = None
+    limit_override: Optional[bool] = None
+    expected_seconds: Optional[int] = None
+    device_user_id: Optional[int] = None
+    linked_at: Optional[datetime] = None
 
 
 class SensorData(SQLModel, table=True):
@@ -78,3 +82,59 @@ class Alert(SQLModel, table=True):
     message: str
     value: Optional[float] = None
     acknowledged: bool = False
+    resolved: bool = False
+
+class ParcelAccess(SQLModel, table=True):
+    __tablename__ = "parcel_access"
+
+    user_id: int = Field(foreign_key="users.id", primary_key=True)
+    parcel_id: int = Field(foreign_key="parcels.id", primary_key=True)
+    edit_parcel: bool = False
+    edit_limits: bool = False
+    link_sensors: bool = False
+
+
+class ParcelLimit(SQLModel, table=True):
+    __tablename__ = "parcel_limits"
+
+    parcel_id: int = Field(foreign_key="parcels.id", primary_key=True)
+    sensor_type: str = Field(primary_key=True)
+    threshold_low: Optional[float] = None
+    threshold_high: Optional[float] = None
+    range_low: Optional[float] = None
+    range_high: Optional[float] = None
+
+
+class SensorClaim(SQLModel, table=True):
+    __tablename__ = "sensor_claims"
+
+    code_hash: str = Field(primary_key=True)
+    sensor_id: str = Field(unique=True)
+    sensor_type: str
+    unit: str
+    expected_seconds: int
+    device_user_id: int = Field(foreign_key="users.id")
+    used_at: Optional[datetime] = None
+
+
+class AlertSeen(SQLModel, table=True):
+    __tablename__ = "alert_seen"
+
+    alert_id: int = Field(foreign_key="alerts.id", primary_key=True)
+    user_id: int = Field(foreign_key="users.id", primary_key=True)
+
+
+class PushDevice(SQLModel, table=True):
+    __tablename__ = "push_devices"
+
+    token: str = Field(primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+
+
+class PushDelivery(SQLModel, table=True):
+    __tablename__ = "push_deliveries"
+
+    alert_id: int = Field(foreign_key="alerts.id", primary_key=True)
+    token: str = Field(primary_key=True)
+    user_id: int
+    sent: bool = False

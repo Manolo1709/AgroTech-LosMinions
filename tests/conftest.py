@@ -6,13 +6,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine
 
-from backend import db
+from backend import config, db
 from backend.api import create_api
 from backend.seed import seed
 
 
 @pytest.fixture()
 def engine(monkeypatch):
+    monkeypatch.setattr(config, "PUBLIC_READ", True)
     # Base de datos en memoria, nueva para cada test.
     eng = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool

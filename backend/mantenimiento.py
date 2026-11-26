@@ -12,8 +12,9 @@ import json
 
 from sqlmodel import Session, delete, func, select
 
+from backend import limits
 from backend.cultivos import kc_de
-from backend.models import Alert, Parcel, Sensor, SensorData
+from backend.models import Alert, AlertSeen, Parcel, ParcelAccess, ParcelLimit, PushDelivery, Sensor, SensorData
 from backend.schemas import ParcelIn, ParcelOut, ParcelUpdate, SensorIn, SensorUpdate
 
 
@@ -70,7 +71,7 @@ def _nombre_libre(session: Session, name: str, except_id: int | None = None) -> 
 # --- Parcelas ---------------------------------------------------------------
 
 
-def create_parcel(session: Session, body: ParcelIn) -> ParcelOut:
+def create_parcel(session: Session, body: ParcelIn, owner_id: int | None = None) -> ParcelOut:
     _nombre_libre(session, body.name)
     p = Parcel(
         name=body.name.strip(), location=body.location.strip(), area_ha=body.area_ha,
@@ -79,6 +80,10 @@ def create_parcel(session: Session, body: ParcelIn) -> ParcelOut:
         kc=body.kc if body.kc is not None else kc_de(body.crop),
     )
     session.add(p)
+    if owner_id is not None:
+        session.flush()
+        session.add(ParcelAccess(user_id=owner_id, parcel_id=p.id,
+                                 edit_parcel=True, edit_limits=True, link_sensors=True))
     session.commit()
     session.refresh(p)
     return parcel_out(session, p)
@@ -113,6 +118,8 @@ def delete_parcel(session: Session, parcel_id: int) -> None:
     p = parcel_or_404(session, parcel_id)
     if session.exec(select(func.count(Sensor.id)).where(Sensor.parcel_id == p.id)).one():
         raise ErrorGestion(409, "La parcela tiene sensores: bórralos antes")
+    session.exec(delete(ParcelAccess).where(ParcelAccess.parcel_id == p.id))
+    session.exec(delete(ParcelLimit).where(ParcelLimit.parcel_id == p.id))
     session.delete(p)
     session.commit()
 
@@ -125,6 +132,14 @@ def create_sensor(session: Session, body: SensorIn) -> Sensor:
     if session.get(Sensor, body.id) is not None:
         raise ErrorGestion(409, "Ya existe un sensor con ese id")
     s = Sensor(**body.model_dump())
+    group = session.get(ParcelLimit, (s.parcel_id, s.type))
+    explicit = any(key in body.model_fields_set for key in limits.FIELDS)
+    if group is None:
+        group = ParcelLimit(parcel_id=s.parcel_id, sensor_type=s.type, **limits.values(s))
+        session.add(group)
+    elif not explicit:
+        limits.apply(s, limits.values(group))
+    s.limit_override = explicit and limits.values(s) != limits.values(group)
     session.add(s)
     session.commit()
     session.refresh(s)
@@ -147,6 +162,8 @@ def update_sensor(session: Session, sensor_id: str, body: SensorUpdate) -> Senso
             raise ErrorGestion(422, f"{nombre}: el mínimo debe ser menor que el máximo")
     for k, v in cambios.items():
         setattr(s, k, v)
+    if any(key in cambios for key in final) or "parcel_id" in cambios or "type" in cambios:
+        s.limit_override = True
     session.add(s)
     session.commit()
     session.refresh(s)
@@ -157,6 +174,9 @@ def delete_sensor(session: Session, sensor_id: str) -> None:
     """Borra el sensor con todas sus lecturas y avisos."""
     s = sensor_or_404(session, sensor_id)
     session.exec(delete(SensorData).where(SensorData.sensor_id == s.id))
+    alert_ids = select(Alert.id).where(Alert.sensor_id == s.id)
+    session.exec(delete(AlertSeen).where(AlertSeen.alert_id.in_(alert_ids)))
+    session.exec(delete(PushDelivery).where(PushDelivery.alert_id.in_(alert_ids)))
     session.exec(delete(Alert).where(Alert.sensor_id == s.id))
     session.delete(s)
     session.commit()

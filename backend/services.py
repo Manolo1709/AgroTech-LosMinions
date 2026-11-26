@@ -11,10 +11,15 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
+from backend.access import permissions
+from backend.mantenimiento import polygon_of
+
 from backend import texto
-from backend.models import Alert, Parcel, Sensor, SensorData
+from backend.models import Alert, AlertSeen, Parcel, Sensor, SensorData, User
 from backend.schemas import (
     AlertOut,
     DashboardOut,
@@ -49,7 +54,30 @@ def data_out(row: SensorData, sensor: Sensor) -> DataOut:
     )
 
 
-def alert_out(a: Alert, sensor: Optional[Sensor]) -> AlertOut:
+def seen_condition(user: User | None):
+    if user is None:
+        return col(Alert.acknowledged)
+    return or_(Alert.acknowledged, select(AlertSeen.alert_id).where(
+        AlertSeen.alert_id == Alert.id, AlertSeen.user_id == user.id
+    ).exists())
+
+
+def has_seen(session: Session, user: User | None, alert: Alert) -> bool:
+    return alert.acknowledged or (user is not None and session.get(AlertSeen, (alert.id, user.id)) is not None)
+
+
+def mark_seen(session: Session, user: User, alert: Alert) -> None:
+    if not has_seen(session, user, alert):
+        session.add(AlertSeen(alert_id=alert.id, user_id=user.id))
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            if not has_seen(session, user, alert):
+                raise
+
+
+def alert_out(a: Alert, sensor: Optional[Sensor], seen: bool | None = None) -> AlertOut:
     kind = sensor.type if sensor else ""
     return AlertOut(
         id=a.id,
@@ -57,10 +85,11 @@ def alert_out(a: Alert, sensor: Optional[Sensor]) -> AlertOut:
         parcel_id=sensor.parcel_id if sensor else None,
         timestamp=iso(a.timestamp),
         type=a.type,
-        title=texto.alert_title(a.type, kind),
+        title="Sensor sin lecturas" if a.type == "OFFLINE" else texto.alert_title(a.type, kind),
         message=a.message,
         value=a.value,
-        acknowledged=a.acknowledged,
+        acknowledged=a.acknowledged if seen is None else seen,
+        resolved=a.resolved,
     )
 
 
@@ -176,8 +205,7 @@ def add_reading(
 ) -> tuple[SensorData, Optional[Alert]]:
     """Guarda una lectura y, si sale de los umbrales, crea una alerta.
 
-    Para no llenar la tabla de alertas, solo se crea una alerta nueva si no hay
-    ya otra del mismo tipo sin reconocer para ese sensor.
+    Una incidencia queda abierta hasta que cambia la condición del sensor.
     """
     row = SensorData(
         sensor_id=sensor.id,
@@ -190,15 +218,19 @@ def add_reading(
     session.flush()  # para que la tendencia ya cuente esta lectura
 
     alert = None
+    latest = last_reading(session, sensor)
+    if latest.id != row.id:
+        session.commit()
+        return row, None
     kind = check_thresholds(sensor, value)
+    active = session.exec(select(Alert).where(
+        Alert.sensor_id == sensor.id, col(Alert.resolved).is_(False), col(Alert.acknowledged).is_(False)
+    )).all()
+    for incident in active:
+        if incident.type != kind:
+            incident.resolved = True
     if kind:
-        open_same = session.exec(
-            select(Alert).where(
-                Alert.sensor_id == sensor.id,
-                Alert.type == kind,
-                Alert.acknowledged == False,  # noqa: E712
-            )
-        ).first()
+        open_same = next((incident for incident in active if incident.type == kind), None)
         if open_same is None:
             parcel = session.get(Parcel, sensor.parcel_id)
             tr = trend(session, sensor, until=row.timestamp)
@@ -317,9 +349,21 @@ def last_reading(session: Session, sensor: Sensor) -> Optional[SensorData]:
     ).first()
 
 
-def dashboard(session: Session) -> DashboardOut:
-    parcels = session.exec(select(Parcel).order_by(Parcel.id)).all()
-    sensors = session.exec(select(Sensor).order_by(Sensor.id)).all()
+def sensor_is_stale(sensor: Sensor, last: SensorData | None, now: datetime | None = None) -> bool:
+    since = last.timestamp if last else sensor.linked_at
+    if not sensor.expected_seconds or since is None:
+        return False
+    return (to_utc(now or datetime.now(timezone.utc)) - to_utc(since)).total_seconds() > 3 * sensor.expected_seconds
+
+
+def dashboard(session: Session, visible: set[int] | None = None, user: User | None = None) -> DashboardOut:
+    parcel_query = select(Parcel).order_by(Parcel.id)
+    sensor_query = select(Sensor).order_by(Sensor.id)
+    if visible is not None:
+        parcel_query = parcel_query.where(Parcel.id.in_(visible))
+        sensor_query = sensor_query.where(Sensor.parcel_id.in_(visible))
+    parcels = session.exec(parcel_query).all()
+    sensors = session.exec(sensor_query).all()
     sensor_by_id = {s.id: s for s in sensors}
 
     summaries = []
@@ -345,14 +389,19 @@ def dashboard(session: Session) -> DashboardOut:
                     range_high=s.range_high,
                     delta=tr.delta if tr else None,
                     trend_text=tr.text if tr else "",
+                    threshold_low=s.threshold_low,
+                    threshold_high=s.threshold_high,
+                    limit_override=bool(s.limit_override),
+                    stale=sensor_is_stale(s, last),
                 )
             )
         summaries.append(
-            ParcelSummary(id=p.id, name=p.name, location=p.location, area_ha=p.area_ha, lat=p.lat, lon=p.lon, crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover, sensors=items)
+            ParcelSummary(id=p.id, permissions=permissions(session, user, p.id), name=p.name, location=p.location, area_ha=p.area_ha, lat=p.lat, lon=p.lon, polygon=polygon_of(p), crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover, sensors=items)
         )
 
     open_alerts = session.exec(
-        select(Alert).where(Alert.acknowledged == False).order_by(col(Alert.timestamp).desc())  # noqa: E712
+        select(Alert).where(Alert.sensor_id.in_(sensor_by_id), ~seen_condition(user),
+                            col(Alert.resolved).is_(False)).order_by(col(Alert.timestamp).desc())
     ).all()
     return DashboardOut(
         generated_at=iso(datetime.now(timezone.utc)),

@@ -8,7 +8,9 @@ from sqlmodel import Session
 
 from agrotech import datos
 from agrotech.estado import Panel
-from backend import db
+from backend import config, db
+from backend.access import token_user, visible_parcels
+from backend.models import Sensor
 from marca.tokens import COLOR, FONT, RADIUS, boton_secundario, tarjeta_surco
 
 VACIO: datos.Historial = {
@@ -24,7 +26,10 @@ class Historia(Panel):
     def _cargar(self):
         sensor_id = self.router.page.params.get("sensor_id", "")
         with Session(db.engine) as session:
-            self.h = datos.historial(session, sensor_id, self.intervalo)
+            user = token_user(session, self.token)
+            sensor = session.get(Sensor, sensor_id)
+            visible = visible_parcels(session, user, demo=config.PUBLIC_READ and not self.token)
+            self.h = datos.historial(session, sensor_id, self.intervalo) if sensor and sensor.parcel_id in visible else VACIO
 
     @rx.event
     def cargar_historial(self):

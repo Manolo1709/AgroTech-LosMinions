@@ -9,12 +9,13 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session, func, select
 
-from backend import services
+from backend import config, services
+from backend.access import require_parcel, visible_parcels
 from backend.mantenimiento import parcel_to_out
 from backend.api.deps import current_user, reader
 from backend.db import get_session
 from backend.live import broadcaster
-from backend.models import Alert, Parcel, Sensor, User
+from backend.models import Alert, AlertSeen, Parcel, Sensor, User
 from backend.schemas import (
     AlertOut,
     DashboardOut,
@@ -53,18 +54,20 @@ def login(body: LoginIn, session: Session = Depends(get_session)):
 
 
 @router.get("/parcels", response_model=list[ParcelOut], tags=["parcelas"])
-def list_parcels(session: Session = Depends(get_session), _=Depends(reader)):
+def list_parcels(session: Session = Depends(get_session), user=Depends(reader)):
     counts = dict(
         session.exec(select(Sensor.parcel_id, func.count(Sensor.id)).group_by(Sensor.parcel_id)).all()
     )
-    parcels = session.exec(select(Parcel).order_by(Parcel.id)).all()
+    visible = visible_parcels(session, user, demo=config.PUBLIC_READ)
+    parcels = session.exec(select(Parcel).where(Parcel.id.in_(visible)).order_by(Parcel.id)).all()
     return [parcel_to_out(p, counts.get(p.id, 0)) for p in parcels]
 
 
 @router.get("/parcels/{parcel_id}/sensors", response_model=list[SensorOut], tags=["parcelas"])
-def parcel_sensors(parcel_id: int, session: Session = Depends(get_session), _=Depends(reader)):
+def parcel_sensors(parcel_id: int, session: Session = Depends(get_session), user=Depends(reader)):
     if session.get(Parcel, parcel_id) is None:
         raise HTTPException(404, "Parcela no encontrada")
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     return session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id).order_by(Sensor.id)).all()
 
 
@@ -87,6 +90,11 @@ async def post_data(
 ):
     """Recibe una lectura de un sensor (dispositivo real o simulador)."""
     sensor = _sensor_or_404(session, sensor_id)
+    if _user.role != "admin" and not (
+        (_user.role == "device" and sensor.device_user_id == _user.id)
+        or (config.PUBLIC_READ and _user.role in ("simulator", "tecnico") and sensor.device_user_id is None)
+    ):
+        raise HTTPException(403, "Esta cuenta no puede enviar lecturas de ese sensor")
     row, alert = services.add_reading(session, sensor, body.value, body.timestamp, body.raw)
     out = DataPostOut(
         data=services.data_out(row, sensor),
@@ -103,10 +111,11 @@ def get_data(
     date_to: Optional[datetime] = Query(None, alias="to", description="ISO 8601"),
     limit: int = Query(100, ge=1, le=5000),
     session: Session = Depends(get_session),
-    _=Depends(reader),
+    user=Depends(reader),
 ):
     """Histórico de un sensor, de la lectura más reciente a la más antigua."""
     sensor = _sensor_or_404(session, sensor_id)
+    require_parcel(session, user, sensor.parcel_id, demo=config.PUBLIC_READ)
     return services.history(session, sensor, date_from, date_to, limit)
 
 
@@ -117,10 +126,11 @@ def get_stats(
     date_from: Optional[datetime] = Query(None, alias="from", description="ISO 8601. Por defecto 48 h (hour) o 30 días (day) antes de 'to'"),
     date_to: Optional[datetime] = Query(None, alias="to", description="ISO 8601. Por defecto, ahora"),
     session: Session = Depends(get_session),
-    _=Depends(reader),
+    user=Depends(reader),
 ):
     """Media, mínimo y máximo por hora o por día, para gráficas de más de 6 horas."""
     sensor = _sensor_or_404(session, sensor_id)
+    require_parcel(session, user, sensor.parcel_id, demo=config.PUBLIC_READ)
     try:
         return services.stats(session, sensor, interval, date_from, date_to)
     except ValueError as e:
@@ -132,18 +142,20 @@ def get_trend(
     sensor_id: str,
     hours: int = Query(6, ge=1, le=72, description="Horas hacia atrás"),
     session: Session = Depends(get_session),
-    _=Depends(reader),
+    user=Depends(reader),
 ):
     """Datos de la tarjeta de sensor: 12 puntos de las últimas horas, cuánto ha cambiado y el rango bueno."""
-    return services.trend(session, _sensor_or_404(session, sensor_id), hours)
+    sensor = _sensor_or_404(session, sensor_id)
+    require_parcel(session, user, sensor.parcel_id, demo=config.PUBLIC_READ)
+    return services.trend(session, sensor, hours)
 
 
 # --- Resumen y alertas -----------------------------------------------------
 
 
 @router.get("/dashboard", response_model=DashboardOut, tags=["resumen"])
-def get_dashboard(session: Session = Depends(get_session), _=Depends(reader)):
-    return services.dashboard(session)
+def get_dashboard(session: Session = Depends(get_session), user=Depends(reader)):
+    return services.dashboard(session, visible_parcels(session, user, demo=config.PUBLIC_READ), user)
 
 
 @router.get("/alerts", response_model=list[AlertOut], tags=["alertas"])
@@ -151,13 +163,15 @@ def list_alerts(
     acknowledged: Optional[bool] = None,
     limit: int = Query(100, ge=1, le=1000),
     session: Session = Depends(get_session),
-    _=Depends(reader),
+    user=Depends(reader),
 ):
-    q = select(Alert, Sensor).join(Sensor, Sensor.id == Alert.sensor_id)
+    visible = visible_parcels(session, user, demo=config.PUBLIC_READ)
+    q = select(Alert, Sensor).join(Sensor, Sensor.id == Alert.sensor_id).where(Sensor.parcel_id.in_(visible))
+    seen = services.seen_condition(user)
     if acknowledged is not None:
-        q = q.where(Alert.acknowledged == acknowledged)
+        q = q.where(seen if acknowledged else ~seen)
     q = q.order_by(Alert.timestamp.desc()).limit(limit)
-    return [services.alert_out(a, sensor) for a, sensor in session.exec(q)]
+    return [services.alert_out(a, sensor, services.has_seen(session, user, a)) for a, sensor in session.exec(q)]
 
 
 @router.post("/alerts/{alert_id}/ack", response_model=AlertOut, tags=["alertas"])
@@ -165,10 +179,8 @@ def ack_alert(alert_id: int, session: Session = Depends(get_session), _user: Use
     alert = session.get(Alert, alert_id)
     if alert is None:
         raise HTTPException(404, "Alerta no encontrada")
-    alert.acknowledged = True
-    session.add(alert)
-    session.commit()
-    session.refresh(alert)
-    sensor = session.get(Sensor, alert.sensor_id)
-    return services.alert_out(alert, sensor)
+    sensor = _sensor_or_404(session, alert.sensor_id)
+    require_parcel(session, _user, sensor.parcel_id)
+    services.mark_seen(session, _user, alert)
+    return services.alert_out(alert, sensor, True)
 

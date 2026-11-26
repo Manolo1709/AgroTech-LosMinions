@@ -14,5 +14,5 @@ DATABASE_URL = os.getenv("AGRO_DATABASE_URL", "sqlite:///agrotech.db")
 SECRET_KEY = os.getenv("AGRO_SECRET_KEY", "cambia-esta-clave-en-produccion-por-una-larga")
 TOKEN_MINUTES = int(os.getenv("AGRO_TOKEN_MINUTES", "720"))
 
-# Si es "1", las rutas GET no exigen token (útil para la demo y el frontend).
-PUBLIC_READ = os.getenv("AGRO_PUBLIC_READ", "1") == "1"
+# Habilitar exclusivamente en una instancia de demostración con datos ficticios.
+PUBLIC_READ = os.getenv("AGRO_PUBLIC_READ", "0") == "1"

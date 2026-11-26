@@ -186,6 +186,7 @@ class AlertOut(BaseModel):
     message: str
     value: Optional[float]
     acknowledged: bool
+    resolved: bool = False
 
 
 class DataPostOut(BaseModel):
@@ -241,6 +242,10 @@ class TrendOut(BaseModel):
 
 
 class SensorSummary(BaseModel):
+    threshold_low: Optional[float] = None
+    threshold_high: Optional[float] = None
+    limit_override: bool = False
+    stale: bool = False
     id: str
     type: str
     unit: str
@@ -256,12 +261,14 @@ class SensorSummary(BaseModel):
 
 
 class ParcelSummary(BaseModel):
+    permissions: dict[str, bool] = Field(default_factory=dict)
     id: int
     name: str
     location: str
     area_ha: Optional[float] = None
     lat: Optional[float] = None
     lon: Optional[float] = None
+    polygon: Optional[list[list[float]]] = None
     crop: str = "aguacate"
     soil_type: str = "franco_arenoso"
     kc: float = 0.85

@@ -14,7 +14,7 @@ from sqlmodel import Session, select
 from agrotech import gestion, historial, vistas
 from agrotech.estado import Panel
 from agrotech.rutas import LOGIN_EN_LANDING, ir_a_entrar, ruta
-from backend import db
+from backend import config, db
 from backend.api import create_api
 from backend.models import Parcel
 from backend.seed import seed
@@ -25,7 +25,7 @@ def preparar_base_de_datos() -> None:
     """Crea las tablas y, si la base está vacía, los usuarios, parcelas y sensores."""
     db.init_db()
     with Session(db.engine) as session:
-        if session.exec(select(Parcel)).first() is None:
+        if config.PUBLIC_READ and session.exec(select(Parcel)).first() is None:
             seed(session)
 
 

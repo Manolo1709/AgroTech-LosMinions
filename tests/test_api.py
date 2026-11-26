@@ -92,7 +92,8 @@ def test_alertas_low_high_y_reconocer(client, auth):
     aid = open_alerts[0]["id"]
     assert client.post(f"/api/alerts/{aid}/ack").status_code == 401
     assert client.post(f"/api/alerts/{aid}/ack", headers=auth).json()["acknowledged"] is True
-    assert len(client.get("/api/alerts", params={"acknowledged": False}).json()) == 1
+    assert len(client.get("/api/alerts", params={"acknowledged": False}, headers=auth).json()) == 1
+    assert len(client.get("/api/alerts", params={"acknowledged": False}).json()) == 2
 
 
 def test_estado_ok_vigilar_alerta(client, auth):
@@ -232,10 +233,11 @@ def _admin(client):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
-def test_gestion_exige_admin(client, auth):
+def test_alta_propia_y_gestion_reservada(client, auth):
     assert client.post("/api/parcels", json={"name": "Nueva"}).status_code == 401
     # El técnico está autenticado pero no es admin.
-    assert client.post("/api/parcels", json={"name": "Nueva"}, headers=auth).status_code == 403
+    assert client.post("/api/parcels", json={"name": "Nueva"}, headers=auth).status_code == 201
+    assert client.patch("/api/parcels/1", json={"name": "Sin permiso"}, headers=auth).status_code == 403
     assert client.patch("/api/sensors/t001", json={"description": "x"}, headers=auth).status_code == 403
     assert client.delete("/api/parcels/1", headers=auth).status_code == 403
 

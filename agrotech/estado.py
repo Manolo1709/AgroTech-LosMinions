@@ -10,8 +10,9 @@ from sqlmodel import Session, select
 
 from agrotech import datos
 from agrotech.rutas import ir_a_entrar
-from backend import db
-from backend.models import Alert, User
+from backend import config, db, services
+from backend.access import token_user, visible_parcels
+from backend.models import Alert, Sensor, User
 from backend.security import create_token, decode_token, verify_password
 
 MAX_AVISOS = 6
@@ -50,8 +51,9 @@ class Panel(rx.State):
 
     @rx.var
     def es_admin(self) -> bool:
-        payload = decode_token(self.token) if self.token else None
-        return bool(payload and payload.get("role") == "admin")
+        with Session(db.engine) as session:
+            user = token_user(session, self.token)
+            return bool(user and user.role == "admin")
 
     @rx.var
     def hay_avisos(self) -> bool:
@@ -70,7 +72,9 @@ class Panel(rx.State):
 
     def _recargar(self):
         with Session(db.engine) as session:
-            t = datos.tablero(session)
+            user = token_user(session, self.token)
+            visible = visible_parcels(session, user, demo=config.PUBLIC_READ and not self.token)
+            t = datos.tablero(session, visible=visible, user=user)
         self.parcelas = t["parcelas"]
         self.avisos = t["avisos"]
         self.n_ok = t["n_ok"]
@@ -111,6 +115,8 @@ class Panel(rx.State):
     @rx.event
     def salir(self):
         self.token = ""
+        self.seleccion = "todas"
+        self._recargar()
         return rx.redirect("/")
 
     @rx.event
@@ -119,8 +125,8 @@ class Panel(rx.State):
             return ir_a_entrar()
         with Session(db.engine) as session:
             alerta = session.get(Alert, aviso_id)
-            if alerta is not None:
-                alerta.acknowledged = True
-                session.add(alerta)
-                session.commit()
+            user = token_user(session, self.token)
+            sensor = session.get(Sensor, alerta.sensor_id) if alerta else None
+            if user and sensor and sensor.parcel_id in visible_parcels(session, user):
+                services.mark_seen(session, user, alerta)
         self._recargar()

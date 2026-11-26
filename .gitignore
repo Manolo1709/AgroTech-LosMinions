@@ -26,3 +26,5 @@ venv/
 .vscode/
 .idea/
 *.swp
+
+.local-cache/

@@ -72,6 +72,9 @@ def init_db(eng=None) -> None:
     eng = eng or engine
     SQLModel.metadata.create_all(eng)
     _add_missing_columns(eng)
+    from backend.limits import migrate
+    with Session(eng) as session:
+        migrate(session)
 
 
 def get_session() -> Iterator[Session]:

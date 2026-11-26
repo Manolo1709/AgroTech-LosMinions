@@ -6,11 +6,19 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlmodel import Session
 
-from backend import db
+from backend import config, db
+from backend.access import token_user, visible_parcels
 from backend.live import broadcaster
 from backend.models import Parcel
 
 router = APIRouter()
+
+
+def can_stream(ws: WebSocket, parcel_id: int) -> bool:
+    scheme, _, token = ws.headers.get("authorization", "").partition(" ")
+    with Session(db.engine) as session:
+        user = token_user(session, token) if scheme.lower() == "bearer" else None
+        return parcel_id in visible_parcels(session, user, demo=config.PUBLIC_READ and not scheme)
 
 
 @router.websocket("/ws/parcels/{parcel_id}")
@@ -20,8 +28,11 @@ async def parcel_stream(ws: WebSocket, parcel_id: int):
     if not exists:
         await ws.close(code=4404)
         return
+    if not can_stream(ws, parcel_id):
+        await ws.close(code=4403)
+        return
     await ws.accept()
-    broadcaster.add(parcel_id, ws)
+    broadcaster.add(parcel_id, ws, can_stream)
     await ws.send_json({"event": "hello", "parcel_id": parcel_id})
     try:
         while True:

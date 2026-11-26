@@ -17,7 +17,7 @@ from sqlmodel import Session, col, select
 from agrotech.graficas import historico_svg, surco_sin_rango_svg
 from backend import services, texto
 from backend.cultivos import CULTIVOS, SUELOS
-from backend.models import Alert, Parcel, Sensor
+from backend.models import User, Alert, Parcel, Sensor
 from marca.tokens import COLOR, ESTADO, surco_svg
 
 # Orden de las tarjetas dentro de cada parcela.
@@ -151,10 +151,14 @@ def tarjeta_sensor(session: Session, sensor: Sensor, parcela: str) -> TarjetaSen
     return base
 
 
-def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
+def tablero(session: Session, ahora: Optional[datetime] = None, *,
+            visible: set[int] | None = None, user: User | None = None) -> Tablero:
     ahora = ahora or datetime.now(timezone.utc)
     parcelas_db = session.exec(select(Parcel).order_by(Parcel.id)).all()
     sensores = session.exec(select(Sensor)).all()
+    if visible is not None:
+        parcelas_db = [p for p in parcelas_db if p.id in visible]
+        sensores = [s for s in sensores if s.parcel_id in visible]
     nombre_parcela = {p.id: p.name for p in parcelas_db}
     sensor_por_id = {s.id: s for s in sensores}
 
@@ -183,7 +187,8 @@ def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
         )
 
     abiertas = session.exec(
-        select(Alert).where(Alert.acknowledged == False).order_by(col(Alert.timestamp).desc())  # noqa: E712
+        select(Alert).where(Alert.sensor_id.in_(sensor_por_id), ~services.seen_condition(user),
+                            col(Alert.resolved).is_(False)).order_by(col(Alert.timestamp).desc())
     ).all()
     avisos: list[Aviso] = []
     for a in abiertas:
@@ -194,7 +199,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
         avisos.append(
             {
                 "id": a.id,
-                "titulo": texto.alert_title(a.type, s.type),
+                "titulo": services.alert_out(a, s).title,
                 "mensaje": a.message,
                 "parcela": nombre_parcela.get(s.parcel_id, ""),
                 "hace": texto.hace(segundos),
