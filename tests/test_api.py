@@ -779,3 +779,30 @@ def test_fotos_de_las_fincas(client, tmp_path, monkeypatch):
     # Quitarla devuelve la ilustración.
     assert client.delete("/api/parcels/1/photo", headers=admin).status_code == 204
     assert client.get("/api/parcels/1/photo").headers["content-type"].startswith("image/svg+xml")
+
+
+def test_diario_de_la_parcela(client, auth):
+    assert client.get("/api/parcels/1/log").json() is not None
+    assert client.post("/api/parcels/1/log", json={"kind": "nota", "text": "Poda"}).status_code == 401
+    r = client.post("/api/parcels/1/log", json={"kind": "nota", "text": "  Poda de formación  "}, headers=auth)
+    assert r.status_code == 201 and r.json()["text"] == "Poda de formación" and r.json()["author"] == "tecnico"
+    r = client.post("/api/parcels/1/log", json={"kind": "riego", "mm": 12.5}, headers=auth)
+    assert r.json()["title"] == "Riego de 12,5 mm"
+    # Validaciones
+    assert client.post("/api/parcels/1/log", json={"kind": "nota", "text": " "}, headers=auth).status_code == 422
+    assert client.post("/api/parcels/1/log", json={"kind": "otra", "text": "x"}, headers=auth).status_code == 422
+    assert client.post("/api/parcels/1/log", json={"kind": "riego"}, headers=auth).status_code == 422
+    assert client.post("/api/parcels/99/log", json={"kind": "nota", "text": "x"}, headers=auth).status_code == 404
+    # Lo más reciente primero, y solo de esa parcela.
+    log = client.get("/api/parcels/1/log").json()
+    assert [e["kind"] for e in log if e["kind"] != "alerta"][:2] == ["riego", "nota"]
+    assert client.get("/api/parcels/2/log").json() == [e for e in client.get("/api/parcels/2/log").json() if e["kind"] == "alerta"]
+    # Solo el admin borra.
+    assert client.delete(f"/api/parcels/1/log/{log[0]['id']}", headers=auth).status_code == 403
+    assert client.delete(f"/api/parcels/1/log/{log[0]['id']}", headers=_admin(client)).status_code == 204
+
+
+def test_el_diario_incluye_los_avisos(client, auth):
+    client.post("/api/sensors/hs001/data", json={"value": 3}, headers=auth)
+    log = client.get("/api/parcels/1/log").json()
+    assert any(e["kind"] == "alerta" for e in log)
