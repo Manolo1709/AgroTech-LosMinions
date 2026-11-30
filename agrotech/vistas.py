@@ -81,6 +81,7 @@ def cabecera() -> rx.Component:
         rx.cond(
             Panel.con_sesion,
             rx.hstack(
+                rx.link(rx.text("Mapa", style=etiqueta), href="/mapa", underline="always"),
                 rx.cond(
                     Panel.es_admin,
                     rx.link(rx.text("Gestión", style=etiqueta), href="/gestion", underline="always"),

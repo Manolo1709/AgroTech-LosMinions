@@ -58,6 +58,8 @@ class SensorOut(BaseModel):
     threshold_high: Optional[float]
     range_low: Optional[float] = None
     range_high: Optional[float] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
 
 
 def _check_agronomia(crop, soil_type):
@@ -144,9 +146,14 @@ class SensorUpdate(BaseModel):
     threshold_high: Optional[float] = None
     range_low: Optional[float] = None
     range_high: Optional[float] = None
+    # Posición dentro de la finca: las dos o ninguna.
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
 
     @model_validator(mode="after")
     def _orden(self):
+        if "lat" in self.model_fields_set and "lon" in self.model_fields_set and (self.lat is None) != (self.lon is None):
+            raise ValueError("posición: indica latitud y longitud, o ninguna")
         _check_orden(self.threshold_low, self.threshold_high, "umbrales")
         _check_orden(self.range_low, self.range_high, "rango bueno")
         return self
@@ -325,3 +332,34 @@ class SeriesOut(BaseModel):
     # Tiempo exterior por horas (Open-Meteo). None si la parcela no tiene posición,
     # el rango no lo cubre o el servicio no responde.
     weather: Optional[list[HoraTiempo]] = None
+
+
+class MapSensor(BaseModel):
+    id: str
+    type: str
+    unit: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    value: Optional[float] = None
+    state: str = "sin_datos"  # ok, vigilar, alerta, sin_datos
+    stale: bool = False
+
+
+class MapParcel(BaseModel):
+    id: int
+    name: str
+    zone: str = ""
+    crop: str = ""
+    area_ha: Optional[float] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    polygon: Optional[list[list[float]]] = None
+    # Peor estado de sus sensores: alerta, sin_senal, vigilar, ok o sin_datos.
+    state: str = "sin_datos"
+    soil_moisture: Optional[float] = Field(None, description="Última humedad del suelo (%) si hay lectura fiable")
+    sensors: list[MapSensor] = []
+
+
+class MapOut(BaseModel):
+    generated_at: str
+    parcels: list[MapParcel]

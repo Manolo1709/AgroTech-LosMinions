@@ -147,6 +147,8 @@ def update_sensor(session: Session, sensor_id: str, body: SensorUpdate) -> Senso
     for lo, hi, nombre in (("threshold_low", "threshold_high", "umbrales"), ("range_low", "range_high", "rango bueno")):
         if final[lo] is not None and final[hi] is not None and final[lo] >= final[hi]:
             raise ErrorGestion(422, f"{nombre}: el mínimo debe ser menor que el máximo")
+    if ("lat" in cambios) != ("lon" in cambios):
+        raise ErrorGestion(422, "posición: envía latitud y longitud a la vez")
     for k, v in cambios.items():
         setattr(s, k, v)
     session.add(s)
