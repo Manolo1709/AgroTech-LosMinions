@@ -390,3 +390,27 @@ class LogEntry(BaseModel):
     mm: Optional[float] = None
     author: str = ""
     id: Optional[int] = None
+
+
+class IrrigationIn(BaseModel):
+    start: datetime = Field(description="Cuándo regar (ISO 8601; sin zona se entiende UTC)")
+    mm: float = Field(gt=0, le=100, description="Agua a aportar (mm = l/m²)")
+    note: str = Field("", max_length=200)
+
+
+class IrrigationDone(BaseModel):
+    mm: Optional[float] = Field(None, ge=0, le=100, description="Agua aplicada de verdad, si difiere de la programada")
+
+
+class IrrigationOut(BaseModel):
+    id: int
+    parcel_id: int
+    start: str
+    mm: float
+    note: str = ""
+    status: str
+    due: bool = Field(description="Pendiente y ya le toca")
+    created_by: str = ""
+    done_at: Optional[str] = None
+    done_mm: Optional[float] = None
+    liters: float = Field(0, description="Litros para toda la parcela (si se conoce su superficie)")

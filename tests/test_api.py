@@ -959,3 +959,63 @@ def test_marcar_todos_los_avisos(client, auth):
     assert client.post("/api/alerts/ack-all", headers=auth).json() == {"acknowledged": 1}
     assert client.get("/api/alerts?acknowledged=false").json() == []
     assert client.post("/api/alerts/ack-all").status_code == 401
+
+
+def _en(horas):
+    from datetime import datetime, timedelta, timezone
+
+    return (datetime.now(timezone.utc) + timedelta(hours=horas)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_riegos_programados(client, auth):
+    assert client.post("/api/parcels/1/irrigations", json={"start": _en(2), "mm": 10}).status_code == 401
+    r = client.post("/api/parcels/1/irrigations", json={"start": _en(2), "mm": 10, "note": " Por la noche "}, headers=auth)
+    assert r.status_code == 201
+    riego = r.json()
+    assert riego["status"] == "pendiente" and not riego["due"] and riego["note"] == "Por la noche"
+    assert riego["liters"] == 310000.0  # 10 mm sobre 3,1 ha
+    # Validaciones: pasado, muy lejano, cantidad.
+    assert client.post("/api/parcels/1/irrigations", json={"start": _en(-3), "mm": 10}, headers=auth).status_code == 422
+    assert client.post("/api/parcels/1/irrigations", json={"start": _en(24 * 90), "mm": 10}, headers=auth).status_code == 422
+    assert client.post("/api/parcels/1/irrigations", json={"start": _en(2), "mm": 0}, headers=auth).status_code == 422
+    assert client.post("/api/parcels/99/irrigations", json={"start": _en(2), "mm": 5}, headers=auth).status_code == 404
+    # Todavía no toca: la válvula no ve nada.
+    assert client.get("/api/parcels/1/irrigations/due", headers=auth).json() == []
+    assert [x["id"] for x in client.get("/api/parcels/1/irrigations").json()] == [riego["id"]]
+
+
+def test_la_valvula_riega_y_avisa(client, auth, engine):
+    from datetime import datetime, timedelta, timezone
+
+    from sqlmodel import Session
+
+    from backend.models import ScheduledIrrigation
+
+    r = client.post("/api/parcels/1/irrigations", json={"start": _en(1), "mm": 8}, headers=auth).json()
+    # Adelantamos su hora para que ya toque.
+    with Session(engine) as s:
+        x = s.get(ScheduledIrrigation, r["id"])
+        x.start = datetime.now(timezone.utc) - timedelta(minutes=1)
+        s.add(x)
+        s.commit()
+    due = client.get("/api/parcels/1/irrigations/due", headers=auth).json()
+    assert [d["id"] for d in due] == [r["id"]] and due[0]["due"]
+    done = client.post(f"/api/irrigations/{r['id']}/done", json={"mm": 7.5}, headers=auth).json()
+    assert done["status"] == "hecho" and done["done_mm"] == 7.5
+    assert client.get("/api/parcels/1/irrigations/due", headers=auth).json() == []
+    # Queda apuntado en el diario y no se puede cerrar dos veces ni cancelar.
+    log = client.get("/api/parcels/1/log").json()
+    assert any(e["kind"] == "riego" and e["mm"] == 7.5 for e in log)
+    assert client.post(f"/api/irrigations/{r['id']}/done", headers=auth).status_code == 409
+    assert client.delete(f"/api/irrigations/{r['id']}", headers=auth).status_code == 409
+    assert client.post("/api/irrigations/999/done", headers=auth).status_code == 404
+
+
+def test_cancelar_un_riego_y_el_agricultor_no_programa(client, auth):
+    r = client.post("/api/parcels/2/irrigations", json={"start": _en(3), "mm": 6}, headers=auth).json()
+    assert client.delete(f"/api/irrigations/{r['id']}", headers=auth).status_code == 204
+    assert client.get("/api/parcels/2/irrigations").json()[0]["status"] == "cancelado"
+    admin = _admin(client)
+    client.post("/api/users", json={"username": "agri1", "password": "clave-segura", "role": "agricultor"}, headers=admin)
+    t = client.post("/api/auth/login", json={"username": "agri1", "password": "clave-segura"}).json()["access_token"]
+    assert client.post("/api/parcels/2/irrigations", json={"start": _en(3), "mm": 6}, headers={"Authorization": f"Bearer {t}"}).status_code == 403
