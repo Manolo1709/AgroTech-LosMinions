@@ -14,7 +14,7 @@ from typing import Optional
 from sqlalchemy import Integer, cast, func
 from sqlmodel import Session, col, select
 
-from backend import config, texto, tiempo
+from backend import config, notificar, texto, tiempo
 from backend.models import Alert, Parcel, Sensor, SensorData
 from backend.schemas import (
     AlertOut,
@@ -234,6 +234,7 @@ def add_reading(
     session.refresh(row)
     if alert:
         session.refresh(alert)
+        notificar.avisar([alert], {sensor.id: sensor})
     return row, alert
 
 
@@ -457,7 +458,8 @@ def check_stale(session: Session, now: Optional[datetime] = None) -> list[Alert]
     """
     now = now or datetime.now(timezone.utc)
     nuevas: list[Alert] = []
-    for sensor in session.exec(select(Sensor).order_by(Sensor.id)).all():
+    sensores = session.exec(select(Sensor).order_by(Sensor.id)).all()
+    for sensor in sensores:
         last = last_reading(session, sensor)
         if not is_stale(last, now):
             continue
@@ -488,6 +490,7 @@ def check_stale(session: Session, now: Optional[datetime] = None) -> list[Alert]
         session.commit()
         for a in nuevas:
             session.refresh(a)
+        notificar.avisar(nuevas, {s.id: s for s in sensores})
     return nuevas
 
 

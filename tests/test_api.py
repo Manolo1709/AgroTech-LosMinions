@@ -914,3 +914,48 @@ def test_copias_con_otra_base_de_datos(client, monkeypatch):
 
     monkeypatch.setattr(config, "DATABASE_URL", "postgresql+psycopg://u:p@h/d")
     assert client.post("/api/backups", headers=_admin(client)).status_code == 501
+
+
+def test_avisos_por_telegram(client, auth, monkeypatch):
+    from backend import config, notificar
+
+    enviados = []
+    monkeypatch.setattr(notificar.httpx, "post", lambda url, json, timeout: enviados.append((url, json)))
+    # Sin configurar no se manda nada.
+    monkeypatch.setattr(config, "TELEGRAM_TOKEN", "")
+    client.post("/api/sensors/hs001/data", json={"value": 3}, headers=auth)
+    assert enviados == []
+    # Configurado: un aviso nuevo sale una sola vez.
+    monkeypatch.setattr(config, "TELEGRAM_TOKEN", "123:abc")
+    monkeypatch.setattr(config, "TELEGRAM_CHAT", "42")
+    monkeypatch.setattr(notificar.threading.Thread, "start", lambda self: self.run())
+    client.post("/api/sensors/hs002/data", json={"value": 3}, headers=auth)
+    client.post("/api/sensors/hs002/data", json={"value": 2}, headers=auth)  # mismo aviso, ya abierto
+    assert len(enviados) == 1
+    assert enviados[0][0].startswith("https://api.telegram.org/bot123:abc/") and enviados[0][1]["chat_id"] == "42"
+    assert "Almendros" in enviados[0][1]["text"]
+
+
+def test_un_fallo_de_telegram_no_rompe_la_lectura(client, auth, monkeypatch):
+    from backend import config, notificar
+
+    def cae(*a, **k):
+        raise RuntimeError("sin red")
+
+    monkeypatch.setattr(notificar.httpx, "post", cae)
+    monkeypatch.setattr(config, "TELEGRAM_TOKEN", "123:abc")
+    monkeypatch.setattr(config, "TELEGRAM_CHAT", "42")
+    monkeypatch.setattr(notificar.threading.Thread, "start", lambda self: self.run())
+    assert client.post("/api/sensors/hs001/data", json={"value": 3}, headers=auth).status_code == 201
+
+
+def test_marcar_todos_los_avisos(client, auth):
+    client.post("/api/sensors/hs001/data", json={"value": 3}, headers=auth)
+    client.post("/api/sensors/hs002/data", json={"value": 3}, headers=auth)
+    assert len(client.get("/api/alerts?acknowledged=false").json()) == 2
+    # Solo los de una parcela
+    assert client.post("/api/alerts/ack-all?parcel_id=1", headers=auth).json() == {"acknowledged": 1}
+    assert len(client.get("/api/alerts?acknowledged=false").json()) == 1
+    assert client.post("/api/alerts/ack-all", headers=auth).json() == {"acknowledged": 1}
+    assert client.get("/api/alerts?acknowledged=false").json() == []
+    assert client.post("/api/alerts/ack-all").status_code == 401

@@ -28,3 +28,8 @@ FOTO_MAX_BYTES = 5 * 1024 * 1024
 BACKUP_DIR = os.getenv("AGRO_BACKUP_DIR", "copias")
 BACKUP_KEEP = int(os.getenv("AGRO_BACKUP_KEEP", "14"))
 BACKUP_HOURS = float(os.getenv("AGRO_BACKUP_HOURS", "24"))
+
+# Avisos por Telegram (opcional): se activan si están las dos variables. El token lo da @BotFather y
+# el chat es el de la persona o el grupo que recibirá los avisos.
+TELEGRAM_TOKEN = os.getenv("AGRO_TELEGRAM_TOKEN", "")
+TELEGRAM_CHAT = os.getenv("AGRO_TELEGRAM_CHAT", "")
