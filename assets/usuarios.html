@@ -38,7 +38,7 @@
   var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
   var ROLES = [["admin", "Administrador"], ["tecnico", "Técnico"], ["agricultor", "Agricultor"]];
   var filas = document.getElementById("filas"), msg = document.getElementById("msg"), f = document.getElementById("f");
-  function token() { try { var t = localStorage.getItem("tilth_token"); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+  function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
   function llamar(metodo, ruta, cuerpo) {
     var h = { Authorization: "Bearer " + token() };
     if (cuerpo) h["Content-Type"] = "application/json";
