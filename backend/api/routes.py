@@ -11,7 +11,7 @@ from sqlmodel import Session, func, select
 
 from backend import fotos, historial, limite, mapa, riego, services, tiempo
 from backend.mantenimiento import parcel_to_out
-from backend.api.deps import current_user, reader
+from backend.api.deps import current_user, reader, writer
 from backend.db import get_session
 from backend.live import broadcaster
 from backend.models import Alert, Parcel, Sensor, User
@@ -92,9 +92,7 @@ def parcel_log(parcel_id: int, limit: int = Query(100, ge=1, le=500), session: S
 
 
 @router.post("/parcels/{parcel_id}/log", response_model=LogEntry, status_code=201, tags=["parcelas"])
-def add_log(parcel_id: int, body: LogIn, session: Session = Depends(get_session), user: User = Depends(current_user)):
-    if user.role == "agricultor":
-        raise HTTPException(403, "Tu usuario solo puede consultar")
+def add_log(parcel_id: int, body: LogIn, session: Session = Depends(get_session), user: User = Depends(writer)):
     if session.get(Parcel, parcel_id) is None:
         raise HTTPException(404, "Parcela no encontrada")
     return historial.apuntar(session, parcel_id, body, user)
@@ -182,7 +180,7 @@ async def post_data(
     sensor_id: str,
     body: DataIn,
     session: Session = Depends(get_session),
-    _user: User = Depends(current_user),
+    _user: User = Depends(writer),
 ):
     """Recibe una lectura de un sensor (dispositivo real o simulador)."""
     sensor = _sensor_or_404(session, sensor_id)
@@ -268,7 +266,7 @@ def list_alerts(
 
 
 @router.post("/alerts/{alert_id}/ack", response_model=AlertOut, tags=["alertas"])
-def ack_alert(alert_id: int, session: Session = Depends(get_session), _user: User = Depends(current_user)):
+def ack_alert(alert_id: int, session: Session = Depends(get_session), _user: User = Depends(writer)):
     alert = session.get(Alert, alert_id)
     if alert is None:
         raise HTTPException(404, "Alerta no encontrada")
