@@ -14,7 +14,7 @@ from sqlmodel import Session, delete, func, select
 
 from backend import fotos
 from backend.cultivos import kc_de
-from backend.models import Alert, Parcel, Sensor, SensorData
+from backend.models import Alert, Parcel, ParcelEvent, Sensor, SensorData
 from backend.schemas import ParcelIn, ParcelOut, ParcelUpdate, SensorIn, SensorUpdate
 
 
@@ -116,6 +116,7 @@ def delete_parcel(session: Session, parcel_id: int) -> None:
     p = parcel_or_404(session, parcel_id)
     if session.exec(select(func.count(Sensor.id)).where(Sensor.parcel_id == p.id)).one():
         raise ErrorGestion(409, "La parcela tiene sensores: bórralos antes")
+    session.exec(delete(ParcelEvent).where(ParcelEvent.parcel_id == p.id))
     session.delete(p)
     session.commit()
     fotos.borrar(parcel_id)

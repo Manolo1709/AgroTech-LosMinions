@@ -61,6 +61,20 @@ class Sensor(SQLModel, table=True):
     lon: Optional[float] = None
 
 
+class ParcelEvent(SQLModel, table=True):
+    """Diario de la parcela: lo que se apunta a mano (notas, riegos)."""
+
+    __tablename__ = "parcel_events"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    parcel_id: int = Field(foreign_key="parcels.id", index=True)
+    timestamp: datetime = Field(default_factory=utcnow, index=True)
+    kind: str  # "nota" | "riego"
+    text: str = ""
+    mm: Optional[float] = None  # agua aportada, en riegos
+    author: str = ""
+
+
 class SensorData(SQLModel, table=True):
     __tablename__ = "sensor_data"
 

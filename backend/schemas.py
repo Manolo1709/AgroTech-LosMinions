@@ -363,3 +363,30 @@ class MapParcel(BaseModel):
 class MapOut(BaseModel):
     generated_at: str
     parcels: list[MapParcel]
+
+
+class LogIn(BaseModel):
+    kind: str = Field(description="nota o riego")
+    text: str = Field("", max_length=500)
+    mm: Optional[float] = Field(None, ge=0, le=500, description="Agua aportada (mm), solo en riegos")
+
+    @model_validator(mode="after")
+    def _validar(self):
+        self.text = self.text.strip()
+        if self.kind not in ("nota", "riego"):
+            raise ValueError("kind: nota o riego")
+        if self.kind == "nota" and not self.text:
+            raise ValueError("La nota no puede estar vacía")
+        if self.kind == "riego" and self.mm is None and not self.text:
+            raise ValueError("Indica los mm de agua o una nota")
+        return self
+
+
+class LogEntry(BaseModel):
+    t: str
+    kind: str = Field(description="nota, riego o alerta")
+    title: str
+    text: str = ""
+    mm: Optional[float] = None
+    author: str = ""
+    id: Optional[int] = None

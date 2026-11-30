@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlmodel import Session, func, select
 
-from backend import fotos, limite, mapa, riego, services, tiempo
+from backend import fotos, historial, limite, mapa, riego, services, tiempo
 from backend.mantenimiento import parcel_to_out
 from backend.api.deps import current_user, reader
 from backend.db import get_session
@@ -21,6 +21,8 @@ from backend.schemas import (
     DataIn,
     DataOut,
     DataPostOut,
+    LogEntry,
+    LogIn,
     LoginIn,
     MapOut,
     ParcelOut,
@@ -79,6 +81,31 @@ def parcel_photo(parcel_id: int, session: Session = Depends(get_session)):
     if f is None:
         return Response(fotos.ilustracion(p.crop, p.name), media_type="image/svg+xml", headers=cab)
     return Response(f[0], media_type=f[1], headers={**cab, "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/parcels/{parcel_id}/log", response_model=list[LogEntry], tags=["parcelas"])
+def parcel_log(parcel_id: int, limit: int = Query(100, ge=1, le=500), session: Session = Depends(get_session), _=Depends(reader)):
+    """Diario de la parcela: notas, riegos y avisos, lo más reciente primero."""
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    return historial.historial(session, parcel_id, limit)
+
+
+@router.post("/parcels/{parcel_id}/log", response_model=LogEntry, status_code=201, tags=["parcelas"])
+def add_log(parcel_id: int, body: LogIn, session: Session = Depends(get_session), user: User = Depends(current_user)):
+    if user.role == "agricultor":
+        raise HTTPException(403, "Tu usuario solo puede consultar")
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    return historial.apuntar(session, parcel_id, body, user)
+
+
+@router.delete("/parcels/{parcel_id}/log/{event_id}", status_code=204, tags=["parcelas"])
+def delete_log(parcel_id: int, event_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)):
+    if user.role != "admin":
+        raise HTTPException(403, "Solo el administrador puede borrar apuntes")
+    if not historial.borrar(session, parcel_id, event_id):
+        raise HTTPException(404, "Apunte no encontrado")
 
 
 @router.get("/parcels/{parcel_id}/sensors", response_model=list[SensorOut], tags=["parcelas"])
