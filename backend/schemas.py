@@ -253,6 +253,9 @@ class SensorSummary(BaseModel):
     range_high: Optional[float] = None
     delta: Optional[float] = None
     trend_text: str = ""
+    # True si el sensor lleva más de AGRO_STALE_MINUTES sin enviar lecturas.
+    stale: bool = False
+    minutes_since: Optional[int] = None
 
 
 class ParcelSummary(BaseModel):

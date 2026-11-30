@@ -49,6 +49,11 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] `lat`, `lon` y `polygon` en la API de parcelas; las bases de datos antiguas reciben las columnas nuevas al arrancar
 - [x] `crop`, `soil_type`, `kc` e `indoor_cover` por parcela (datos para el modelo de riego), editables en `/gestion`
 
+## Hecho (rama `feature/riego-sensor-caido`)
+
+- [x] Sensor caído: si un sensor lleva `AGRO_STALE_MINUTES` (30 por defecto) sin enviar, se crea un aviso `CAIDO` ("Sensor sin señal"); se cierra solo cuando vuelve a llegar una lectura. La tarjeta muestra "Sin señal hace X"
+- [x] Recomendación de riego: `GET /api/parcels/{id}/irrigation` con la previsión de Open-Meteo (ET0 y lluvia a 3 días), el kc del cultivo y la humedad real del suelo. Se enseña en cada parcela del tablero
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
 - [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)
@@ -72,10 +77,8 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 
 ## Ideas si sobra tiempo (puntúan en innovación)
 
-- Recomendación de riego según humedad del suelo y previsión (API AEMET u Open-Meteo)
 - Avisos por Telegram o correo cuando salta una alerta
 - Exportar histórico a CSV
-- Detección de sensor caído (sin datos en X minutos → alerta)
 
 ## Decisiones abiertas
 

@@ -13,7 +13,7 @@ from typing import Optional
 
 from sqlmodel import Session, col, select
 
-from backend import texto
+from backend import config, texto
 from backend.models import Alert, Parcel, Sensor, SensorData
 from backend.schemas import (
     AlertOut,
@@ -29,6 +29,7 @@ from backend.schemas import (
 )
 
 TREND_HOURS = 6
+STALE_TYPE = "CAIDO"
 TREND_BUCKETS = 12  # puntos de la gráfica: uno cada 30 min en 6 h
 
 
@@ -189,6 +190,16 @@ def add_reading(
     session.add(row)
     session.flush()  # para que la tendencia ya cuente esta lectura
 
+    # Si el sensor estaba caído, vuelve a dar señal: se cierra su aviso.
+    for caido in session.exec(
+        select(Alert).where(
+            Alert.sensor_id == sensor.id,
+            Alert.type == STALE_TYPE,
+            Alert.acknowledged == False,  # noqa: E712
+        )
+    ).all():
+        caido.acknowledged = True
+
     alert = None
     kind = check_thresholds(sensor, value)
     if kind:
@@ -317,11 +328,68 @@ def last_reading(session: Session, sensor: Sensor) -> Optional[SensorData]:
     ).first()
 
 
+def minutes_since(last: Optional[SensorData], now: Optional[datetime] = None) -> Optional[int]:
+    """Minutos desde la última lectura (None si no hay ninguna)."""
+    if last is None:
+        return None
+    now = now or datetime.now(timezone.utc)
+    return max(0, int((now - to_utc(last.timestamp)).total_seconds() // 60))
+
+
+def is_stale(last: Optional[SensorData], now: Optional[datetime] = None) -> bool:
+    minutes = minutes_since(last, now)
+    return minutes is not None and minutes >= config.STALE_MINUTES
+
+
+def check_stale(session: Session, now: Optional[datetime] = None) -> list[Alert]:
+    """Crea un aviso CAIDO por cada sensor que lleva demasiado sin enviar datos.
+
+    Solo hay un aviso por caída. Se cierra solo cuando llega una
+    lectura nueva (ver add_reading). Los sensores que nunca han enviado nada
+    no cuentan: aún no han empezado.
+    """
+    now = now or datetime.now(timezone.utc)
+    nuevas: list[Alert] = []
+    for sensor in session.exec(select(Sensor).order_by(Sensor.id)).all():
+        last = last_reading(session, sensor)
+        if not is_stale(last, now):
+            continue
+        # Un solo aviso por caída: si ya hay uno posterior a la última lectura
+        # (aunque el técnico lo haya reconocido), no se repite.
+        previa = session.exec(
+            select(Alert)
+            .where(Alert.sensor_id == sensor.id, Alert.type == STALE_TYPE)
+            .order_by(col(Alert.timestamp).desc())
+            .limit(1)
+        ).first()
+        if previa is not None and to_utc(previa.timestamp) >= to_utc(last.timestamp):
+            continue
+        parcel = session.get(Parcel, sensor.parcel_id)
+        alert = Alert(
+            sensor_id=sensor.id,
+            timestamp=now,
+            type=STALE_TYPE,
+            message=texto.stale_message(
+                parcel.name if parcel else f"Parcela {sensor.parcel_id}",
+                sensor.type,
+                minutes_since(last, now) or 0,
+            ),
+        )
+        session.add(alert)
+        nuevas.append(alert)
+    if nuevas:
+        session.commit()
+        for a in nuevas:
+            session.refresh(a)
+    return nuevas
+
+
 def dashboard(session: Session) -> DashboardOut:
     parcels = session.exec(select(Parcel).order_by(Parcel.id)).all()
     sensors = session.exec(select(Sensor).order_by(Sensor.id)).all()
     sensor_by_id = {s.id: s for s in sensors}
 
+    now = datetime.now(timezone.utc)
     summaries = []
     for p in parcels:
         items = []
@@ -345,6 +413,8 @@ def dashboard(session: Session) -> DashboardOut:
                     range_high=s.range_high,
                     delta=tr.delta if tr else None,
                     trend_text=tr.text if tr else "",
+                    stale=is_stale(last, now),
+                    minutes_since=minutes_since(last, now),
                 )
             )
         summaries.append(

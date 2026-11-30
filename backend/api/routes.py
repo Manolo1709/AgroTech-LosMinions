@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlmodel import Session, func, select
 
-from backend import limite, services
+from backend import limite, riego, services
 from backend.mantenimiento import parcel_to_out
 from backend.api.deps import current_user, reader
 from backend.db import get_session
@@ -71,6 +71,15 @@ def parcel_sensors(parcel_id: int, session: Session = Depends(get_session), _=De
     if session.get(Parcel, parcel_id) is None:
         raise HTTPException(404, "Parcela no encontrada")
     return session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id).order_by(Sensor.id)).all()
+
+
+@router.get("/parcels/{parcel_id}/irrigation", response_model=riego.RiegoOut, tags=["riego"])
+def parcel_irrigation(parcel_id: int, session: Session = Depends(get_session), _=Depends(reader)):
+    """Recomendación de riego: previsión de Open-Meteo, cultivo (kc) y humedad del suelo."""
+    parcel = session.get(Parcel, parcel_id)
+    if parcel is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    return riego.recomendar(session, parcel)
 
 
 def _sensor_or_404(session: Session, sensor_id: str) -> Sensor:
@@ -148,6 +157,7 @@ def get_trend(
 
 @router.get("/dashboard", response_model=DashboardOut, tags=["resumen"])
 def get_dashboard(session: Session = Depends(get_session), _=Depends(reader)):
+    services.check_stale(session)
     return services.dashboard(session)
 
 
@@ -158,6 +168,7 @@ def list_alerts(
     session: Session = Depends(get_session),
     _=Depends(reader),
 ):
+    services.check_stale(session)
     q = select(Alert, Sensor).join(Sensor, Sensor.id == Alert.sensor_id)
     if acknowledged is not None:
         q = q.where(Alert.acknowledged == acknowledged)

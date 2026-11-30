@@ -36,7 +36,7 @@ def test_sin_lecturas_todo_sin_datos(session):
 
 
 def test_orden_y_textos_de_la_tarjeta(session):
-    for h, v in [(5.5, 40), (3, 37), (1, 34)]:
+    for h, v in [(5.5, 40), (3, 37), (0.2, 34)]:
         lectura(session, "hs001", v, h)
     lectura(session, "t001", 24.14, 0.1)
     p = datos.tablero(session)["parcelas"][0]
@@ -142,3 +142,27 @@ def test_gestion_resumen_de_cultivo(session):
     fila = datos.gestion(session)[0]
     assert fila["cultivo"] == "olivo" and fila["suelo"] == "franco_arcilloso" and fila["kc"] == "0.65"
     assert fila["resumen_cultivo"] == "Olivo · Franco arcilloso · kc 0,65"
+
+
+def test_tarjeta_sin_senal(session):
+    lectura(session, "hs001", 34, 2)
+    hs = datos.tablero(session)["parcelas"][0]["sensores"][0]
+    assert hs["estado_texto"] == "Sin señal"
+    assert hs["tendencia"] == "Sin señal hace 2 h"
+
+
+def test_tablero_con_riego(session, monkeypatch):
+    from backend import riego
+
+    riego._cache.clear()
+    riego._fallos.clear()
+    monkeypatch.setattr(
+        riego, "_descargar",
+        lambda lat, lon: [riego.DiaPrevision(fecha=f"2026-11-{25 + i}", et0_mm=3, lluvia_mm=0) for i in range(3)],
+    )
+    lectura(session, "hs001", 10, 0.1)
+    t = datos.tablero(session, con_riego=True)
+    olivar = t["parcelas"][0]
+    assert olivar["riego_titulo"].startswith("Regar hoy · ")
+    # Sin pedirlo, el tablero no consulta el tiempo.
+    assert datos.tablero(session)["parcelas"][0]["riego_titulo"] == ""
