@@ -6,9 +6,17 @@ from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine
 
-from backend import config, db
+from backend import config, db, limite
 from backend.api import create_api
 from backend.seed import seed
+
+
+@pytest.fixture(autouse=True)
+def limite_limpio():
+    # El contador de intentos fallidos vive en memoria: cada test empieza de cero.
+    limite._fallos.clear()
+    yield
+    limite._fallos.clear()
 
 
 @pytest.fixture()

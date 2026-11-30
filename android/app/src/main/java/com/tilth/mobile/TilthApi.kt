@@ -2,6 +2,7 @@
 package com.tilth.mobile
 
 import android.content.Context
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -12,6 +13,8 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.security.KeyStore
 import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -20,7 +23,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 data class Login(val server: String, val username: String, val token: String, val role: String)
-class ApiError(val status: Int, message: String) : IOException(message)
+class ApiError(val status: Int, message: String, val retryAfterSeconds: Long? = null) : IOException(message)
+
+internal data class LoginCooldown(val server: String, val untilElapsedMs: Long) {
+    fun remainingSeconds(): Long =
+        ((untilElapsedMs - SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0)
+}
+
+private fun retryAfterSeconds(header: String?): Long? {
+    val value = header?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val seconds = value.toLongOrNull() ?: runCatching {
+        ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond() -
+            Instant.now().epochSecond
+    }.getOrNull()
+    return seconds?.coerceIn(1L, 24L * 60 * 60)
+}
 
 fun serverAddress(text: String): String {
     val normalized = text.trim().trimEnd('/')
@@ -57,11 +74,13 @@ class TilthApi(private val server: String, private val token: String = "") {
             if (status !in 200..299) {
                 val detail = runCatching { JSONObject(text).opt("detail") }.getOrNull()
                 throw ApiError(status, detail as? String ?: when (status) {
-                    401 -> "La sesión ha caducado. Vuelve a entrar."
+                    401 -> if (path == "/auth/login") "Usuario o contraseña incorrectos."
+                           else "La sesión ha caducado. Vuelve a entrar."
                     403 -> "Tu cuenta no tiene permiso para esta acción."
                     422 -> "Revisa los valores del formulario."
+                    429 -> "Demasiados intentos. Espera un momento antes de volver a probar."
                     else -> "El servidor no pudo completar la operación."
-                })
+                }, if (status == 429) retryAfterSeconds(connection.getHeaderField("Retry-After")) else null)
             }
             return when {
                 text.startsWith("[") -> JSONArray(text)

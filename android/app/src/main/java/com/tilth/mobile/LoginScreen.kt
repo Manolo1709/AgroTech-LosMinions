@@ -33,10 +33,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun LoginScreen(
-    server: String, busy: Boolean, message: String,
+    server: String, busy: Boolean, message: String, cooldown: LoginCooldown?,
     login: (String, String, String) -> Unit, openDemo: (() -> Unit)?,
 ) {
     var address by rememberSaveable(server) { mutableStateOf(server) }
@@ -50,7 +51,15 @@ internal fun LoginScreen(
     val dark = preferredDark ?: isSystemInDarkTheme()
     val focus = LocalFocusManager.current
     val activity = LocalContext.current as? Activity
-    val canEnter = !busy && username.isNotBlank() && password.isNotEmpty()
+    val serverCooldown = cooldown?.takeIf { it.server == address.trim().trimEnd('/') }
+    val waitSeconds by produceState(serverCooldown?.remainingSeconds() ?: 0L, serverCooldown) {
+        value = serverCooldown?.remainingSeconds() ?: 0L
+        while (value > 0) {
+            delay(250)
+            value = serverCooldown?.remainingSeconds() ?: 0L
+        }
+    }
+    val canEnter = !busy && waitSeconds == 0L && username.isNotBlank() && password.isNotEmpty()
     val enter = {
         if (canEnter) {
             focus.clearFocus()
@@ -133,6 +142,17 @@ internal fun LoginScreen(
                                     }
                                 })
                             ErrorText(message)
+                            if (waitSeconds > 0) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = TilthShape,
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(13.dp)) {
+                                        Text("Demasiados intentos de acceso", style = MaterialTheme.typography.titleSmall)
+                                        Text("Puedes volver a probar en ${retryTime(waitSeconds)}.")
+                                    }
+                                }
+                            }
                             if (note.isNotBlank()) Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             BigButton(if (busy) "Entrando…" else "Entrar", canEnter, enter)
                             if (openDemo != null) OutlinedButton(
@@ -179,4 +199,10 @@ private fun LoginField(
             ),
         )
     }
+}
+
+private fun retryTime(seconds: Long): String {
+    val minutes = seconds / 60
+    val remainder = seconds % 60
+    return if (minutes > 0) "$minutes min $remainder s" else "$remainder s"
 }

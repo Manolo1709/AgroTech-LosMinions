@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 
 from agrotech import datos
 from agrotech.rutas import ir_a_entrar
-from backend import config, db, services
+from backend import config, db, limite, services
 from backend.access import token_user, visible_parcels
 from backend.models import Alert, Sensor, User
 from backend.security import create_token, decode_token, verify_password
@@ -101,13 +101,21 @@ class Panel(rx.State):
     def entrar(self, formulario: dict):
         nombre = str(formulario.get("usuario", "")).strip()
         clave = str(formulario.get("clave", ""))
+        # Mismo límite de intentos que /api/auth/login (comparten contador por IP)
+        cabeceras = self.router.headers.raw_headers
+        ip = limite.ip_real(cabeceras.get("asgi-scope-client", ""), cabeceras)
+        if segundos := limite.espera(ip):
+            self.error_entrada = limite.mensaje_espera(segundos)
+            return
         with Session(db.engine) as session:
             user = session.exec(select(User).where(User.username == nombre)).first()
             ok = user is not None and verify_password(clave, user.password_hash)
             token = create_token(user.username, user.role) if ok else ""
         if not ok:
+            limite.anotar_fallo(ip)
             self.error_entrada = "Usuario o contraseña incorrectos"
             return
+        limite.anotar_acierto(ip)
         self.error_entrada = ""
         self.token = token
         return rx.redirect("/")

@@ -4,6 +4,7 @@ package com.tilth.mobile
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private var offline by mutableStateOf(false)
     private var message by mutableStateOf("")
     private var busy by mutableStateOf(false)
+    private var loginCooldown by mutableStateOf<LoginCooldown?>(null)
     private var refreshInProgress = false
     private var pushToken: String? = null
     private var pushRegistered = false
@@ -52,6 +54,10 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        savedInstanceState?.getString("login_retry_server")?.let { server ->
+            loginCooldown = LoginCooldown(server, savedInstanceState.getLong("login_retry_until"))
+                .takeIf { it.remainingSeconds() > 0 }
+        }
         store = LocalData(this)
         login = store.login()
         if (login != null) dashboard = store.snapshot()
@@ -102,7 +108,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         else -> LoginScreen(
-                            store.server, busy, message, ::signIn,
+                            store.server, busy, message, loginCooldown, ::signIn,
                             if (BuildConfig.DEBUG) ::openDemo else null,
                         )
                     }
@@ -119,6 +125,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        loginCooldown?.takeIf { it.remainingSeconds() > 0 }?.let {
+            outState.putString("login_retry_server", it.server)
+            outState.putLong("login_retry_until", it.untilElapsedMs)
+        }
+        super.onSaveInstanceState(outState)
+    }
+
     private fun openDemo() {
         if (!BuildConfig.DEBUG || busy) return
         runCatching {
@@ -133,8 +147,17 @@ class MainActivity : ComponentActivity() {
 
     private fun signIn(address: String, username: String, password: String) = launchAction {
         val server = serverAddress(address)
-        val response = TilthApi(server).request("/auth/login", "POST",
-            JSONObject().put("username", username.trim()).put("password", password)) as JSONObject
+        if (loginCooldown?.let { it.server == server && it.remainingSeconds() > 0 } == true) return@launchAction
+        val response = try {
+            TilthApi(server).request("/auth/login", "POST",
+                JSONObject().put("username", username.trim()).put("password", password)) as JSONObject
+        } catch (error: ApiError) {
+            if (error.status != 429) throw error
+            val wait = error.retryAfterSeconds ?: 30L
+            loginCooldown = LoginCooldown(server, SystemClock.elapsedRealtime() + wait * 1000)
+            return@launchAction
+        }
+        if (loginCooldown?.server == server) loginCooldown = null
         val session = Login(server, username.trim(), response.getString("access_token"), response.getString("role"))
         if (session.role in listOf("simulator", "device")) throw IllegalArgumentException("Usa una cuenta personal de Tilth.")
         store.clear()
