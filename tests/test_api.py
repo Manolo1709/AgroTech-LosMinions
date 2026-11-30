@@ -840,3 +840,122 @@ def test_siempre_queda_un_administrador(client):
     yo = next(u for u in users if u["username"] == "admin")
     assert client.delete(f"/api/users/{yo['id']}", headers=admin).status_code == 409
     assert client.patch(f"/api/users/{yo['id']}", json={"role": "tecnico"}, headers=admin).status_code == 409
+
+
+def _base_en_disco(tmp_path, monkeypatch):
+    import sqlite3
+
+    from backend import config
+
+    ruta = tmp_path / "real.db"
+    con = sqlite3.connect(ruta)
+    con.execute("create table t (v integer)")
+    con.execute("insert into t values (42)")
+    con.commit()
+    con.close()
+    monkeypatch.setattr(config, "DATABASE_URL", f"sqlite:///{ruta}")
+    return ruta
+
+
+def test_copias_de_seguridad(client, auth, tmp_path, monkeypatch):
+    import gzip
+    import sqlite3
+
+    _base_en_disco(tmp_path, monkeypatch)
+    assert client.get("/api/backups").status_code == 401
+    assert client.get("/api/backups", headers=auth).status_code == 403
+    admin = _admin(client)
+    assert client.get("/api/backups", headers=admin).json() == []
+    r = client.post("/api/backups", headers=admin)
+    assert r.status_code == 201 and r.json()["name"].endswith(".db.gz")
+    nombre = r.json()["name"]
+    # La copia se puede descargar y contiene los datos.
+    d = client.get(f"/api/backups/{nombre}", headers=admin)
+    assert d.status_code == 200
+    restaurada = tmp_path / "restaurada.db"
+    restaurada.write_bytes(gzip.decompress(d.content))
+    assert sqlite3.connect(restaurada).execute("select v from t").fetchone() == (42,)
+    # Nada de rutas ni de nombres ajenos.
+    assert client.get("/api/backups/..%2Freal.db", headers=admin).status_code == 404
+    assert client.get("/api/backups/otro.txt", headers=admin).status_code == 404
+
+
+def test_las_copias_antiguas_se_borran(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from backend import config, copias
+
+    _base_en_disco(tmp_path, monkeypatch)
+    monkeypatch.setattr(config, "BACKUP_KEEP", 3)
+    t0 = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    for i in range(5):
+        copias.crear(t0 + timedelta(days=i))
+    nombres = [c["name"] for c in copias.listar()]
+    assert nombres == ["tilth-20261105-000000.db.gz", "tilth-20261104-000000.db.gz", "tilth-20261103-000000.db.gz"]
+
+
+def test_cuando_toca_la_copia_automatica(tmp_path, monkeypatch):
+    import os
+    import time
+
+    from backend import config, copias
+
+    _base_en_disco(tmp_path, monkeypatch)
+    monkeypatch.setattr(config, "BACKUP_HOURS", 24)
+    assert copias.toca_copia()  # no hay ninguna
+    p = copias.crear()
+    assert not copias.toca_copia()
+    os.utime(p, (time.time() - 25 * 3600,) * 2)
+    assert copias.toca_copia()
+
+
+def test_copias_con_otra_base_de_datos(client, monkeypatch):
+    from backend import config
+
+    monkeypatch.setattr(config, "DATABASE_URL", "postgresql+psycopg://u:p@h/d")
+    assert client.post("/api/backups", headers=_admin(client)).status_code == 501
+
+
+def test_avisos_por_telegram(client, auth, monkeypatch):
+    from backend import config, notificar
+
+    enviados = []
+    monkeypatch.setattr(notificar.httpx, "post", lambda url, json, timeout: enviados.append((url, json)))
+    # Sin configurar no se manda nada.
+    monkeypatch.setattr(config, "TELEGRAM_TOKEN", "")
+    client.post("/api/sensors/hs001/data", json={"value": 3}, headers=auth)
+    assert enviados == []
+    # Configurado: un aviso nuevo sale una sola vez.
+    monkeypatch.setattr(config, "TELEGRAM_TOKEN", "123:abc")
+    monkeypatch.setattr(config, "TELEGRAM_CHAT", "42")
+    monkeypatch.setattr(notificar.threading.Thread, "start", lambda self: self.run())
+    client.post("/api/sensors/hs002/data", json={"value": 3}, headers=auth)
+    client.post("/api/sensors/hs002/data", json={"value": 2}, headers=auth)  # mismo aviso, ya abierto
+    assert len(enviados) == 1
+    assert enviados[0][0].startswith("https://api.telegram.org/bot123:abc/") and enviados[0][1]["chat_id"] == "42"
+    assert "Almendros" in enviados[0][1]["text"]
+
+
+def test_un_fallo_de_telegram_no_rompe_la_lectura(client, auth, monkeypatch):
+    from backend import config, notificar
+
+    def cae(*a, **k):
+        raise RuntimeError("sin red")
+
+    monkeypatch.setattr(notificar.httpx, "post", cae)
+    monkeypatch.setattr(config, "TELEGRAM_TOKEN", "123:abc")
+    monkeypatch.setattr(config, "TELEGRAM_CHAT", "42")
+    monkeypatch.setattr(notificar.threading.Thread, "start", lambda self: self.run())
+    assert client.post("/api/sensors/hs001/data", json={"value": 3}, headers=auth).status_code == 201
+
+
+def test_marcar_todos_los_avisos(client, auth):
+    client.post("/api/sensors/hs001/data", json={"value": 3}, headers=auth)
+    client.post("/api/sensors/hs002/data", json={"value": 3}, headers=auth)
+    assert len(client.get("/api/alerts?acknowledged=false").json()) == 2
+    # Solo los de una parcela
+    assert client.post("/api/alerts/ack-all?parcel_id=1", headers=auth).json() == {"acknowledged": 1}
+    assert len(client.get("/api/alerts?acknowledged=false").json()) == 1
+    assert client.post("/api/alerts/ack-all", headers=auth).json() == {"acknowledged": 1}
+    assert client.get("/api/alerts?acknowledged=false").json() == []
+    assert client.post("/api/alerts/ack-all").status_code == 401

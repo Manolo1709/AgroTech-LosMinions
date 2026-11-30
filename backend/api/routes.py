@@ -265,6 +265,20 @@ def list_alerts(
     return [services.alert_out(a, sensor) for a, sensor in session.exec(q)]
 
 
+@router.post("/alerts/ack-all", tags=["alertas"])
+def ack_all_alerts(parcel_id: Optional[int] = None, session: Session = Depends(get_session), _user: User = Depends(writer)):
+    """Marca como vistos todos los avisos abiertos (o los de una parcela)."""
+    q = select(Alert).where(Alert.acknowledged == False)  # noqa: E712
+    if parcel_id is not None:
+        q = q.where(Alert.sensor_id.in_(select(Sensor.id).where(Sensor.parcel_id == parcel_id)))
+    abiertos = session.exec(q).all()
+    for a in abiertos:
+        a.acknowledged = True
+        session.add(a)
+    session.commit()
+    return {"acknowledged": len(abiertos)}
+
+
 @router.post("/alerts/{alert_id}/ack", response_model=AlertOut, tags=["alertas"])
 def ack_alert(alert_id: int, session: Session = Depends(get_session), _user: User = Depends(writer)):
     alert = session.get(Alert, alert_id)

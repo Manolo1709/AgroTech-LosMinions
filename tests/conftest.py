@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine
 
-from backend import db, limite
+from backend import config, db, limite
 from backend.api import create_api
 from backend.seed import seed
 
@@ -17,6 +17,13 @@ def limite_limpio():
     limite._fallos.clear()
     yield
     limite._fallos.clear()
+
+
+@pytest.fixture(autouse=True)
+def sin_copias_automaticas(monkeypatch, tmp_path):
+    # Los tests no deben hacer copias de la base de datos real ni dejar carpetas sueltas.
+    monkeypatch.setattr(config, "BACKUP_HOURS", 0)
+    monkeypatch.setattr(config, "BACKUP_DIR", str(tmp_path / "copias"))
 
 
 @pytest.fixture()
