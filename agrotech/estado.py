@@ -84,6 +84,12 @@ class Panel(rx.State):
         return bool(payload and payload.get("role") == "admin")
 
     @rx.var
+    def puede_editar(self) -> bool:
+        """Admin y técnico pueden cerrar avisos; el agricultor solo consulta."""
+        payload = decode_token(self.token) if self.token else None
+        return bool(payload and payload.get("role") in ("admin", "tecnico"))
+
+    @rx.var
     def hay_avisos(self) -> bool:
         return len(self.avisos) > 0
 
@@ -170,6 +176,8 @@ class Panel(rx.State):
     def reconocer(self, aviso_id: int):
         if not self.con_sesion:
             return ir_a_entrar()
+        if not self.puede_editar:
+            return
         with Session(db.engine) as session:
             alerta = session.get(Alert, aviso_id)
             if alerta is not None:

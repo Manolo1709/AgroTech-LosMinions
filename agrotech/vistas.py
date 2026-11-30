@@ -339,7 +339,7 @@ def aviso(a: datos.Aviso) -> rx.Component:
         ),
         rx.text(a["mensaje"], style={"color": COLOR["bruma_muted"], "font_size": "0.9375rem", "margin_top": "0.5rem"}),
         rx.cond(
-            Panel.con_sesion,
+            Panel.puede_editar,
             rx.button(
                 "Marcar como vista",
                 on_click=Panel.reconocer(a["id"]),

@@ -806,3 +806,37 @@ def test_el_diario_incluye_los_avisos(client, auth):
     client.post("/api/sensors/hs001/data", json={"value": 3}, headers=auth)
     log = client.get("/api/parcels/1/log").json()
     assert any(e["kind"] == "alerta" for e in log)
+
+
+def test_gestion_de_usuarios(client, auth):
+    admin = _admin(client)
+    assert client.get("/api/users").status_code == 401
+    assert client.get("/api/users", headers=auth).status_code == 403  # un técnico no gestiona usuarios
+    r = client.post("/api/users", json={"username": " Campo.Norte ", "password": "clave-segura", "role": "agricultor"}, headers=admin)
+    assert r.status_code == 201 and r.json()["username"] == "campo.norte"
+    uid = r.json()["id"]
+    assert client.post("/api/users", json={"username": "campo.norte", "password": "clave-segura"}, headers=admin).status_code == 409
+    assert client.post("/api/users", json={"username": "x", "password": "clave-segura"}, headers=admin).status_code == 422
+    assert client.post("/api/users", json={"username": "otro", "password": "corta"}, headers=admin).status_code == 422
+    assert client.post("/api/users", json={"username": "otro", "password": "clave-segura", "role": "root"}, headers=admin).status_code == 422
+    # El agricultor entra, consulta, pero no escribe.
+    t = client.post("/api/auth/login", json={"username": "campo.norte", "password": "clave-segura"}).json()["access_token"]
+    agri = {"Authorization": f"Bearer {t}"}
+    assert client.get("/api/dashboard", headers=agri).status_code == 200
+    assert client.post("/api/sensors/hs001/data", json={"value": 30}, headers=agri).status_code == 403
+    assert client.post("/api/parcels/1/log", json={"kind": "nota", "text": "x"}, headers=agri).status_code == 403
+    assert client.post("/api/alerts/1/ack", headers=agri).status_code == 403
+    # Cambio de rol y de contraseña.
+    assert client.patch(f"/api/users/{uid}", json={"role": "tecnico", "password": "otra-clave-1"}, headers=admin).json()["role"] == "tecnico"
+    assert client.post("/api/auth/login", json={"username": "campo.norte", "password": "clave-segura"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "campo.norte", "password": "otra-clave-1"}).status_code == 200
+    assert client.delete(f"/api/users/{uid}", headers=admin).status_code == 204
+    assert client.delete(f"/api/users/{uid}", headers=admin).status_code == 404
+
+
+def test_siempre_queda_un_administrador(client):
+    admin = _admin(client)
+    users = client.get("/api/users", headers=admin).json()
+    yo = next(u for u in users if u["username"] == "admin")
+    assert client.delete(f"/api/users/{yo['id']}", headers=admin).status_code == 409
+    assert client.patch(f"/api/users/{yo['id']}", json={"role": "tecnico"}, headers=admin).status_code == 409
