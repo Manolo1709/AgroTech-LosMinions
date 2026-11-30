@@ -46,7 +46,7 @@
   var COLOR = { LOW: "#e0553c", HIGH: "#e0553c", CAIDO: "#9a8ad6" };
   var el = function (i) { return document.getElementById(i); };
   var avisos = [], nombres = {};
-  function token() { try { var t = localStorage.getItem("tilth_token"); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+  function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
   function cab(extra) { var h = extra || {}; if (token()) h.Authorization = "Bearer " + token(); return h; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function norm(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }

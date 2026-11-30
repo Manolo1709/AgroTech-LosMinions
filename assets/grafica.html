@@ -103,7 +103,7 @@
 
   function cabeceras() {
     var h = {};
-    try { var t = localStorage.getItem("tilth_token"); if (t) h.Authorization = "Bearer " + JSON.parse(t); } catch (e) {}
+    try { var t = localStorage.getItem("tilth_token"); if (t) { var v = t; try { var j = JSON.parse(t); if (typeof j === "string") v = j; } catch (e2) {} h.Authorization = "Bearer " + v; } } catch (e) {}
     return h;
   }
 

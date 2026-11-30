@@ -30,7 +30,7 @@
   var params = new URLSearchParams(location.search), id = params.get("parcel");
   var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
   var foto = document.getElementById("foto"), msg = document.getElementById("msg");
-  function token() { try { var t = localStorage.getItem("tilth_token"); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+  function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
   function aviso(t) { msg.textContent = t; msg.style.display = t ? "block" : "none"; }
   function recargar() { foto.src = API + "/parcels/" + encodeURIComponent(id) + "/photo?v=" + Date.now(); }
   function cab(extra) { var h = extra || {}; if (token()) h.Authorization = "Bearer " + token(); return h; }

@@ -46,7 +46,7 @@
   var el = function (i) { return document.getElementById(i); };
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function num(v, d) { return v == null ? "—" : (+v).toLocaleString("es-ES", { maximumFractionDigits: d == null ? 1 : d }); }
-  function cab() { var h = {}; try { var t = localStorage.getItem("tilth_token"); if (t) h.Authorization = "Bearer " + JSON.parse(t); } catch (e) {} return h; }
+  function cab() { var h = {}; try { var t = localStorage.getItem("tilth_token"); if (t) { var v = t; try { var j = JSON.parse(t); if (typeof j === "string") v = j; } catch (e2) {} h.Authorization = "Bearer " + v; } } catch (e) {} return h; }
   function avisa(t) { var a = el("aviso"); a.textContent = t; a.style.display = t ? "block" : "none"; }
 
   var RASTER = {

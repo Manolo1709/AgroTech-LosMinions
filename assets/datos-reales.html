@@ -28,10 +28,11 @@
   var params = new URLSearchParams(location.search);
   var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
   var msg = document.getElementById("msg"), estado = document.getElementById("estado"), bc = document.getElementById("crear"), bb = document.getElementById("borrar");
-  function token() { try { var t = localStorage.getItem("tilth_token"); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+  function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
   function llamar(metodo) {
     return fetch(API + "/datos-reales", { method: metodo, headers: { Authorization: "Bearer " + token() } }).then(function (r) {
-      if (r.status === 401 || r.status === 403) throw new Error("Solo un administrador puede hacer esto.");
+      if (r.status === 401) throw new Error("Tu sesión ha caducado o no se ha leído: pulsa Salir, vuelve a entrar y prueba otra vez (error 401).");
+      if (r.status === 403) throw new Error("Este usuario no es administrador (error 403).");
       if (!r.ok) return r.json().then(function (e) { throw new Error(e.detail || "No se pudo hacer."); });
       return r.json();
     });
