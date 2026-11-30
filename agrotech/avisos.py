@@ -22,7 +22,7 @@ def pagina() -> rx.Component:
             ),
             rx.box(
                 rx.el.iframe(
-                    src=ruta("/avisos.html"),
+                    src=ruta("/lista-avisos.html"),
                     title="Avisos de las parcelas",
                     style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
                 ),

@@ -55,7 +55,7 @@ def pagina_3d() -> rx.Component:
     return _pagina(
         "Mapa 3D",
         "Cada parcela es un volumen: cuanto más alta, más húmedo está el suelo. El color es su estado.",
-        "/mapa-3d.html",
+        "/vista-3d.html",
         "← Mapa normal",
         "/mapa",
     )
