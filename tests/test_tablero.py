@@ -222,3 +222,19 @@ def test_ficha_sin_tiempo_o_inexistente(session, monkeypatch):
     f = datos.ficha(session, 2)
     assert f["existe"] and not f["hay_tiempo"] and f["dias"] == []  # la ficha sale igual
     assert datos.ficha(session, 99)["existe"] is False and datos.ficha(session, 0)["existe"] is False
+
+
+def test_los_recursos_estaticos_no_se_llaman_como_una_ruta():
+    """Reflex exporta cada ruta como <ruta>.html y pisaría un recurso con el mismo nombre (da 404 en el iframe)."""
+    import re
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent
+    rutas = set()
+    for f in (raiz / "agrotech" / "agrotech.py").read_text().splitlines():
+        m = re.search(r'route="/([^"/\[]*)', f)
+        if m and m.group(1):
+            rutas.add(m.group(1))
+    assert {"gestion", "mapa", "avisos"} <= rutas
+    choques = [p.name for p in (raiz / "assets").glob("*.html") if p.stem in rutas]
+    assert choques == []

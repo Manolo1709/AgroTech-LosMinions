@@ -344,7 +344,7 @@ def _mapa(consulta="") -> rx.Component:
     """Mapa para marcar la parcela. Escribe lat, lon, polygon y area en los campos de su formulario."""
     return rx.box(
         rx.el.iframe(
-            src=ruta("/mapa.html?") + consulta,
+            src=ruta("/editor-contorno.html?") + consulta,
             title="Mapa para marcar la parcela",
             loading="lazy",
             style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
