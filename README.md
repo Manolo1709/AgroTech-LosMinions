@@ -61,7 +61,7 @@ python3 -m http.server 8080
 - [GSAP 3.12 + ScrollTrigger](https://gsap.com/) para las animaciones de scroll
 - [Lenis 1.3](https://lenis.darkroom.engineering/) (MIT) para el scroll suave. Si el sistema pide reducir el movimiento, no se usa
 - [three.js r128](https://threejs.org/) para la maqueta 3D (todo el modelado está hecho en código, sin modelos externos)
-- Google Fonts: Inter (titulares, cifras y texto; en cursiva fina para lo que "piensa" el suelo) y Bricolage Grotesque (botones, etiquetas y datos, en minúsculas normales)
+- Google Fonts: Inter (titulares, cifras y texto; en cursiva fina para lo que "piensa" el suelo) y JetBrains Mono (botones, etiquetas y datos)
 
 ### Ajustes rápidos (en `index.html`)
 
@@ -98,7 +98,7 @@ La guía completa para el frontend está en [`marca/DESIGN.md`](marca/DESIGN.md)
 | Río | `#4fa3c7` | Agua en los datos (encharcado, balsa, acequias) |
 | Seco | `#e5734a` | Alertas |
 
-Tipografías: **Inter** (titulares en peso 400, cifras y texto; el logotipo es Inter Display Medium) y **Bricolage Grotesque** (botones, etiquetas y datos, en minúsculas normales). Todo plano, sin sombras y con esquinas de 3,6px.
+Tipografías: **Inter** (titulares en peso 400, cifras y texto; el logotipo es Inter Display Medium) y **JetBrains Mono** (botones, etiquetas y datos). Todo plano, sin sombras y con esquinas de 3,6px.
 
 ## Backend y app (Reflex + API)
 
@@ -157,6 +157,7 @@ Tests: `pytest`
 | `AGRO_SECRET_KEY`   | clave de desarrollo         | Firma de los tokens. **Cámbiala en producción** |
 | `AGRO_TOKEN_MINUTES`| `720`                       | Duración del token |
 | `AGRO_PUBLIC_READ`  | `1`                         | Si es `1`, las rutas GET no piden token |
+| `AGRO_STALE_MINUTES`| `30`                        | Minutos sin lecturas para dar un sensor por caído |
 
 ### API
 
@@ -170,6 +171,9 @@ Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). Las rutas que escriben
 | GET | `/api/parcels/{id}/sensors` | Sensores de una parcela |
 | POST | `/api/sensors/{sensor_id}/data` | Enviar una lectura (dispositivo o simulador) |
 | GET | `/api/sensors/{sensor_id}/data?from=&to=&limit=` | Histórico (más reciente primero) |
+| GET | `/api/parcels/{id}/series?from=&to=&points=&sensors=&weather=` | Todos los sensores de la parcela (y el tiempo exterior por horas) en una llamada, para una gráfica con zoom: el tramo se afina al acercar el rango. `to` puede ser futuro (previsión) |
+| GET | `/api/parcels/{id}/weather?days=7` | Previsión diaria de Open-Meteo en la posición de la parcela |
+| GET | `/api/parcels/{id}/irrigation` | Recomendación de riego (Open-Meteo + kc del cultivo + humedad del suelo): `decision` (`regar`, `esperar_lluvia`, `no_regar`, `sin_ubicacion`), `mm`, `litros_total`... |
 | POST | `/api/parcels` | **Admin.** Crea una parcela (`name`, `location`, `area_ha`, y opcionalmente `lat`, `lon`, `polygon` (el contorno, lista de `[lat, lon]`), `crop`, `soil_type`, `kc` e `indoor_cover`) |
 | PATCH | `/api/parcels/{id}` | **Admin.** Cambia solo los campos enviados |
 | DELETE | `/api/parcels/{id}` | **Admin.** Borra la parcela; 409 si aún tiene sensores |

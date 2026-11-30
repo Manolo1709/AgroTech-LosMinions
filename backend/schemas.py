@@ -10,6 +10,7 @@ from typing import Any, Optional
 from pydantic import BaseModel, Field, model_validator
 
 from backend.cultivos import SUELOS
+from backend.tiempo import HoraTiempo
 
 
 def iso(dt: datetime) -> str:
@@ -34,6 +35,7 @@ class ParcelOut(BaseModel):
     id: int
     name: str
     location: str
+    zone: str = ""
     area_ha: Optional[float] = None
     lat: Optional[float] = None
     lon: Optional[float] = None
@@ -81,6 +83,7 @@ def _check_polygon(polygon):
 class ParcelIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     location: str = Field("", max_length=120)
+    zone: str = Field("", max_length=60)
     area_ha: Optional[float] = Field(None, gt=0, le=100000)
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
@@ -105,6 +108,7 @@ class ParcelUpdate(BaseModel):
 
     name: Optional[str] = Field(None, min_length=1, max_length=80)
     location: Optional[str] = Field(None, max_length=120)
+    zone: Optional[str] = Field(None, max_length=60)
     area_ha: Optional[float] = Field(None, gt=0, le=100000)
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
@@ -253,12 +257,16 @@ class SensorSummary(BaseModel):
     range_high: Optional[float] = None
     delta: Optional[float] = None
     trend_text: str = ""
+    # True si el sensor lleva más de AGRO_STALE_MINUTES sin enviar lecturas.
+    stale: bool = False
+    minutes_since: Optional[int] = None
 
 
 class ParcelSummary(BaseModel):
     id: int
     name: str
     location: str
+    zone: str = ""
     area_ha: Optional[float] = None
     lat: Optional[float] = None
     lon: Optional[float] = None
@@ -273,3 +281,47 @@ class DashboardOut(BaseModel):
     generated_at: str
     parcels: list[ParcelSummary]
     open_alerts: list[AlertOut]
+
+
+class SeriesPoint(BaseModel):
+    t: str = Field(description="Centro del tramo, ISO 8601 UTC")
+    avg: float
+    min: float
+    max: float
+    n: int = Field(description="Lecturas en ese tramo")
+
+
+class SeriesSensor(BaseModel):
+    sensor_id: str
+    type: str
+    label: str
+    unit: str
+    threshold_low: Optional[float] = None
+    threshold_high: Optional[float] = None
+    range_low: Optional[float] = None
+    range_high: Optional[float] = None
+    points: list[SeriesPoint]
+
+
+class SeriesAlert(BaseModel):
+    t: str
+    sensor_id: str
+    type: str
+    title: str
+    message: str
+
+
+class SeriesOut(BaseModel):
+    """Todos los sensores de una parcela (y el tiempo exterior) para una sola gráfica."""
+
+    parcel_id: int
+    name: str
+    date_from: str
+    date_to: str
+    now: str
+    bucket_seconds: int = Field(description="Tamaño de cada tramo; baja al acercar el zoom")
+    series: list[SeriesSensor]
+    alerts: list[SeriesAlert]
+    # Tiempo exterior por horas (Open-Meteo). None si la parcela no tiene posición,
+    # el rango no lo cubre o el servicio no responde.
+    weather: Optional[list[HoraTiempo]] = None

@@ -38,6 +38,8 @@ PARCELS = [
     (6, "Finca del sur", 1.7, 36.7270, -3.6230, "chirimoyo", "franco_arenoso", False),
 ]
 LOCATION = "Costa Tropical (Granada)"
+# Zona (sitio) de cada parcela, para agruparlas. Son de ejemplo.
+ZONAS = {1: "Jaén", 2: "Granada", 3: "Costa Tropical", 4: "Granada", 5: "Jaén", 6: "Costa Tropical"}
 
 # Cada parcela lleva 3 sensores: temperatura (t), humedad del suelo (hs) y luz (l).
 # Ids: t001..t006, hs001..hs006, l001..l006 (el número es el de la parcela).
@@ -56,7 +58,7 @@ def seed(session: Session) -> None:
         if session.get(Parcel, pid) is None:
             session.add(
                 Parcel(
-                    id=pid, name=name, location=LOCATION, area_ha=area, lat=lat, lon=lon,
+                    id=pid, name=name, location=LOCATION, zone=ZONAS.get(pid, ""), area_ha=area, lat=lat, lon=lon,
                     crop=cultivo, soil_type=suelo, kc=kc_de(cultivo), indoor_cover=invernadero,
                 )
             )

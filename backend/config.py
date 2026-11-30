@@ -16,3 +16,6 @@ TOKEN_MINUTES = int(os.getenv("AGRO_TOKEN_MINUTES", "720"))
 
 # Si es "1", las rutas GET no exigen token (útil para la demo y el frontend).
 PUBLIC_READ = os.getenv("AGRO_PUBLIC_READ", "1") == "1"
+
+# Minutos sin lecturas a partir de los cuales un sensor se considera caído.
+STALE_MINUTES = int(os.getenv("AGRO_STALE_MINUTES", "30"))

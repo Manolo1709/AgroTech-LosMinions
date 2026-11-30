@@ -49,6 +49,22 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] `lat`, `lon` y `polygon` en la API de parcelas; las bases de datos antiguas reciben las columnas nuevas al arrancar
 - [x] `crop`, `soil_type`, `kc` e `indoor_cover` por parcela (datos para el modelo de riego), editables en `/gestion`
 
+## Hecho (rama `feature/riego-sensor-caido`)
+
+- [x] Sensor caído: si un sensor lleva `AGRO_STALE_MINUTES` (30 por defecto) sin enviar, se crea un aviso `CAIDO` ("Sensor sin señal"); se cierra solo cuando vuelve a llegar una lectura. La tarjeta muestra "Sin señal hace X"
+- [x] Recomendación de riego: `GET /api/parcels/{id}/irrigation` con la previsión de Open-Meteo (ET0 y lluvia a 3 días), el kc del cultivo y la humedad real del suelo. Se enseña en cada parcela del tablero
+
+## Hecho (rama `feature/buscador-zonas`)
+
+- [x] Zona (sitio) por parcela: Granada, Jaén… editable en `/gestion`, en la API (`zone`) y filtro por zonas en el tablero
+- [x] Buscador de fincas por nombre, ubicación, zona o cultivo (sin distinguir tildes)
+
+## Hecho (rama `feature/ficha-grafica`)
+
+- [x] Página `/parcela/<id>`: riego recomendado, el tiempo de 7 días, sensores y una gráfica con todos los datos de la parcela
+- [x] Gráfica interactiva (`assets/grafica.html`): varios sensores a la vez, cada uno a su escala, escala de tiempo (6 h, 24 h, 7 d, 30 d, con previsión), zoom por arrastre y rueda, desplazamiento, avisos marcados y tiempo exterior (temperatura y lluvia)
+- [x] `GET /api/parcels/{id}/series` agrupa en el servidor (SQL) para que acercar el zoom pida tramos más finos sin traer todas las lecturas
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
 - [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)
@@ -72,10 +88,8 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 
 ## Ideas si sobra tiempo (puntúan en innovación)
 
-- Recomendación de riego según humedad del suelo y previsión (API AEMET u Open-Meteo)
 - Avisos por Telegram o correo cuando salta una alerta
 - Exportar histórico a CSV
-- Detección de sensor caído (sin datos en X minutos → alerta)
 
 ## Decisiones abiertas
 
