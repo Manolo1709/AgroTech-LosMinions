@@ -12,6 +12,7 @@ import json
 
 from sqlmodel import Session, delete, func, select
 
+from backend import fotos
 from backend.cultivos import kc_de
 from backend.models import Alert, Parcel, Sensor, SensorData
 from backend.schemas import ParcelIn, ParcelOut, ParcelUpdate, SensorIn, SensorUpdate
@@ -117,6 +118,7 @@ def delete_parcel(session: Session, parcel_id: int) -> None:
         raise ErrorGestion(409, "La parcela tiene sensores: bórralos antes")
     session.delete(p)
     session.commit()
+    fotos.borrar(parcel_id)
 
 
 # --- Sensores y umbrales -----------------------------------------------------

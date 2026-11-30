@@ -19,3 +19,7 @@ PUBLIC_READ = os.getenv("AGRO_PUBLIC_READ", "1") == "1"
 
 # Minutos sin lecturas a partir de los cuales un sensor se considera caído.
 STALE_MINUTES = int(os.getenv("AGRO_STALE_MINUTES", "30"))
+
+# Carpeta donde se guardan las fotos de las fincas (en Docker, dentro del volumen de datos).
+FOTOS_DIR = os.getenv("AGRO_FOTOS_DIR", "fotos")
+FOTO_MAX_BYTES = 5 * 1024 * 1024

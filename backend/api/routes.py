@@ -6,10 +6,10 @@
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlmodel import Session, func, select
 
-from backend import limite, mapa, riego, services, tiempo
+from backend import fotos, limite, mapa, riego, services, tiempo
 from backend.mantenimiento import parcel_to_out
 from backend.api.deps import current_user, reader
 from backend.db import get_session
@@ -66,6 +66,19 @@ def list_parcels(session: Session = Depends(get_session), _=Depends(reader)):
     )
     parcels = session.exec(select(Parcel).order_by(Parcel.id)).all()
     return [parcel_to_out(p, counts.get(p.id, 0)) for p in parcels]
+
+
+@router.get("/parcels/{parcel_id}/photo", tags=["parcelas"], response_class=Response)
+def parcel_photo(parcel_id: int, session: Session = Depends(get_session)):
+    """Foto de la finca (o una ilustración si no tiene). Sin token para poder usarla en <img>."""
+    p = session.get(Parcel, parcel_id)
+    if p is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    cab = {"Cache-Control": "no-cache"}
+    f = fotos.leer(parcel_id)
+    if f is None:
+        return Response(fotos.ilustracion(p.crop, p.name), media_type="image/svg+xml", headers=cab)
+    return Response(f[0], media_type=f[1], headers={**cab, "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/parcels/{parcel_id}/sensors", response_model=list[SensorOut], tags=["parcelas"])
