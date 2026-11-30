@@ -23,3 +23,8 @@ STALE_MINUTES = int(os.getenv("AGRO_STALE_MINUTES", "30"))
 # Carpeta donde se guardan las fotos de las fincas (en Docker, dentro del volumen de datos).
 FOTOS_DIR = os.getenv("AGRO_FOTOS_DIR", "fotos")
 FOTO_MAX_BYTES = 5 * 1024 * 1024
+
+# Copias de seguridad de la base de datos (solo SQLite): carpeta, cuántas se guardan y cada cuántas horas se hace una sola.
+BACKUP_DIR = os.getenv("AGRO_BACKUP_DIR", "copias")
+BACKUP_KEEP = int(os.getenv("AGRO_BACKUP_KEEP", "14"))
+BACKUP_HOURS = float(os.getenv("AGRO_BACKUP_HOURS", "24"))

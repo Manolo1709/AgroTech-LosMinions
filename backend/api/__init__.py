@@ -7,19 +7,25 @@ Se puede ejecutar sola (`uvicorn backend.main:app`) o montada dentro de
 Reflex con `rx.App(api_transformer=create_api())`.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.api import gestion, routes, usuarios, ws
+from backend import copias as copias_bd
+from backend.api import copias, gestion, routes, usuarios, ws
 from backend.db import init_db
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    yield
+    tarea = asyncio.create_task(copias_bd.vigilar())
+    try:
+        yield
+    finally:
+        tarea.cancel()
 
 
 def create_api() -> FastAPI:
@@ -33,5 +39,6 @@ def create_api() -> FastAPI:
     app.include_router(routes.router)
     app.include_router(gestion.router)
     app.include_router(usuarios.router)
+    app.include_router(copias.router)
     app.include_router(ws.router)
     return app
