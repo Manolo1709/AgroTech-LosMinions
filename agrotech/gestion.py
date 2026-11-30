@@ -102,6 +102,7 @@ class Gestion(Panel):
                 ParcelIn(
                     name=f.get("nombre", ""),
                     location=f.get("ubicacion", ""),
+                    zone=str(f.get("zona") or ""),
                     area_ha=_numero(f.get("area", ""), "Hectáreas"),
                     lat=_numero(f.get("lat", ""), "Latitud"),
                     lon=_numero(f.get("lon", ""), "Longitud"),
@@ -124,6 +125,7 @@ class Gestion(Panel):
                 s,
                 parcela_id,
                 ParcelUpdate(
+                    zone=str(f.get("zona") or ""),
                     crop=str(f.get("cultivo") or "") or None,
                     soil_type=str(f.get("suelo") or "") or None,
                     kc=_numero(f.get("kc", ""), "kc"),
@@ -386,10 +388,11 @@ _OPCIONES_CULTIVO = {k: v[0] for k, v in CULTIVOS.items()}
 
 def _cultivo_parcela(p: datos.FilaParcela) -> rx.Component:
     return rx.el.details(
-        rx.el.summary("Cultivo y suelo", style={**_etiqueta, "cursor": "pointer", "padding": "0.5rem 0"}),
+        rx.el.summary("Zona, cultivo y suelo", style={**_etiqueta, "cursor": "pointer", "padding": "0.5rem 0"}),
         rx.form(
             rx.el.input(name="id", type="hidden", value=p["id"].to_string()),
             rx.flex(
+                _campo("zona", "Zona (p. ej. Granada)", p["zona"], "12rem"),
                 _selector("cultivo", "Cultivo", _OPCIONES_CULTIVO, p["cultivo"]),
                 _selector("suelo", "Tipo de suelo", SUELOS, p["suelo"]),
                 _campo("kc", "kc (coef. de cultivo)", p["kc"], "9rem"),
@@ -448,6 +451,7 @@ def _nueva_parcela() -> rx.Component:
         rx.flex(
             _campo("nombre", "Nombre", requerido=True, ancho="14rem"),
             _campo("ubicacion", "Ubicación (texto)", ancho="16rem"),
+            _campo("zona", "Zona (p. ej. Granada)", ancho="12rem"),
             _campo("area", "Hectáreas", ancho="8rem"),
             _selector("cultivo", "Cultivo", _OPCIONES_CULTIVO, "aguacate"),
             _selector("suelo", "Tipo de suelo", SUELOS, "franco_arenoso"),

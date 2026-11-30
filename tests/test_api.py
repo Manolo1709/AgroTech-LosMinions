@@ -553,3 +553,20 @@ def test_riego_la_previsión_se_guarda(client, auth, previsiones, monkeypatch):
     client.get("/api/parcels/1/irrigation")
     client.get("/api/parcels/1/irrigation")
     assert len(llamadas) == 1
+
+
+# --- Zonas -------------------------------------------------------------------
+
+
+def test_zona_de_la_parcela(client, auth):
+    admin = {"Authorization": "Bearer " + client.post("/api/auth/login", json={"username": "admin", "password": "admin123"}).json()["access_token"]}
+    parcelas = {p["name"]: p for p in client.get("/api/parcels").json()}
+    assert parcelas["Olivar"]["zone"] == "Jaén"
+    r = client.post("/api/parcels", json={"name": "Nueva", "zone": "  Almería "}, headers=admin)
+    assert r.status_code == 201 and r.json()["zone"] == "Almería"
+    r = client.patch(f"/api/parcels/{r.json()['id']}", json={"zone": "Jaén"}, headers=admin)
+    assert r.json()["zone"] == "Jaén"
+    assert client.patch("/api/parcels/1", json={"zone": None}, headers=admin).json()["zone"] == "Jaén"  # null no borra
+    assert client.patch("/api/parcels/1", json={"zone": ""}, headers=admin).json()["zone"] == ""
+    zonas = {p["name"]: p["zone"] for p in client.get("/api/dashboard").json()["parcels"]}
+    assert zonas["Almendros"] == "Granada"

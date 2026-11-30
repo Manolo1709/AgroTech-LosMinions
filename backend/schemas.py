@@ -34,6 +34,7 @@ class ParcelOut(BaseModel):
     id: int
     name: str
     location: str
+    zone: str = ""
     area_ha: Optional[float] = None
     lat: Optional[float] = None
     lon: Optional[float] = None
@@ -81,6 +82,7 @@ def _check_polygon(polygon):
 class ParcelIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     location: str = Field("", max_length=120)
+    zone: str = Field("", max_length=60)
     area_ha: Optional[float] = Field(None, gt=0, le=100000)
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
@@ -105,6 +107,7 @@ class ParcelUpdate(BaseModel):
 
     name: Optional[str] = Field(None, min_length=1, max_length=80)
     location: Optional[str] = Field(None, max_length=120)
+    zone: Optional[str] = Field(None, max_length=60)
     area_ha: Optional[float] = Field(None, gt=0, le=100000)
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
@@ -262,6 +265,7 @@ class ParcelSummary(BaseModel):
     id: int
     name: str
     location: str
+    zone: str = ""
     area_ha: Optional[float] = None
     lat: Optional[float] = None
     lon: Optional[float] = None

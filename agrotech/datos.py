@@ -8,6 +8,7 @@ diccionarios sencillos (TypedDict) con los textos ya formateados.
 """
 
 from datetime import datetime, timedelta, timezone
+import unicodedata
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 from typing import Optional, TypedDict
@@ -53,6 +54,8 @@ class TarjetaParcela(TypedDict):
     id: str
     nombre: str
     meta: str
+    zona: str  # "" si no tiene
+    busqueda: str  # texto en minúsculas y sin tildes para el buscador
     estado: str
     estado_texto: str
     color: str  # color del estado sobre fondo oscuro
@@ -79,6 +82,12 @@ class Tablero(TypedDict):
     n_vigilar: int
     n_alerta: int
     n_sin_datos: int
+
+
+def normalizar(texto_libre: str) -> str:
+    """Minúsculas y sin tildes, para comparar lo que se escribe en el buscador."""
+    sin = unicodedata.normalize("NFD", texto_libre or "")
+    return "".join(c for c in sin if unicodedata.category(c) != "Mn").lower().strip()
 
 
 def valor_y_unidad(sensor: Sensor, valor: float) -> tuple[str, str]:
@@ -184,6 +193,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
             cuentas[t["estado"]] += 1
         peor = max((t["estado"] for t in tarjetas), key=lambda e: GRAVEDAD[e], default="sin_datos")
         area = f"{texto.fmt(p.area_ha)} ha · " if p.area_ha else ""
+        cultivo = CULTIVOS.get(p.crop, (p.crop.capitalize(), 0))[0]
         r_titulo = r_detalle = ""
         r_color = COLOR["bruma_muted"]
         if con_riego:
@@ -200,6 +210,8 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
                 "id": str(p.id),
                 "nombre": p.name,
                 "meta": f"{area}{p.location}",
+                "zona": p.zone,
+                "busqueda": normalizar(f"{p.name} {p.location} {p.zone} {cultivo}"),
                 "estado": peor,
                 "estado_texto": texto.estado_texto(peor, "", None) if peor != "alerta" else "En alerta",
                 "color": COLOR_OSCURO[peor],
@@ -257,6 +269,7 @@ class FilaParcela(TypedDict):
     id: int
     nombre: str
     ubicacion: str
+    zona: str
     area: str
     lat: str
     lon: str
@@ -304,6 +317,7 @@ def gestion(session: Session) -> list[FilaParcela]:
                 id=p.id,
                 nombre=p.name,
                 ubicacion=p.location,
+                zona=p.zone,
                 area=_num(p.area_ha),
                 lat=_num(p.lat),
                 lon=_num(p.lon),

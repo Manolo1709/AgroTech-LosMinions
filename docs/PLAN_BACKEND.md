@@ -54,6 +54,11 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 - [x] Sensor caído: si un sensor lleva `AGRO_STALE_MINUTES` (30 por defecto) sin enviar, se crea un aviso `CAIDO` ("Sensor sin señal"); se cierra solo cuando vuelve a llegar una lectura. La tarjeta muestra "Sin señal hace X"
 - [x] Recomendación de riego: `GET /api/parcels/{id}/irrigation` con la previsión de Open-Meteo (ET0 y lluvia a 3 días), el kc del cultivo y la humedad real del suelo. Se enseña en cada parcela del tablero
 
+## Hecho (rama `feature/buscador-zonas`)
+
+- [x] Zona (sitio) por parcela: Granada, Jaén… editable en `/gestion`, en la API (`zone`) y filtro por zonas en el tablero
+- [x] Buscador de fincas por nombre, ubicación, zona o cultivo (sin distinguir tildes)
+
 ## Semana 1 (19–25 nov): cerrar lo básico con el equipo de interfaz
 
 - [x] `feature/ci` · GitHub Actions que pase `pytest` en cada PR (incluido en PR #1)

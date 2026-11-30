@@ -166,3 +166,25 @@ def test_tablero_con_riego(session, monkeypatch):
     assert olivar["riego_titulo"].startswith("Regar hoy · ")
     # Sin pedirlo, el tablero no consulta el tiempo.
     assert datos.tablero(session)["parcelas"][0]["riego_titulo"] == ""
+
+
+def test_buscador_y_zonas(session):
+    from agrotech.estado import Panel
+
+    assert datos.normalizar("  Jaén  Olivar ") == "jaen  olivar"
+    t = datos.tablero(session)
+    por_nombre = {p["nombre"]: p for p in t["parcelas"]}
+    assert por_nombre["Olivar"]["zona"] == "Jaén"
+    assert "jaen" in por_nombre["Olivar"]["busqueda"] and "olivo" in por_nombre["Olivar"]["busqueda"]
+    assert "aguacate" in por_nombre["Aguacates"]["busqueda"]
+    # Lo que hace el buscador: todas las palabras deben estar.
+    def buscar(q, zona="todas"):
+        palabras = datos.normalizar(q).split()
+        return [
+            p["nombre"] for p in t["parcelas"]
+            if (zona == "todas" or p["zona"] == zona) and all(w in p["busqueda"] for w in palabras)
+        ]
+    assert buscar("jaén") == ["Olivar", "Tierra labrada"]
+    assert buscar("granada maiz") == ["Maíz"]
+    assert buscar("") == [p["nombre"] for p in t["parcelas"]]
+    assert buscar("olivo", zona="Granada") == []
