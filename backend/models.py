@@ -6,6 +6,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 
+from sqlalchemy import Index
 from sqlmodel import Field, SQLModel
 
 
@@ -93,6 +94,9 @@ class ScheduledIrrigation(SQLModel, table=True):
 
 class SensorData(SQLModel, table=True):
     __tablename__ = "sensor_data"
+    # Las consultas son "lecturas de ESTE sensor ordenadas por hora": sin este índice conjunto la base
+    # tiene que ordenar todas las lecturas del sensor (cientos de miles) cada vez.
+    __table_args__ = (Index("ix_sensor_data_sensor_ts", "sensor_id", "timestamp"),)
 
     id: Optional[int] = Field(default=None, primary_key=True)
     sensor_id: str = Field(foreign_key="sensors.id", index=True)

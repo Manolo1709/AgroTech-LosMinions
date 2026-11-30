@@ -1019,3 +1019,19 @@ def test_cancelar_un_riego_y_el_agricultor_no_programa(client, auth):
     client.post("/api/users", json={"username": "agri1", "password": "clave-segura", "role": "agricultor"}, headers=admin)
     t = client.post("/api/auth/login", json={"username": "agri1", "password": "clave-segura"}).json()["access_token"]
     assert client.post("/api/parcels/2/irrigations", json={"start": _en(3), "mm": 6}, headers={"Authorization": f"Bearer {t}"}).status_code == 403
+
+
+def test_una_base_antigua_recibe_el_indice_de_lecturas():
+    from sqlalchemy import inspect, text
+    from sqlalchemy.pool import StaticPool
+    from sqlmodel import create_engine
+
+    from backend import db
+
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    db.init_db(eng)
+    with eng.begin() as c:
+        c.execute(text("drop index ix_sensor_data_sensor_ts"))
+    assert "ix_sensor_data_sensor_ts" not in {i["name"] for i in inspect(eng).get_indexes("sensor_data")}
+    db.init_db(eng)
+    assert "ix_sensor_data_sensor_ts" in {i["name"] for i in inspect(eng).get_indexes("sensor_data")}

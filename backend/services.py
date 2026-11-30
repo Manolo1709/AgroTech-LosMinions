@@ -119,27 +119,29 @@ def trend(
     """Últimas `hours` horas del sensor, agrupadas en 12 puntos, y cuánto ha cambiado."""
     end = to_utc(until) if until else datetime.now(timezone.utc)
     start = end - timedelta(hours=hours)
-    rows = session.exec(
-        select(SensorData)
-        .where(
-            SensorData.sensor_id == sensor.id,
-            SensorData.timestamp >= start,
-            SensorData.timestamp <= end,
-        )
-        .order_by(col(SensorData.timestamp).asc(), col(SensorData.id).asc())
-    ).all()
+    dentro = (SensorData.sensor_id == sensor.id, SensorData.timestamp >= start, SensorData.timestamp <= end)
 
+    # Se agrupa en la base de datos: con un sensor que manda cada pocos segundos, traer todas las filas
+    # de 6 h (miles) para promediarlas en Python era lo que más tardaba.
     width = (end - start) / TREND_BUCKETS
-    buckets: dict[int, list[float]] = {}
-    for r in rows:
-        i = min(int((to_utc(r.timestamp) - start) / width), TREND_BUCKETS - 1)
-        buckets.setdefault(i, []).append(r.value)
+    ancho = max(1, int(width.total_seconds()))
+    desde = int(start.timestamp())
+    rel = _epoch(session) - desde
+    tramo = (rel - (rel % ancho)).label("tramo")
+    buckets: dict[int, tuple[float, int]] = {}
+    for t, media, n in session.exec(
+        select(tramo, func.avg(SensorData.value), func.count(SensorData.id)).where(*dentro).group_by(tramo)
+    ).all():
+        i = min(max(int(t) // ancho, 0), TREND_BUCKETS - 1)
+        previo = buckets.get(i)
+        buckets[i] = (media, n) if previo is None else (
+            (previo[0] * previo[1] + media * n) / (previo[1] + n), previo[1] + n)
     points = [
         TrendPoint(
             timestamp=iso(start + width * (i + 0.5)),
-            value=round(sum(v) / len(v), 2),
+            value=round(media, 2),
         )
-        for i, v in sorted(buckets.items())
+        for i, (media, _n) in sorted(buckets.items())
     ]
 
     delta: Optional[float] = None
@@ -154,7 +156,10 @@ def trend(
         else:
             direction = "sube" if raw > 0 else "baja"
 
-    last_value = rows[-1].value if rows else None
+    ultima = session.exec(
+        select(SensorData.value).where(*dentro).order_by(col(SensorData.timestamp).desc(), col(SensorData.id).desc()).limit(1)
+    ).first()
+    last_value = ultima
     return TrendOut(
         sensor_id=sensor.id,
         type=sensor.type,
