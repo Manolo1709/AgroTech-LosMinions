@@ -13,19 +13,21 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend import datos_reales
 from backend import copias as copias_bd
-from backend.api import copias, gestion, routes, usuarios, ws
+from backend.api import copias, datos, gestion, routes, usuarios, ws
 from backend.db import init_db
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    tarea = asyncio.create_task(copias_bd.vigilar())
+    tareas = [asyncio.create_task(copias_bd.vigilar()), asyncio.create_task(datos_reales.vigilar())]
     try:
         yield
     finally:
-        tarea.cancel()
+        for tarea in tareas:
+            tarea.cancel()
 
 
 def create_api() -> FastAPI:
@@ -40,5 +42,6 @@ def create_api() -> FastAPI:
     app.include_router(gestion.router)
     app.include_router(usuarios.router)
     app.include_router(copias.router)
+    app.include_router(datos.router)
     app.include_router(ws.router)
     return app
