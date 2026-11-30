@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlmodel import Session, func, select
 
-from backend import limite, riego, services
+from backend import limite, riego, services, tiempo
 from backend.mantenimiento import parcel_to_out
 from backend.api.deps import current_user, reader
 from backend.db import get_session
@@ -24,6 +24,7 @@ from backend.schemas import (
     LoginIn,
     ParcelOut,
     SensorOut,
+    SeriesOut,
     StatsOut,
     TokenOut,
     TrendOut,
@@ -71,6 +72,49 @@ def parcel_sensors(parcel_id: int, session: Session = Depends(get_session), _=De
     if session.get(Parcel, parcel_id) is None:
         raise HTTPException(404, "Parcela no encontrada")
     return session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id).order_by(Sensor.id)).all()
+
+
+@router.get("/parcels/{parcel_id}/series", response_model=SeriesOut, tags=["datos"])
+def parcel_series(
+    parcel_id: int,
+    date_from: Optional[datetime] = Query(None, alias="from", description="ISO 8601. Por defecto, 24 h antes de 'to'"),
+    date_to: Optional[datetime] = Query(None, alias="to", description="ISO 8601. Por defecto, ahora. Puede ser futuro (previsión)"),
+    points: int = Query(300, ge=20, le=1000, description="Tramos aproximados: al acercar el zoom los tramos se afinan"),
+    sensors: Optional[str] = Query(None, description="Ids separados por comas; por defecto, todos"),
+    weather: bool = Query(True, description="Incluir el tiempo exterior (Open-Meteo)"),
+    session: Session = Depends(get_session),
+    _=Depends(reader),
+):
+    """Todos los sensores de la parcela en una sola llamada, para una gráfica con zoom."""
+    parcel = session.get(Parcel, parcel_id)
+    if parcel is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    try:
+        return services.series(
+            session, parcel, date_from, date_to, points,
+            [s for s in sensors.split(",") if s] if sensors else None, weather,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get("/parcels/{parcel_id}/weather", response_model=list[tiempo.DiaTiempo], tags=["riego"])
+def parcel_weather(
+    parcel_id: int,
+    days: int = Query(7, ge=1, le=16),
+    session: Session = Depends(get_session),
+    _=Depends(reader),
+):
+    """Previsión diaria del tiempo en la posición de la parcela (Open-Meteo)."""
+    parcel = session.get(Parcel, parcel_id)
+    if parcel is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    if parcel.lat is None or parcel.lon is None:
+        raise HTTPException(409, "La parcela no tiene posición en el mapa")
+    dias = tiempo.semana(parcel.lat, parcel.lon, days)
+    if dias is None:
+        raise HTTPException(503, "No se pudo consultar el tiempo")
+    return dias
 
 
 @router.get("/parcels/{parcel_id}/irrigation", response_model=riego.RiegoOut, tags=["riego"])

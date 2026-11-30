@@ -570,3 +570,150 @@ def test_zona_de_la_parcela(client, auth):
     assert client.patch("/api/parcels/1", json={"zone": ""}, headers=admin).json()["zone"] == ""
     zonas = {p["name"]: p["zone"] for p in client.get("/api/dashboard").json()["parcels"]}
     assert zonas["Almendros"] == "Granada"
+
+
+# --- Series para la gráfica y tiempo -----------------------------------------------
+
+
+@pytest.fixture()
+def clima(monkeypatch):
+    """Open-Meteo simulado: devuelve datos con el mismo formato que el real."""
+    from backend import tiempo
+
+    tiempo._cache.clear()
+    tiempo._fallos.clear()
+    llamadas = []
+
+    def falso(params):
+        llamadas.append(params)
+        if "daily" in params:
+            n = params["forecast_days"]
+            return {"daily": {
+                "time": [f"2026-12-{1 + i:02d}" for i in range(n)],
+                "weather_code": [0, 61, 95, None][: n] + [3] * max(0, n - 4),
+                "temperature_2m_max": [22.0 + i for i in range(n)],
+                "temperature_2m_min": [9.0 + i for i in range(n)],
+                "precipitation_sum": [0.0, 4.2, 12.0, None][: n] + [0.0] * max(0, n - 4),
+                "precipitation_probability_max": [5, 80, 95, None][: n] + [10] * max(0, n - 4),
+                "et0_fao_evapotranspiration": [3.1] * n,
+            }}
+        from datetime import datetime, timedelta, timezone
+
+        base = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(days=params["past_days"])
+        horas = [base + timedelta(hours=i) for i in range((params["past_days"] + params["forecast_days"]) * 24)]
+        return {"hourly": {
+            "time": [h.strftime("%Y-%m-%dT%H:%M") for h in horas],
+            "temperature_2m": [15.0] * len(horas),
+            "precipitation": [0.5] * len(horas),
+            "et0_fao_evapotranspiration": [0.2] * len(horas),
+        }}
+
+    monkeypatch.setattr(tiempo, "_pedir", falso)
+    return llamadas
+
+
+def _lecturas(engine, sensor_id, n, cada_min=10, valor=lambda i: 40.0 + i % 5):
+    from datetime import datetime, timedelta, timezone
+
+    from sqlmodel import Session
+
+    from backend import services
+    from backend.models import Sensor
+
+    ahora = datetime.now(timezone.utc)
+    with Session(engine) as s:
+        sensor = s.get(Sensor, sensor_id)
+        for i in range(n):
+            services.add_reading(s, sensor, valor(i), timestamp=ahora - timedelta(minutes=cada_min * (n - i)))
+
+
+def test_series_de_la_parcela(client, engine, clima):
+    _lecturas(engine, "hs001", 60)
+    _lecturas(engine, "t001", 30, valor=lambda i: 20.0 + i / 10)
+    r = client.get("/api/parcels/1/series")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["name"] == "Olivar" and d["bucket_seconds"] >= 10
+    por_id = {s["sensor_id"]: s for s in d["series"]}
+    assert set(por_id) == {"hs001", "t001", "l001"}
+    assert por_id["l001"]["points"] == []  # sin lecturas: serie vacía, no error
+    hs = por_id["hs001"]
+    assert hs["label"] == "Humedad del suelo" and hs["unit"] == "%" and hs["range_low"] == 30
+    assert 20 <= len(hs["points"]) <= 330
+    assert sum(p["n"] for p in hs["points"]) == 60
+    assert all(p["min"] <= p["avg"] <= p["max"] for p in hs["points"])
+    assert [p["t"] for p in hs["points"]] == sorted(p["t"] for p in hs["points"])
+    assert d["weather"] and {"t", "temp", "lluvia_mm", "et0_mm"} <= set(d["weather"][0])
+
+
+def test_series_zoom_afina_los_tramos(client, engine, clima):
+    _lecturas(engine, "hs001", 120, cada_min=1)
+    from datetime import datetime, timedelta, timezone
+
+    ahora = datetime.now(timezone.utc)
+    def pedir(horas):
+        desde = (ahora - timedelta(hours=horas)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return client.get("/api/parcels/1/series", params={"from": desde, "sensors": "hs001", "points": 100, "weather": "false"}).json()
+    ancho, estrecho = pedir(48), pedir(2)
+    assert ancho["bucket_seconds"] > estrecho["bucket_seconds"] >= 10
+    assert [s["sensor_id"] for s in ancho["series"]] == ["hs001"] and ancho["weather"] is None
+    assert len(estrecho["series"][0]["points"]) > len(ancho["series"][0]["points"])
+
+
+def test_series_con_futuro_y_avisos(client, engine, auth, clima):
+    from datetime import datetime, timedelta, timezone
+
+    client.post("/api/sensors/hs006/data", json={"value": 8.0}, headers=auth)  # salta una alerta
+    ahora = datetime.now(timezone.utc)
+    r = client.get("/api/parcels/6/series", params={
+        "from": (ahora - timedelta(hours=6)).isoformat(), "to": (ahora + timedelta(days=2)).isoformat(),
+    })
+    d = r.json()
+    assert r.status_code == 200 and d["now"] < d["date_to"]
+    assert [a["sensor_id"] for a in d["alerts"]] == ["hs006"] and d["alerts"][0]["title"] == "Riego recomendado"
+    horas = [h["t"] for h in d["weather"]]
+    assert horas and max(horas) > d["now"]  # incluye previsión
+
+
+def test_series_errores(client, clima):
+    assert client.get("/api/parcels/99/series").status_code == 404
+    assert client.get("/api/parcels/1/series", params={"from": "2026-01-02T00:00:00Z", "to": "2026-01-01T00:00:00Z"}).status_code == 422
+    assert client.get("/api/parcels/1/series", params={"from": "2020-01-01T00:00:00Z", "to": "2026-01-01T00:00:00Z"}).status_code == 422
+
+
+def test_series_sin_tiempo_si_no_hay_posicion_o_falla(client, engine, monkeypatch, clima):
+    from backend import tiempo
+
+    monkeypatch.setattr(tiempo, "_pedir", lambda p: (_ for _ in ()).throw(OSError("sin red")))
+    tiempo._cache.clear()
+    assert client.get("/api/parcels/1/series").json()["weather"] is None  # Open-Meteo caído: sigue sin tiempo
+
+
+def test_tiempo_de_la_semana(client, engine, clima):
+    r = client.get("/api/parcels/1/weather", params={"days": 5})
+    assert r.status_code == 200
+    dias = r.json()
+    assert len(dias) == 5 and dias[0]["descripcion"] == "Despejado" and dias[1]["descripcion"] == "Lluvia débil"
+    assert dias[2]["descripcion"] == "Tormenta" and dias[3]["codigo"] is None and dias[3]["lluvia_mm"] == 0
+    # No se vuelve a llamar a Open-Meteo para la misma posición y días.
+    n = len(clima)
+    client.get("/api/parcels/1/weather", params={"days": 5})
+    assert len(clima) == n
+    assert client.get("/api/parcels/99/weather").status_code == 404
+
+
+def test_tiempo_sin_posicion_y_sin_servicio(client, engine, monkeypatch, clima):
+    from sqlmodel import Session
+
+    from backend import tiempo
+    from backend.models import Parcel
+
+    with Session(engine) as s:
+        p = s.get(Parcel, 2)
+        p.lat = p.lon = None
+        s.add(p)
+        s.commit()
+    assert client.get("/api/parcels/2/weather").status_code == 409
+    monkeypatch.setattr(tiempo, "_pedir", lambda p: (_ for _ in ()).throw(OSError("sin red")))
+    tiempo._cache.clear()
+    assert client.get("/api/parcels/1/weather").status_code == 503

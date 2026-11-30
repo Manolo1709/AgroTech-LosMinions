@@ -188,3 +188,37 @@ def test_buscador_y_zonas(session):
     assert buscar("granada maiz") == ["Maíz"]
     assert buscar("") == [p["nombre"] for p in t["parcelas"]]
     assert buscar("olivo", zona="Granada") == []
+
+
+def test_ficha_de_la_parcela(session, monkeypatch):
+    from backend import riego, tiempo
+
+    riego._cache.clear(); riego._fallos.clear(); tiempo._cache.clear(); tiempo._fallos.clear()
+    monkeypatch.setattr(riego, "_descargar", lambda lat, lon: [riego.DiaPrevision(fecha="2026-12-01", et0_mm=3, lluvia_mm=0)] * 3)
+    monkeypatch.setattr(tiempo, "_pedir", lambda p: {"daily": {
+        "time": ["2026-12-01", "2026-12-02"], "weather_code": [0, 63],
+        "temperature_2m_max": [21.4, 18.0], "temperature_2m_min": [8.0, 9.6],
+        "precipitation_sum": [0.0, 6.5], "precipitation_probability_max": [3, 90],
+        "et0_fao_evapotranspiration": [3.0, 1.5]}})
+    lectura(session, "hs001", 20, 0.1)
+    f = datos.ficha(session, 1)
+    assert f["existe"] and f["nombre"] == "Olivar" and f["zona"] == "Jaén"
+    assert f["cultivo"].startswith("Olivo") and f["tiene_posicion"]
+    assert f["riego_titulo"].startswith("Regar hoy") and f["grafica"].endswith("/grafica.html?parcel=1")
+    assert [s["id"] for s in f["sensores"]] == ["hs001", "t001", "l001"]
+    assert f["hay_tiempo"] and len(f["dias"]) == 2
+    assert f["dias"][0] == {"dia": "mar 1", "descripcion": "Despejado", "maxima": "21 º", "minima": "8 º", "lluvia": "Sin lluvia", "prob": "3 %"}
+    assert f["dias"][1]["lluvia"] == "6,5 mm" and f["dias"][1]["descripcion"] == "Lluvia"
+
+
+def test_ficha_sin_tiempo_o_inexistente(session, monkeypatch):
+    from backend import riego, tiempo
+
+    riego._cache.clear(); riego._fallos.clear(); tiempo._cache.clear(); tiempo._fallos.clear()
+    def caido(*a, **k):
+        raise OSError("sin red")
+    monkeypatch.setattr(riego, "_descargar", caido)
+    monkeypatch.setattr(tiempo, "_pedir", caido)
+    f = datos.ficha(session, 2)
+    assert f["existe"] and not f["hay_tiempo"] and f["dias"] == []  # la ficha sale igual
+    assert datos.ficha(session, 99)["existe"] is False and datos.ficha(session, 0)["existe"] is False

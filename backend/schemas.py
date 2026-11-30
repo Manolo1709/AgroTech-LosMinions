@@ -10,6 +10,7 @@ from typing import Any, Optional
 from pydantic import BaseModel, Field, model_validator
 
 from backend.cultivos import SUELOS
+from backend.tiempo import HoraTiempo
 
 
 def iso(dt: datetime) -> str:
@@ -280,3 +281,47 @@ class DashboardOut(BaseModel):
     generated_at: str
     parcels: list[ParcelSummary]
     open_alerts: list[AlertOut]
+
+
+class SeriesPoint(BaseModel):
+    t: str = Field(description="Centro del tramo, ISO 8601 UTC")
+    avg: float
+    min: float
+    max: float
+    n: int = Field(description="Lecturas en ese tramo")
+
+
+class SeriesSensor(BaseModel):
+    sensor_id: str
+    type: str
+    label: str
+    unit: str
+    threshold_low: Optional[float] = None
+    threshold_high: Optional[float] = None
+    range_low: Optional[float] = None
+    range_high: Optional[float] = None
+    points: list[SeriesPoint]
+
+
+class SeriesAlert(BaseModel):
+    t: str
+    sensor_id: str
+    type: str
+    title: str
+    message: str
+
+
+class SeriesOut(BaseModel):
+    """Todos los sensores de una parcela (y el tiempo exterior) para una sola gráfica."""
+
+    parcel_id: int
+    name: str
+    date_from: str
+    date_to: str
+    now: str
+    bucket_seconds: int = Field(description="Tamaño de cada tramo; baja al acercar el zoom")
+    series: list[SeriesSensor]
+    alerts: list[SeriesAlert]
+    # Tiempo exterior por horas (Open-Meteo). None si la parcela no tiene posición,
+    # el rango no lo cubre o el servicio no responde.
+    weather: Optional[list[HoraTiempo]] = None

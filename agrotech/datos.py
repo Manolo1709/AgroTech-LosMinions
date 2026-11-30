@@ -16,7 +16,8 @@ from typing import Optional, TypedDict
 from sqlmodel import Session, col, select
 
 from agrotech.graficas import historico_svg, surco_sin_rango_svg
-from backend import riego, services, texto
+from agrotech.rutas import ruta
+from backend import riego, services, texto, tiempo
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import Alert, Parcel, Sensor
 from marca.tokens import COLOR, ESTADO, surco_svg
@@ -432,3 +433,111 @@ def historial(session: Session, sensor_id: str, intervalo: str = "hour") -> Hist
         ),
     )
     return resultado
+
+
+# --- Ficha de una parcela (/parcela/<id>) --------------------------------------------
+
+DIAS_SEMANA = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+
+
+class DiaFicha(TypedDict):
+    dia: str  # "lun 1"
+    descripcion: str
+    maxima: str
+    minima: str
+    lluvia: str
+    prob: str
+
+
+class SensorFicha(TypedDict):
+    id: str
+    nombre: str
+    valor: str
+    unidad: str
+    estado_texto: str
+    color: str
+
+
+class Ficha(TypedDict):
+    existe: bool
+    id: str
+    nombre: str
+    zona: str
+    meta: str
+    cultivo: str
+    tiene_posicion: bool
+    riego_titulo: str
+    riego_detalle: str
+    riego_color: str
+    hay_tiempo: bool
+    dias: list[DiaFicha]
+    sensores: list[SensorFicha]
+    grafica: str  # dirección del iframe con la gráfica
+
+
+FICHA_VACIA: Ficha = {
+    "existe": False, "id": "", "nombre": "", "zona": "", "meta": "", "cultivo": "", "tiene_posicion": False,
+    "riego_titulo": "", "riego_detalle": "", "riego_color": COLOR["bruma_muted"], "hay_tiempo": False,
+    "dias": [], "sensores": [], "grafica": "",
+}
+
+
+def _dia_ficha(d: tiempo.DiaTiempo) -> DiaFicha:
+    f = datetime.strptime(d.fecha, "%Y-%m-%d")
+    grados = lambda v: "-" if v is None else f"{texto.fmt(round(v))} º"
+    return {
+        "dia": f"{DIAS_SEMANA[f.weekday()]} {f.day}",
+        "descripcion": d.descripcion,
+        "maxima": grados(d.temp_max),
+        "minima": grados(d.temp_min),
+        "lluvia": f"{texto.fmt(d.lluvia_mm)} mm" if d.lluvia_mm >= 0.1 else "Sin lluvia",
+        "prob": f"{d.prob_lluvia} %" if d.prob_lluvia is not None else "",
+    }
+
+
+def ficha(session: Session, parcel_id: int, con_tiempo: bool = True) -> Ficha:
+    """Todo lo de la página de una parcela. Si el id no existe, `existe` es False."""
+    p = session.get(Parcel, parcel_id) if parcel_id else None
+    if p is None:
+        return dict(FICHA_VACIA)  # type: ignore[return-value]
+    sensores = sorted(
+        session.exec(select(Sensor).where(Sensor.parcel_id == p.id)).all(),
+        key=lambda s: (ORDEN_TIPOS.get(s.type, 9), s.id),
+    )
+    ahora = datetime.now(timezone.utc)
+    tarjetas = [tarjeta_sensor(session, s, p.name, ahora) for s in sensores]
+
+    out: Ficha = dict(FICHA_VACIA)  # type: ignore[assignment]
+    area = f"{texto.fmt(p.area_ha)} ha · " if p.area_ha else ""
+    out.update(
+        existe=True,
+        id=str(p.id),
+        nombre=p.name,
+        zona=p.zone,
+        meta=f"{area}{p.location}",
+        cultivo=_resumen_cultivo(p),
+        tiene_posicion=p.lat is not None and p.lon is not None,
+        sensores=[
+            {"id": t["id"], "nombre": t["nombre"], "valor": t["valor"], "unidad": t["unidad"],
+             "estado_texto": t["estado_texto"], "color": t["color"]}
+            for t in tarjetas
+        ],
+        grafica=ruta(f"/grafica.html?parcel={p.id}"),
+    )
+    if con_tiempo:
+        try:
+            rec = riego.recomendar(session, p)
+            out["riego_titulo"] = rec.titulo + (f" · {texto.fmt(rec.mm)} mm" if rec.mm else "")
+            out["riego_detalle"] = rec.detalle
+            out["riego_color"] = (
+                COLOR["warn"] if rec.decision == "regar"
+                else COLOR["ok"] if rec.decision in ("no_regar", "esperar_lluvia") else COLOR["bruma_muted"]
+            )
+            if out["tiene_posicion"]:
+                dias = tiempo.semana(p.lat, p.lon, 7)  # type: ignore[arg-type]
+                if dias:
+                    out["dias"] = [_dia_ficha(d) for d in dias]
+                    out["hay_tiempo"] = True
+        except Exception:
+            pass  # el tiempo es un extra: si falla, la ficha sale igual
+    return out

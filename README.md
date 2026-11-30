@@ -171,6 +171,8 @@ Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). Las rutas que escriben
 | GET | `/api/parcels/{id}/sensors` | Sensores de una parcela |
 | POST | `/api/sensors/{sensor_id}/data` | Enviar una lectura (dispositivo o simulador) |
 | GET | `/api/sensors/{sensor_id}/data?from=&to=&limit=` | Histórico (más reciente primero) |
+| GET | `/api/parcels/{id}/series?from=&to=&points=&sensors=&weather=` | Todos los sensores de la parcela (y el tiempo exterior por horas) en una llamada, para una gráfica con zoom: el tramo se afina al acercar el rango. `to` puede ser futuro (previsión) |
+| GET | `/api/parcels/{id}/weather?days=7` | Previsión diaria de Open-Meteo en la posición de la parcela |
 | GET | `/api/parcels/{id}/irrigation` | Recomendación de riego (Open-Meteo + kc del cultivo + humedad del suelo): `decision` (`regar`, `esperar_lluvia`, `no_regar`, `sin_ubicacion`), `mm`, `litros_total`... |
 | POST | `/api/parcels` | **Admin.** Crea una parcela (`name`, `location`, `area_ha`, y opcionalmente `lat`, `lon`, `polygon` (el contorno, lista de `[lat, lon]`), `crop`, `soil_type`, `kc` e `indoor_cover`) |
 | PATCH | `/api/parcels/{id}` | **Admin.** Cambia solo los campos enviados |

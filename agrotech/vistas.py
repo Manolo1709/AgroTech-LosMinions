@@ -152,7 +152,12 @@ def seccion_parcela(p: datos.TarjetaParcela) -> rx.Component:
         rx.flex(
             rx.vstack(
                 rx.cond(p["zona"] != "", rx.text(p["zona"], style=etiqueta), rx.fragment()),
-                rx.heading(p["nombre"], style=titulo_seccion),
+                rx.link(
+                    rx.heading(p["nombre"], style=titulo_seccion),
+                    href="/parcela/" + p["id"],
+                    underline="none",
+                    title="Ver la parcela: tiempo y gráfica con todos sus datos",
+                ),
                 rx.text(p["meta"], style=etiqueta),
                 rx.cond(
                     p["riego_titulo"] != "",

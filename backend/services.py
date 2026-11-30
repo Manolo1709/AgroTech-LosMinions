@@ -11,15 +11,20 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from sqlalchemy import Integer, cast, func
 from sqlmodel import Session, col, select
 
-from backend import config, texto
+from backend import config, texto, tiempo
 from backend.models import Alert, Parcel, Sensor, SensorData
 from backend.schemas import (
     AlertOut,
     DashboardOut,
     DataOut,
     ParcelSummary,
+    SeriesAlert,
+    SeriesOut,
+    SeriesPoint,
+    SeriesSensor,
     SensorSummary,
     StatsBucket,
     StatsOut,
@@ -316,6 +321,108 @@ def stats(
         min=min(values) if values else None,
         max=max(values) if values else None,
         buckets=buckets,
+    )
+
+
+SERIES_MAX_SPAN = timedelta(days=400)
+SERIES_MIN_BUCKET = 10  # segundos: las lecturas llegan cada 5 s como mucho
+
+
+def _epoch(session: Session):
+    """Segundos desde 1970 de la marca de tiempo, en SQL (para agrupar sin traer todas las filas)."""
+    ts = SensorData.timestamp
+    dialecto = session.get_bind().dialect.name
+    if dialecto == "sqlite":
+        return cast(func.strftime("%s", ts), Integer)
+    if dialecto == "postgresql":
+        return cast(func.extract("epoch", ts), Integer)
+    return func.unix_timestamp(ts)
+
+
+def series(
+    session: Session,
+    parcel: Parcel,
+    date_from: Optional[datetime] = None,
+    date_to: Optional[datetime] = None,
+    points: int = 300,
+    sensor_ids: Optional[list[str]] = None,
+    with_weather: bool = True,
+    now: Optional[datetime] = None,
+) -> SeriesOut:
+    """Series de todos los sensores de la parcela, agrupadas en unos `points` tramos.
+
+    El tramo se ajusta al rango: al acercar el zoom (rango más corto) los tramos
+    son más finos. Por defecto, las últimas 24 h.
+    """
+    now = to_utc(now) if now else datetime.now(timezone.utc)
+    end = to_utc(date_to) if date_to else now
+    start = to_utc(date_from) if date_from else end - timedelta(hours=24)
+    if start >= end:
+        raise ValueError("'from' debe ser anterior a 'to'")
+    if end - start > SERIES_MAX_SPAN:
+        raise ValueError(f"El rango máximo es {SERIES_MAX_SPAN.days} días")
+    points = max(20, min(points, 1000))
+    span = int((end - start).total_seconds())
+    bucket = max(SERIES_MIN_BUCKET, -(-span // points))  # redondeo hacia arriba
+
+    sensores = session.exec(select(Sensor).where(Sensor.parcel_id == parcel.id).order_by(Sensor.id)).all()
+    if sensor_ids:
+        sensores = [s for s in sensores if s.id in sensor_ids]
+    ids = [s.id for s in sensores]
+
+    por_sensor: dict[str, list[SeriesPoint]] = {i: [] for i in ids}
+    if ids:
+        epoch = _epoch(session)
+        tramo = (epoch - (epoch % bucket)).label("tramo")
+        filas = session.exec(
+            select(
+                SensorData.sensor_id, tramo, func.avg(SensorData.value),
+                func.min(SensorData.value), func.max(SensorData.value), func.count(SensorData.id),
+            )
+            .where(SensorData.sensor_id.in_(ids), SensorData.timestamp >= start, SensorData.timestamp <= end)
+            .group_by(SensorData.sensor_id, tramo)
+            .order_by(SensorData.sensor_id, tramo)
+        ).all()
+        for sid, t0, media, minimo, maximo, n in filas:
+            centro = datetime.fromtimestamp(int(t0) + bucket / 2, tz=timezone.utc)
+            por_sensor[sid].append(
+                SeriesPoint(t=iso(centro), avg=round(media, 2), min=minimo, max=maximo, n=n)
+            )
+
+    avisos = session.exec(
+        select(Alert, Sensor)
+        .join(Sensor, Sensor.id == Alert.sensor_id)
+        .where(Sensor.parcel_id == parcel.id, Alert.timestamp >= start, Alert.timestamp <= end)
+        .order_by(col(Alert.timestamp).asc())
+    ).all()
+
+    clima = None
+    if with_weather and parcel.lat is not None and parcel.lon is not None:
+        clima = tiempo.horas(parcel.lat, parcel.lon, start, end, ahora=now)
+
+    return SeriesOut(
+        parcel_id=parcel.id,
+        name=parcel.name,
+        date_from=iso(start),
+        date_to=iso(end),
+        now=iso(now),
+        bucket_seconds=bucket,
+        series=[
+            SeriesSensor(
+                sensor_id=s.id, type=s.type, label=texto.label(s.type), unit=s.unit,
+                threshold_low=s.threshold_low, threshold_high=s.threshold_high,
+                range_low=s.range_low, range_high=s.range_high, points=por_sensor[s.id],
+            )
+            for s in sensores
+        ],
+        alerts=[
+            SeriesAlert(
+                t=iso(a.timestamp), sensor_id=a.sensor_id, type=a.type,
+                title=texto.alert_title(a.type, s.type), message=a.message,
+            )
+            for a, s in avisos
+        ],
+        weather=clima,
     )
 
 
