@@ -93,6 +93,19 @@ def pagina() -> rx.Component:
                     rx.heading(f["nombre"], style=titulo_pantalla),
                     rx.text(f["meta"], style=etiqueta),
                     rx.text(f["cultivo"], style={"color": COLOR["bruma_muted"], "font_size": "0.9375rem"}),
+                    rx.box(
+                        rx.el.iframe(
+                            src=f["foto"],
+                            title="Foto de la finca",
+                            style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
+                        ),
+                        height="clamp(14rem, 32vw, 22rem)",
+                        width="100%",
+                        max_width="52rem",
+                        margin_top="1rem",
+                        border=f"1px solid {COLOR['linea']}",
+                        border_radius=RADIUS["base"],
+                    ),
                     rx.cond(
                         f["riego_titulo"] != "",
                         rx.box(

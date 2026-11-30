@@ -473,12 +473,13 @@ class Ficha(TypedDict):
     dias: list[DiaFicha]
     sensores: list[SensorFicha]
     grafica: str  # dirección del iframe con la gráfica
+    foto: str  # dirección del iframe con la foto de la finca
 
 
 FICHA_VACIA: Ficha = {
     "existe": False, "id": "", "nombre": "", "zona": "", "meta": "", "cultivo": "", "tiene_posicion": False,
     "riego_titulo": "", "riego_detalle": "", "riego_color": COLOR["bruma_muted"], "hay_tiempo": False,
-    "dias": [], "sensores": [], "grafica": "",
+    "dias": [], "sensores": [], "grafica": "", "foto": "",
 }
 
 
@@ -523,6 +524,7 @@ def ficha(session: Session, parcel_id: int, con_tiempo: bool = True) -> Ficha:
             for t in tarjetas
         ],
         grafica=ruta(f"/grafica.html?parcel={p.id}"),
+        foto=ruta(f"/foto-parcela.html?parcel={p.id}"),
     )
     if con_tiempo:
         try:

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foto de la finca</title>
+<style>
+  :root { --noche:#13140e; --cal:#f4f3e8; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--noche); color: var(--cal); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .acciones { position: absolute; right: 8px; bottom: 8px; display: none; gap: 6px; }
+  .acciones.si { display: flex; }
+  button { min-height: 32px; padding: 0 12px; background: #13140ecc; color: var(--cal); border: 1px solid #f4f3e866; border-radius: 3px; font: 500 12px "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+  button:hover { border-color: var(--cal); }
+  #msg { position: absolute; left: 8px; bottom: 8px; background: #13140ecc; padding: 6px 10px; border-radius: 3px; font-size: 13px; display: none; }
+  input { display: none; }
+</style>
+</head>
+<body>
+<img id="foto" alt="Foto de la finca">
+<div id="msg" role="status"></div>
+<div class="acciones" id="acc">
+  <button type="button" id="subir">Cambiar foto</button>
+  <button type="button" id="quitar">Quitar</button>
+</div>
+<input type="file" id="archivo" accept="image/jpeg,image/png,image/webp">
+<script>
+(function () {
+  var params = new URLSearchParams(location.search), id = params.get("parcel");
+  var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
+  var foto = document.getElementById("foto"), msg = document.getElementById("msg");
+  function token() { try { var t = localStorage.getItem("tilth_token"); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+  function aviso(t) { msg.textContent = t; msg.style.display = t ? "block" : "none"; }
+  function recargar() { foto.src = API + "/parcels/" + encodeURIComponent(id) + "/photo?v=" + Date.now(); }
+  function cab(extra) { var h = extra || {}; if (token()) h.Authorization = "Bearer " + token(); return h; }
+  function fallo(r) {
+    if (r.status === 401 || r.status === 403) throw new Error("Solo un administrador puede cambiar la foto.");
+    if (r.ok) return r;
+    return r.json().then(function (e) { throw new Error(e.detail || "No se pudo guardar la foto."); }, function () { throw new Error("No se pudo guardar la foto."); });
+  }
+  // Reduce las fotos grandes del móvil a 1600 px antes de subirlas.
+  function reducir(archivo) {
+    return new Promise(function (ok, ko) {
+      var url = URL.createObjectURL(archivo), im = new Image();
+      im.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas");
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { b ? ok(b) : ko(new Error("No se pudo leer la foto.")); }, "image/jpeg", 0.85);
+      };
+      im.onerror = function () { ko(new Error("Ese archivo no es una imagen válida.")); };
+      im.src = url;
+    });
+  }
+  document.getElementById("subir").addEventListener("click", function () { document.getElementById("archivo").click(); });
+  document.getElementById("archivo").addEventListener("change", function () {
+    var f = this.files[0]; this.value = ""; if (!f) return;
+    aviso("Subiendo…");
+    reducir(f).then(function (b) {
+      return fetch(API + "/parcels/" + encodeURIComponent(id) + "/photo", { method: "POST", headers: cab({ "Content-Type": "image/jpeg" }), body: b });
+    }).then(fallo).then(function () { aviso(""); recargar(); }).catch(function (e) { aviso(e.message); });
+  });
+  document.getElementById("quitar").addEventListener("click", function () {
+    fetch(API + "/parcels/" + encodeURIComponent(id) + "/photo", { method: "DELETE", headers: cab() }).then(fallo)
+      .then(function () { aviso(""); recargar(); }).catch(function (e) { aviso(e.message); });
+  });
+  if (token()) document.getElementById("acc").classList.add("si");
+  recargar();
+})();
+</script>
+</body>
+</html>
