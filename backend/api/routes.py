@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlmodel import Session, func, select
 
-from backend import fotos, historial, limite, mapa, riego, services, tiempo
+from backend import fotos, historial, limite, mapa, programados, riego, services, tiempo
 from backend.mantenimiento import parcel_to_out
 from backend.api.deps import current_user, reader, writer
 from backend.db import get_session
@@ -21,6 +21,9 @@ from backend.schemas import (
     DataIn,
     DataOut,
     DataPostOut,
+    IrrigationDone,
+    IrrigationIn,
+    IrrigationOut,
     LogEntry,
     LogIn,
     LoginIn,
@@ -104,6 +107,44 @@ def delete_log(parcel_id: int, event_id: int, session: Session = Depends(get_ses
         raise HTTPException(403, "Solo el administrador puede borrar apuntes")
     if not historial.borrar(session, parcel_id, event_id):
         raise HTTPException(404, "Apunte no encontrado")
+
+
+def _riego(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except programados.ErrorRiego as e:
+        raise HTTPException(e.status, e.detail)
+
+
+@router.get("/parcels/{parcel_id}/irrigations", response_model=list[IrrigationOut], tags=["riego"])
+def list_irrigations(parcel_id: int, session: Session = Depends(get_session), _=Depends(reader)):
+    """Riegos programados de la parcela: primero los pendientes, luego los últimos cerrados."""
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    return programados.listar(session, parcel_id)
+
+
+@router.post("/parcels/{parcel_id}/irrigations", response_model=IrrigationOut, status_code=201, tags=["riego"])
+def schedule_irrigation(parcel_id: int, body: IrrigationIn, session: Session = Depends(get_session), user: User = Depends(writer)):
+    return _riego(programados.programar, session, parcel_id, body, user)
+
+
+@router.get("/parcels/{parcel_id}/irrigations/due", response_model=list[IrrigationOut], tags=["riego"])
+def due_irrigations(parcel_id: int, session: Session = Depends(get_session), _user: User = Depends(writer)):
+    """Para la válvula: los riegos que ya le tocan a esta parcela."""
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    return programados.pendientes_ya(session, parcel_id)
+
+
+@router.post("/irrigations/{irrigation_id}/done", response_model=IrrigationOut, tags=["riego"])
+def irrigation_done(irrigation_id: int, body: IrrigationDone = IrrigationDone(), session: Session = Depends(get_session), user: User = Depends(writer)):
+    return _riego(programados.hecho, session, irrigation_id, body, user)
+
+
+@router.delete("/irrigations/{irrigation_id}", status_code=204, tags=["riego"])
+def cancel_irrigation(irrigation_id: int, session: Session = Depends(get_session), _user: User = Depends(writer)):
+    _riego(programados.cancelar, session, irrigation_id)
 
 
 @router.get("/parcels/{parcel_id}/sensors", response_model=list[SensorOut], tags=["parcelas"])

@@ -75,6 +75,22 @@ class ParcelEvent(SQLModel, table=True):
     author: str = ""
 
 
+class ScheduledIrrigation(SQLModel, table=True):
+    """Riego programado: la app lo guarda y un dispositivo (la válvula) lo consulta y lo marca como hecho."""
+
+    __tablename__ = "irrigations"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    parcel_id: int = Field(foreign_key="parcels.id", index=True)
+    start: datetime = Field(index=True)  # UTC
+    mm: float  # agua a aportar
+    note: str = ""
+    status: str = "pendiente"  # pendiente | hecho | cancelado
+    created_by: str = ""
+    done_at: Optional[datetime] = None
+    done_mm: Optional[float] = None  # lo que dice el dispositivo que aplicó realmente
+
+
 class SensorData(SQLModel, table=True):
     __tablename__ = "sensor_data"
 

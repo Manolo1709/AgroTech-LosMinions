@@ -53,6 +53,7 @@ Cada tarea = una rama + un Pull Request revisado por otro miembro.
 
 - [x] Sensor caído: si un sensor lleva `AGRO_STALE_MINUTES` (30 por defecto) sin enviar, se crea un aviso `CAIDO` ("Sensor sin señal"); se cierra solo cuando vuelve a llegar una lectura. La tarjeta muestra "Sin señal hace X"
 - [x] Recomendación de riego: `GET /api/parcels/{id}/irrigation` con la previsión de Open-Meteo (ET0 y lluvia a 3 días), el kc del cultivo y la humedad real del suelo. Se enseña en cada parcela del tablero
+- [x] Riegos programados: Tilth guarda cuándo y cuánto regar; la válvula (usuario técnico) consulta `/irrigations/due` y avisa con `/done`. Tilth no abre válvulas por sí mismo: eso depende del hardware.
 
 ## Hecho (rama `feature/buscador-zonas`)
 
