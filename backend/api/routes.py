@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlmodel import Session, func, select
 
-from backend import limite, riego, services, tiempo
+from backend import limite, mapa, riego, services, tiempo
 from backend.mantenimiento import parcel_to_out
 from backend.api.deps import current_user, reader
 from backend.db import get_session
@@ -22,6 +22,7 @@ from backend.schemas import (
     DataOut,
     DataPostOut,
     LoginIn,
+    MapOut,
     ParcelOut,
     SensorOut,
     SeriesOut,
@@ -203,6 +204,12 @@ def get_trend(
 def get_dashboard(session: Session = Depends(get_session), _=Depends(reader)):
     services.check_stale(session)
     return services.dashboard(session)
+
+
+@router.get("/map", response_model=MapOut, tags=["resumen"])
+def get_map(session: Session = Depends(get_session), _=Depends(reader)):
+    """Contornos, estado y sensores colocados de todas las parcelas, para el mapa general."""
+    return mapa.mapa(session)
 
 
 @router.get("/alerts", response_model=list[AlertOut], tags=["alertas"])

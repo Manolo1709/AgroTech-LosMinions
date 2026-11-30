@@ -56,6 +56,9 @@ class Sensor(SQLModel, table=True):
     # umbrales = "vigilar". Es opcional; sin rango, solo hay ok/alerta.
     range_low: Optional[float] = None
     range_high: Optional[float] = None
+    # Dónde está el sensor dentro de la finca (opcional, para el mapa).
+    lat: Optional[float] = None
+    lon: Optional[float] = None
 
 
 class SensorData(SQLModel, table=True):

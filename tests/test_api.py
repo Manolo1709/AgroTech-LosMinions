@@ -717,3 +717,42 @@ def test_tiempo_sin_posicion_y_sin_servicio(client, engine, monkeypatch, clima):
     monkeypatch.setattr(tiempo, "_pedir", lambda p: (_ for _ in ()).throw(OSError("sin red")))
     tiempo._cache.clear()
     assert client.get("/api/parcels/1/weather").status_code == 503
+
+
+def test_mapa_general_y_sensores_colocados(client, auth):
+    r = client.get("/api/map", headers=auth)
+    assert r.status_code == 200
+    parcelas = r.json()["parcels"]
+    assert parcelas and all(p["polygon"] and len(p["polygon"]) >= 3 for p in parcelas)
+    p = parcelas[0]
+    assert p["state"] in ("alerta", "sin_senal", "vigilar", "ok", "sin_datos")
+    # Los sensores de ejemplo quedan dentro del contorno de su parcela.
+    lats = [v[0] for v in p["polygon"]]
+    lons = [v[1] for v in p["polygon"]]
+    for s in p["sensors"]:
+        assert min(lats) < s["lat"] < max(lats) and min(lons) < s["lon"] < max(lons)
+
+
+def test_colocar_sensor_en_el_mapa(client):
+    auth = _admin(client)
+    r = client.patch("/api/sensors/hs001", json={"lat": 36.74, "lon": -3.68}, headers=auth)
+    assert r.status_code == 200 and r.json()["lat"] == 36.74
+    # Una sola coordenada no vale; ni una fuera de rango.
+    assert client.patch("/api/sensors/hs001", json={"lat": 36.7}, headers=auth).status_code == 422
+    assert client.patch("/api/sensors/hs001", json={"lat": 95, "lon": 0}, headers=auth).status_code == 422
+    # Quitar la posición.
+    r = client.patch("/api/sensors/hs001", json={"lat": None, "lon": None}, headers=auth)
+    assert r.status_code == 200 and r.json()["lat"] is None
+
+
+def test_estado_de_la_parcela_en_el_mapa():
+    from backend.mapa import estado_parcela
+    from backend.schemas import MapSensor
+
+    def s(state, stale=False):
+        return MapSensor(id="x", type="t", unit="u", state=state, stale=stale)
+
+    assert estado_parcela([]) == "sin_datos"
+    assert estado_parcela([s("ok"), s("vigilar")]) == "vigilar"
+    assert estado_parcela([s("ok"), s("ok", stale=True)]) == "sin_senal"
+    assert estado_parcela([s("alerta"), s("ok", stale=True)]) == "alerta"

@@ -135,7 +135,7 @@ def test_historial_de_luz_en_klux(session):
 def test_gestion_lleva_la_posicion_al_mapa(session):
     fila = datos.gestion(session)[0]
     assert fila["tiene_posicion"] and fila["lat"] == "36.742"
-    assert fila["mapa_query"] == "lat=36.742&lon=-3.685"
+    assert fila["mapa_query"].startswith("lat=36.742&lon=-3.685&poly=")
 
 
 def test_gestion_resumen_de_cultivo(session):
