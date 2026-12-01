@@ -486,6 +486,11 @@ def entrar() -> rx.Component:
                         rx.fragment(),
                     ),
                     rx.button("Entrar", type="submit", style={**boton_primario, "width": "100%"}),
+                    rx.el.iframe(
+                        src=ruta("/google-entrar.html"),
+                        title="Continuar con Google",
+                        style={"width": "100%", "height": "4.5rem", "border": "0", "color_scheme": "dark"},
+                    ),
                     rx.link(rx.text("Volver a las parcelas", style=etiqueta), href="/", underline="always"),
                     spacing="4",
                     align="stretch",

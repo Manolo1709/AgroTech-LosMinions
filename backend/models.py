@@ -23,6 +23,7 @@ class User(SQLModel, table=True):
     role: str = "tecnico"  # "admin" | "tecnico" | "agricultor"
     email: str = ""  # para los avisos por correo (opcional)
     avisos_email: bool = False  # True si quiere recibir los avisos nuevos por correo
+    email_google: str = ""  # cuenta de Google con la que puede entrar; solo la pone el administrador
 
 
 class Parcel(SQLModel, table=True):

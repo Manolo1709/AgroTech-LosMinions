@@ -42,3 +42,6 @@ SMTP_USER = os.getenv("AGRO_SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("AGRO_SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("AGRO_SMTP_FROM", "") or SMTP_USER
 SMTP_SEGURIDAD = os.getenv("AGRO_SMTP_SEGURIDAD", "starttls")
+
+# "Continuar con Google": ID de cliente de Google Cloud (tipo "Aplicación web"). Sin él, el botón no aparece.
+GOOGLE_CLIENT_ID = os.getenv("AGRO_GOOGLE_CLIENT_ID", "")

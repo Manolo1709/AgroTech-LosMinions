@@ -45,6 +45,7 @@ En producción, cambiar las contraseñas antes (Gestión → Usuarios).
 - Gestión → Copias de seguridad: «Hacer copia ahora» y descargarla.
 - Avisos por Telegram (opcional): AGRO_TELEGRAM_TOKEN y AGRO_TELEGRAM_CHAT.
 - Avisos por correo (opcional): AGRO_SMTP_HOST, AGRO_SMTP_PORT, AGRO_SMTP_USER, AGRO_SMTP_PASSWORD, AGRO_SMTP_FROM y AGRO_SMTP_SEGURIDAD (starttls, ssl o ninguna) en el .env del servidor. Cada usuario activa su correo en la página de Avisos.
+- Entrar con Google (opcional): AGRO_GOOGLE_CLIENT_ID (ID de cliente de Google Cloud, aplicación web, con el origen https://tilth.es autorizado). El administrador pone la cuenta de Google de cada usuario en Gestión → Usuarios.
 
 ## Si algo falla en directo
 - Sin tiempo ni riego: Open-Meteo no responde; la app sigue con los sensores y lo dice.

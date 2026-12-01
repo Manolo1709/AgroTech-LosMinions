@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend import datos_reales
 from backend import copias as copias_bd
-from backend.api import copias, correo, datos, gestion, routes, usuarios, ws
+from backend.api import copias, correo, datos, gestion, google, routes, usuarios, ws
 from backend.db import init_db
 
 
@@ -44,5 +44,6 @@ def create_api() -> FastAPI:
     app.include_router(copias.router)
     app.include_router(datos.router)
     app.include_router(correo.router)
+    app.include_router(google.router)
     app.include_router(ws.router)
     return app

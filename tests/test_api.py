@@ -1120,3 +1120,52 @@ def test_correo_caido_no_rompe_la_lectura(client, auth, monkeypatch):
     client.put("/api/me/correo", json={"email": "tec@ejemplo.es", "avisos_email": True}, headers=auth)
     assert client.post("/api/sensors/t001/data", json={"value": 60}, headers=auth).status_code == 201
     assert client.post("/api/me/correo/prueba", headers=auth).status_code == 502
+
+
+def _admin_h(client):
+    r = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    return {"Authorization": "Bearer " + r.json()["access_token"]}
+
+
+def test_google_solo_entra_quien_el_admin_dio_de_alta(client, monkeypatch):
+    from backend import config
+    from backend.api import google
+
+    h = _admin_h(client)
+    assert client.get("/api/auth/google/config").json() == {"client_id": ""}
+    assert client.post("/api/auth/google", json={"credential": "x"}).status_code == 404  # sin configurar
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    monkeypatch.setattr(google, "verificar", lambda c: {"email": "Ana@Ejemplo.es", "email_verified": "true"})
+    # nadie tiene esa cuenta todavía
+    assert client.post("/api/auth/google", json={"credential": "x"}).status_code == 403
+    # el admin da de alta la cuenta (en minúsculas) y una segunda persona no puede repetirla
+    u = client.post("/api/users", json={"username": "ana", "password": "claveclave1", "role": "tecnico", "email_google": " ANA@ejemplo.es "}, headers=h)
+    assert u.status_code == 201 and u.json()["email_google"] == "ana@ejemplo.es"
+    r = client.post("/api/users", json={"username": "otra", "password": "claveclave1", "email_google": "ana@ejemplo.es"}, headers=h)
+    assert r.status_code == 409
+    ok = client.post("/api/auth/google", json={"credential": "x"})
+    assert ok.status_code == 200 and ok.json()["role"] == "tecnico"
+    # con el token entra y su correo de avisos queda puesto (un técnico no lo recibe hasta que lo pida)
+    me = client.get("/api/me/correo", headers={"Authorization": "Bearer " + ok.json()["access_token"]}).json()
+    assert me["email"] == "ana@ejemplo.es" and me["avisos_email"] is False
+
+
+def test_google_credencial_falsa_y_admin_recibe_avisos(client, monkeypatch):
+    from backend import config
+    from backend.api import google
+
+    h = _admin_h(client)
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    uid = next(u["id"] for u in client.get("/api/users", headers=h).json() if u["username"] == "admin")
+    assert client.patch(f"/api/users/{uid}", json={"email_google": "jefe@ejemplo.es"}, headers=h).status_code == 200
+
+    def falso(c):
+        raise ValueError("no vale")
+
+    monkeypatch.setattr(google, "verificar", falso)
+    assert client.post("/api/auth/google", json={"credential": "mala"}).status_code == 401
+    monkeypatch.setattr(google, "verificar", lambda c: {"email": "jefe@ejemplo.es", "email_verified": "true"})
+    tok = client.post("/api/auth/google", json={"credential": "buena"}).json()["access_token"]
+    me = client.get("/api/me/correo", headers={"Authorization": "Bearer " + tok}).json()
+    assert me["email"] == "jefe@ejemplo.es" and me["avisos_email"] is True  # al administrador le llegan los fallos
+    assert client.patch(f"/api/users/{uid}", json={"email_google": "esto no"}, headers=h).status_code == 422
