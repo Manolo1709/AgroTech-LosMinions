@@ -9,6 +9,12 @@ services:
       AGRO_DATABASE_URL: sqlite:////data/agrotech.db
       AGRO_FOTOS_DIR: /data/fotos
       AGRO_BACKUP_DIR: /data/copias
+      AGRO_SMTP_HOST: ${AGRO_SMTP_HOST:-}
+      AGRO_SMTP_PORT: ${AGRO_SMTP_PORT:-587}
+      AGRO_SMTP_USER: ${AGRO_SMTP_USER:-}
+      AGRO_SMTP_PASSWORD: ${AGRO_SMTP_PASSWORD:-}
+      AGRO_SMTP_FROM: ${AGRO_SMTP_FROM:-}
+      AGRO_SMTP_SEGURIDAD: ${AGRO_SMTP_SEGURIDAD:-starttls}
       AGRO_FRONTEND_PATH: ${AGRO_FRONTEND_PATH:-}
     volumes:
       - agro-data:/data

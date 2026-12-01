@@ -33,3 +33,12 @@ BACKUP_HOURS = float(os.getenv("AGRO_BACKUP_HOURS", "24"))
 # el chat es el de la persona o el grupo que recibirá los avisos.
 TELEGRAM_TOKEN = os.getenv("AGRO_TELEGRAM_TOKEN", "")
 TELEGRAM_CHAT = os.getenv("AGRO_TELEGRAM_CHAT", "")
+
+# Avisos por correo (opcional): con AGRO_SMTP_HOST, cada usuario puede activarlos en la página de Avisos.
+# AGRO_SMTP_SEGURIDAD: "starttls" (puerto 587), "ssl" (puerto 465) o "ninguna".
+SMTP_HOST = os.getenv("AGRO_SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("AGRO_SMTP_PORT", "587"))
+SMTP_USER = os.getenv("AGRO_SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("AGRO_SMTP_PASSWORD", "")
+SMTP_FROM = os.getenv("AGRO_SMTP_FROM", "") or SMTP_USER
+SMTP_SEGURIDAD = os.getenv("AGRO_SMTP_SEGURIDAD", "starttls")

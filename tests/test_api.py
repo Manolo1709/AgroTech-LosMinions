@@ -1052,3 +1052,71 @@ def test_lectura_con_fecha_en_el_futuro_se_rechaza(client, auth):
     assert r.status_code == 422
     assert client.post("/api/sensors/t001/data", json={"value": 20}, headers=auth).status_code == 201
     assert client.post("/api/sensors/t001/data", json={"value": 69.9}, headers=auth).status_code == 201
+
+
+class _SmtpFalso:
+    enviados = []
+
+    def __init__(self, host, port, timeout=None):
+        self.pasos = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def starttls(self):
+        self.pasos.append("tls")
+
+    def login(self, u, p):
+        self.pasos.append("login")
+
+    def send_message(self, msg):
+        _SmtpFalso.enviados.append((msg["To"], msg["Subject"], msg.get_content()))
+
+
+def test_correo_cada_usuario_decide_y_valida(client, auth):
+    assert client.get("/api/me/correo").status_code == 401
+    r = client.get("/api/me/correo", headers=auth).json()
+    assert r == {"email": "", "avisos_email": False, "servidor_configurado": False}
+    assert client.put("/api/me/correo", json={"email": "esto no", "avisos_email": True}, headers=auth).status_code == 422
+    assert client.put("/api/me/correo", json={"email": "", "avisos_email": True}, headers=auth).status_code == 422
+    ok = client.put("/api/me/correo", json={"email": " ana@ejemplo.es ", "avisos_email": True}, headers=auth).json()
+    assert ok["email"] == "ana@ejemplo.es" and ok["avisos_email"] is True
+    # sin servidor configurado, la prueba lo dice claro
+    assert client.post("/api/me/correo/prueba", headers=auth).status_code == 409
+
+
+def test_alerta_nueva_va_por_correo_solo_a_quien_lo_pidio(client, auth, engine, monkeypatch):
+    from backend import config, notificar
+    from sqlmodel import Session
+
+    from backend.models import Alert, Sensor, User
+
+    monkeypatch.setattr(config, "SMTP_HOST", "smtp.prueba")
+    monkeypatch.setattr(config, "SMTP_FROM", "tilth@prueba")
+    _SmtpFalso.enviados.clear()
+    client.put("/api/me/correo", json={"email": "tec@ejemplo.es", "avisos_email": True}, headers=auth)
+    with Session(engine) as s:
+        s.add(User(username="otro", password_hash="x", role="agricultor", email="no@ejemplo.es", avisos_email=False))
+        s.commit()
+        sensor = s.get(Sensor, "t001")
+        alerta = Alert(sensor_id="t001", type="HIGH", message="Temperatura alta en Olivar: 41 ºC", value=41)
+        s.add(alerta)
+        s.commit()
+        s.refresh(alerta)
+        notificar.avisar([alerta], {"t001": sensor}, session=s, esperar=True, smtp_clase=_SmtpFalso)
+    assert [e[0] for e in _SmtpFalso.enviados] == ["tec@ejemplo.es"]
+    assert "Temperatura alta" in _SmtpFalso.enviados[0][2]
+    assert _SmtpFalso.enviados[0][1].startswith("Tilth: ")
+
+
+def test_correo_caido_no_rompe_la_lectura(client, auth, monkeypatch):
+    from backend import config, notificar
+
+    monkeypatch.setattr(config, "SMTP_HOST", "no-existe.invalid")
+    monkeypatch.setattr(config, "SMTP_FROM", "tilth@prueba")
+    client.put("/api/me/correo", json={"email": "tec@ejemplo.es", "avisos_email": True}, headers=auth)
+    assert client.post("/api/sensors/t001/data", json={"value": 60}, headers=auth).status_code == 201
+    assert client.post("/api/me/correo/prueba", headers=auth).status_code == 502

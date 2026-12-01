@@ -21,6 +21,8 @@ class User(SQLModel, table=True):
     username: str = Field(index=True, unique=True)
     password_hash: str
     role: str = "tecnico"  # "admin" | "tecnico" | "agricultor"
+    email: str = ""  # para los avisos por correo (opcional)
+    avisos_email: bool = False  # True si quiere recibir los avisos nuevos por correo
 
 
 class Parcel(SQLModel, table=True):
