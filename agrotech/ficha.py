@@ -156,6 +156,7 @@ def pagina() -> rx.Component:
                 ),
                 _seccion("Todos los datos en una gráfica", _marco(f["grafica"], "Gráfica con los datos de la parcela", "min(42rem, 85vh)")),
                 _seccion("Diario de la parcela", _marco(f["diario"], "Diario de la parcela", "min(30rem, 80vh)")),
+                _seccion("Descargar datos e informe", _marco(f["exportar"], "Descargar datos e informe de la parcela", "min(14rem, 80vh)")),
             ),
             rx.el.div(
                 rx.el.h1("No encontramos esa parcela", class_name="h2"),

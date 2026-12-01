@@ -1172,3 +1172,23 @@ def test_google_credencial_falsa_y_admin_recibe_avisos(client, monkeypatch):
     me = client.get("/api/me/correo", headers={"Authorization": "Bearer " + tok}).json()
     assert me["email"] == "jefe@ejemplo.es" and me["avisos_email"] is True  # al administrador le llegan los fallos
     assert client.patch(f"/api/users/{uid}", json={"email_google": "esto no"}, headers=h).status_code == 422
+
+
+def test_exportar_csv_de_una_parcela(client, auth):
+    import io
+
+    client.post("/api/sensors/t001/data", json={"value": 21.5}, headers=auth)
+    client.post("/api/sensors/hs001/data", json={"value": 33}, headers=auth)
+    client.post("/api/sensors/t002/data", json={"value": 99.9 - 80}, headers=auth)  # otra parcela: no debe salir
+    r = client.get("/api/parcels/1/export.csv?days=2", headers=auth)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/csv")
+    assert "tilth-parcela-1-" in r.headers["content-disposition"]
+    filas = [f for f in r.content.decode("utf-8-sig").splitlines()]
+    assert filas[0] == "fecha_utc;sensor;tipo;unidad;valor"
+    cuerpo = [f.split(";") for f in filas[1:]]
+    assert {f[1] for f in cuerpo} == {"t001", "hs001"}
+    assert ["t001", "temperatura"] == next(f[1:3] for f in cuerpo if f[1] == "t001")
+    assert next(f[4] for f in cuerpo if f[1] == "t001") == "21,5"  # coma decimal, para Excel en español
+    assert client.get("/api/parcels/999/export.csv", headers=auth).status_code == 404
+    assert client.get("/api/parcels/1/export.csv?days=90", headers=auth).status_code == 422
