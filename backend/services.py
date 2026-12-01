@@ -8,6 +8,7 @@ El frontend de Reflex puede importar estas funciones directamente
 """
 
 import json
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -176,6 +177,29 @@ def trend(
 
 
 # --- Lecturas y alertas ----------------------------------------------------
+
+
+# Valores físicamente posibles por tipo de sensor. Fuera de aquí la lectura es un fallo del aparato
+# (cable suelto, sensor mal calibrado) y se rechaza en vez de guardarla y lanzar una alerta falsa.
+LIMITES_FISICOS = {
+    "temperatura": (-40.0, 70.0),
+    "humedad_suelo": (0.0, 100.0),
+    "humedad_ambiente": (0.0, 100.0),
+    "luminosidad": (0.0, 200000.0),
+}
+MAX_FUTURO = timedelta(hours=1)
+
+
+def validar_lectura(sensor: Sensor, value: float, timestamp: Optional[datetime] = None) -> Optional[str]:
+    """Devuelve el motivo si la lectura no es posible, o None si vale."""
+    if not math.isfinite(value):
+        return "El valor no es un número"
+    limites = LIMITES_FISICOS.get(sensor.type)
+    if limites and not limites[0] <= value <= limites[1]:
+        return f"{value:g} {sensor.unit} no es posible para un sensor de {sensor.type.replace('_', ' ')} (entre {limites[0]:g} y {limites[1]:g})"
+    if timestamp is not None and to_utc(timestamp) > datetime.now(timezone.utc) + MAX_FUTURO:
+        return "La fecha de la lectura está en el futuro"
+    return None
 
 
 def add_reading(

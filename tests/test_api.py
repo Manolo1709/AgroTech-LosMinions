@@ -1035,3 +1035,20 @@ def test_una_base_antigua_recibe_el_indice_de_lecturas():
     assert "ix_sensor_data_sensor_ts" not in {i["name"] for i in inspect(eng).get_indexes("sensor_data")}
     db.init_db(eng)
     assert "ix_sensor_data_sensor_ts" in {i["name"] for i in inspect(eng).get_indexes("sensor_data")}
+
+
+def test_lecturas_imposibles_se_rechazan(client, auth):
+    # Un sensor de temperatura no puede dar 900 ºC ni un suelo -5 %: es un fallo del aparato.
+    for sid, valor in (("t001", 900), ("t001", -80), ("hs001", -5), ("hs001", 130)):
+        r = client.post(f"/api/sensors/{sid}/data", json={"value": valor}, headers=auth)
+        assert r.status_code == 422, (sid, valor)
+        assert "no es posible" in r.json()["detail"]
+    assert client.get("/api/sensors/t001/data").json() == []
+    assert client.get("/api/alerts").json() == []  # y no dejan alertas falsas
+
+
+def test_lectura_con_fecha_en_el_futuro_se_rechaza(client, auth):
+    r = client.post("/api/sensors/t001/data", json={"value": 20, "timestamp": "2099-01-01T00:00:00Z"}, headers=auth)
+    assert r.status_code == 422
+    assert client.post("/api/sensors/t001/data", json={"value": 20}, headers=auth).status_code == 201
+    assert client.post("/api/sensors/t001/data", json={"value": 69.9}, headers=auth).status_code == 201
