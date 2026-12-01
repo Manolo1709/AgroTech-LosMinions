@@ -72,6 +72,12 @@ h1{margin:0;font-weight:400;font-size:34px;letter-spacing:-.03em}
 .btn:active{transform:scale(.97)}
 .btn-google{border:1px solid var(--borde);background:#fff;color:#1f1f1f}
 .btn-google .g{width:22px;height:22px;border-radius:50%;border:1.5px dashed #747775;display:flex;align-items:center;justify-content:center;font:500 12px/1 var(--sans);color:#747775}
+.btn-google{transition:transform .16s var(--ease-out),background-color .2s ease,border-color .2s ease,box-shadow .2s ease}
+.btn-google .glogo{width:22px;height:22px;display:flex;flex:none}
+.btn-google.encima{background:#f6f6f3;border-color:#a9a89c;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.gwrap{position:relative;border-radius:var(--r);overflow:hidden}
+.gwrap .btn{width:100%}
+.gcaja{position:absolute;left:0;top:0;width:400px;height:40px;opacity:.01;transform-origin:0 0;z-index:2;overflow:hidden;cursor:pointer}
 .btn-google .pronto{font:500 12px/1 var(--acento);color:#5e5d55;background:#ecebe1;border-radius:999px;padding:4px 8px}
 .btn-principal{background:var(--accion);color:var(--sobre-accion)}
 .btn-principal[disabled]{cursor:progress}
@@ -310,18 +316,28 @@ addEventListener('pageswap',function(e){
       })
       .catch(function(e){avisa(e.message);});
   }
+  /* Boton de Google con el aspecto de la web: el oficial va encima, invisible, y recibe los clics */
+  var LOGO='<svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  function vistoso(btn,caja,tipo){
+    var w=document.createElement('div');w.className='gwrap';
+    btn.parentNode.insertBefore(w,btn);w.appendChild(btn);w.appendChild(caja);
+    var g=btn.querySelector('.g');if(g){g.className='glogo';g.innerHTML=LOGO;}
+    var p=btn.querySelector('.pronto');if(p)p.remove();
+    caja.removeAttribute('style');caja.className='gcaja';
+    google.accounts.id.renderButton(caja,{theme:'outline',size:'large',text:tipo,locale:'es',width:400});
+    function ajusta(){var an=w.clientWidth,al=w.clientHeight;if(an&&al)caja.style.transform='scale('+(an/400)+','+(al/40)+')';}
+    if(window.ResizeObserver)new ResizeObserver(ajusta).observe(w);else addEventListener('resize',ajusta);
+    ajusta();
+    w.addEventListener('mouseenter',function(){btn.classList.add('encima');});
+    w.addEventListener('mouseleave',function(){btn.classList.remove('encima');});
+  }
   fetch('/api/auth/google/config').then(function(r){return r.ok?r.json():null;}).then(function(c){
     if(!c||!c.client_id)return;
     var sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
     sc.onload=function(){
       google.accounts.id.initialize({client_id:c.client_id,callback:entraGoogle});
-      var ancho=Math.min(400,gsi.clientWidth||320);
-      btnG.style.display='none';gsi.style.display='flex';
-      google.accounts.id.renderButton(gsi,{theme:'outline',size:'large',text:'continue_with',locale:'es',width:ancho});
-      if(c.registro){
-        conRegistro=true;btnReg.style.display='none';gsiReg.style.display='flex';
-        google.accounts.id.renderButton(gsiReg,{theme:'outline',size:'large',text:'signup_with',locale:'es',width:ancho});
-      }
+      vistoso(btnG,gsi,'continue_with');
+      if(c.registro){conRegistro=true;vistoso(btnReg,gsiReg,'signup_with');}
     };
     document.head.appendChild(sc);
   }).catch(function(){});
