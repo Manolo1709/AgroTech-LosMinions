@@ -15,9 +15,9 @@ from datetime import datetime, timedelta, timezone
 
 from sqlmodel import Session, select
 
-from backend import db
+from backend import db, limits
 from backend.cultivos import kc_de
-from backend.models import Parcel, Sensor, User
+from backend.models import Parcel, ParcelAccess, Sensor, User
 from backend.security import hash_password
 from backend.services import add_reading
 from simulator.model import SENSOR_BIAS, SENSOR_PROFILES, simulated_value
@@ -25,7 +25,7 @@ from simulator.model import SENSOR_BIAS, SENSOR_PROFILES, simulated_value
 USERS = [
     ("admin", "admin123", "admin"),
     ("tecnico", "tecnico123", "tecnico"),
-    ("simulador", "simulador123", "tecnico"),
+    ("simulador", "simulador123", "simulator"),
 ]
 
 # Las 6 parcelas de la maqueta de la landing:
@@ -112,7 +112,12 @@ def seed(session: Session) -> None:
                     range_high=prof["range_high"],
                 )
             )
+    technician = session.exec(select(User).where(User.username == "tecnico")).one()
+    for parcel_id, *_ in PARCELS:
+        if session.get(ParcelAccess, (technician.id, parcel_id)) is None:
+            session.add(ParcelAccess(user_id=technician.id, parcel_id=parcel_id))
     session.commit()
+    limits.migrate(session)
 
 
 def seed_history(session: Session, hours: int = 24, step_minutes: int = 15) -> int:

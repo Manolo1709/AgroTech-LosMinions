@@ -58,8 +58,10 @@ def crear(ahora: Optional[datetime] = None) -> Path:
         finally:
             dst.close()
             src.close()
-        with open(plano, "rb") as a, gzip.open(final, "wb") as b:
+        comprimida = Path(tmp) / final.name
+        with open(plano, "rb") as a, gzip.open(comprimida, "wb") as b:
             shutil.copyfileobj(a, b)
+        comprimida.replace(final)
     purgar()
     return final
 

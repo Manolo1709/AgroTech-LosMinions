@@ -8,7 +8,8 @@ from sqlmodel import Session
 
 from agrotech import datos
 from agrotech.estado import Panel
-from backend import db
+from backend import config, db
+from backend.access import token_user, visible_parcels
 from marca.tokens import COLOR, FONT, RADIUS, tarjeta_surco
 
 
@@ -21,7 +22,9 @@ class FichaParcela(Panel):
         except ValueError:
             parcela_id = 0
         with Session(db.engine) as session:
-            self.f = datos.ficha(session, parcela_id)
+            user = token_user(session, self.token)
+            visible = visible_parcels(session, user, demo=config.PUBLIC_READ and not self.token)
+            self.f = datos.ficha(session, parcela_id) if parcela_id in visible else datos.FICHA_VACIA
 
     @rx.event
     def cargar_ficha(self):

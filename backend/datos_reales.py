@@ -18,11 +18,11 @@ from typing import Callable, Optional
 
 import httpx
 from sqlalchemy import func
-from sqlmodel import Session, delete, select
+from sqlmodel import Session, select
 
-from backend import db, fotos
+from backend import db, mantenimiento
 from backend.cultivos import kc_de
-from backend.models import Alert, Parcel, ParcelEvent, ScheduledIrrigation, Sensor, SensorData
+from backend.models import Parcel, Sensor, SensorData
 from backend.seed import posicion_sensor, rectangulo
 from backend.services import add_reading
 from simulator.model import SENSOR_PROFILES
@@ -153,15 +153,10 @@ def borrar(session: Session) -> int:
     for pid, *_ in PARCELAS:
         if session.get(Parcel, pid) is None:
             continue
-        sids = [id_sensor(pid, t) for t in SENSORES]
-        session.exec(delete(SensorData).where(SensorData.sensor_id.in_(sids)))
-        session.exec(delete(Alert).where(Alert.sensor_id.in_(sids)))
-        session.exec(delete(Sensor).where(Sensor.parcel_id == pid))
-        session.exec(delete(ParcelEvent).where(ParcelEvent.parcel_id == pid))
-        session.exec(delete(ScheduledIrrigation).where(ScheduledIrrigation.parcel_id == pid))
-        session.exec(delete(Parcel).where(Parcel.id == pid))
-        session.commit()
-        fotos.borrar(pid)
+        sensors = session.exec(select(Sensor.id).where(Sensor.parcel_id == pid)).all()
+        for sensor_id in sensors:
+            mantenimiento.delete_sensor(session, sensor_id)
+        mantenimiento.delete_parcel(session, pid)
         n += 1
     return n
 

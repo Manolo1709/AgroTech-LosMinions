@@ -13,6 +13,7 @@ sensores y se avisa de ello.
 """
 
 import time
+from datetime import timedelta
 from typing import Callable, Optional
 
 import httpx
@@ -20,7 +21,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from backend import services, texto
-from backend.models import Parcel, Sensor
+from backend.models import Parcel, Sensor, utcnow
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 DIAS = 3  # horizonte de la recomendación
@@ -181,7 +182,7 @@ def decidir(
 
     if seco or justo:
         # El suelo ya lo pide. La dosis cubre lo que se evaporará, sin pasar de la que aguanta el suelo.
-        mm = min(dosis_max, max(5.0, necesidad)) if dias else dosis_max
+        mm = min(dosis_max, max(5.0, necesidad)) if dias else 0.0
         lluvia_pronto = bool(dias) and not parcel.indoor_cover and dias[0].lluvia_mm + (dias[1].lluvia_mm if len(dias) > 1 else 0) >= 8
         if lluvia_pronto and not seco:
             return salida(
@@ -200,7 +201,7 @@ def decidir(
             return salida("no_regar", "Sin datos para decidir", "Todavía no hay lecturas de humedad del suelo ni previsión del tiempo.")
         return salida("no_regar", "No hace falta regar", f"La {nombre} está al {humedad_txt}. No hay previsión del tiempo; se decide solo con el sensor.")
 
-    if lluvia >= max(5.0, necesidad) and not parcel.indoor_cover:
+    if lluvia >= max(5.0, etc * len(dias)) and not parcel.indoor_cover:
         return salida(
             "esperar_lluvia",
             "La lluvia lo cubre",
@@ -244,26 +245,31 @@ def sin_ubicacion(parcel: Parcel) -> RiegoOut:
 
 def recomendar(session: Session, parcel: Parcel, descargar: Optional[Callable] = None) -> RiegoOut:
     """Recomendación para una parcela, leyendo sus sensores y la previsión."""
-    sensor = session.exec(
+    sensors = session.exec(
         select(Sensor).where(Sensor.parcel_id == parcel.id, Sensor.type == "humedad_suelo").order_by(Sensor.id)
-    ).first()
-    humedad = None
-    if sensor is not None:
-        ultima = services.last_reading(session, sensor)
-        # Una lectura de un sensor caído no es fiable.
-        if ultima is not None and not services.is_stale(ultima):
-            humedad = ultima.value
+    ).all()
+    recent = []
+    for sensor in sensors:
+        last = services.last_reading(session, sensor)
+        if last is None or services.sensor_is_stale(sensor, last):
+            continue
+        if sensor.expected_seconds is None and utcnow() - services.to_utc(last.timestamp) > timedelta(hours=1):
+            continue
+        if sensor.unit == "%" and (sensor.threshold_low is not None or sensor.range_low is not None):
+            recent.append((services.to_utc(last.timestamp), sensor, last.value))
+    if not recent and (parcel.lat is None or parcel.lon is None):
+        return sin_ubicacion(parcel)
+    if not recent:
+        return RiegoOut(
+            parcel_id=parcel.id, parcel=parcel.name, decision="sin_datos", titulo="Faltan datos para decidir",
+            detalle="Hace falta una lectura reciente de humedad del suelo y un límite inferior configurado.",
+            fuente="sensores", dosis_maxima_mm=DOSIS_MAXIMA_MM.get(parcel.soil_type, DOSIS_POR_DEFECTO_MM),
+            kc=parcel.kc, crop=parcel.crop, indoor_cover=parcel.indoor_cover,
+        )
+    _, sensor, humidity = max(recent, key=lambda reading: reading[0])
     if parcel.lat is None or parcel.lon is None:
-        # Sin posición no hay previsión, pero el sensor aún sirve.
-        out = decidir(parcel, humedad, sensor.threshold_low if sensor else None, sensor.range_low if sensor else None, None)
-        if out.decision in ("no_regar",):
-            return sin_ubicacion(parcel).model_copy(update={"humedad_suelo": humedad})
-        return out
-    dias = prevision(parcel.lat, parcel.lon, descargar)
-    return decidir(
-        parcel,
-        humedad,
-        sensor.threshold_low if sensor else None,
-        sensor.range_low if sensor else None,
-        dias,
-    )
+        result = decidir(parcel, humidity, sensor.threshold_low, sensor.range_low, None)
+        if result.decision == "no_regar":
+            return sin_ubicacion(parcel).model_copy(update={"humedad_suelo": humidity})
+        return result
+    return decidir(parcel, humidity, sensor.threshold_low, sensor.range_low, prevision(parcel.lat, parcel.lon, descargar))

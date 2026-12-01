@@ -8,28 +8,33 @@ proceso del servidor, que es lo que necesita la demo.
 """
 
 from collections import defaultdict
+from collections.abc import Callable
 
 from fastapi import WebSocket
 
 
 class ParcelBroadcaster:
     def __init__(self) -> None:
-        self._clients: dict[int, set[WebSocket]] = defaultdict(set)
+        self._clients: dict[int, dict[WebSocket, Callable]] = defaultdict(dict)
 
-    def add(self, parcel_id: int, ws: WebSocket) -> None:
-        self._clients[parcel_id].add(ws)
+    def add(self, parcel_id: int, ws: WebSocket, allowed: Callable) -> None:
+        self._clients[parcel_id][ws] = allowed
 
     def remove(self, parcel_id: int, ws: WebSocket) -> None:
-        self._clients[parcel_id].discard(ws)
+        self._clients[parcel_id].pop(ws, None)
 
     def count(self, parcel_id: int) -> int:
         return len(self._clients[parcel_id])
 
     async def publish(self, parcel_id: int, message: dict) -> None:
         dead = []
-        for ws in list(self._clients[parcel_id]):
+        for ws, allowed in list(self._clients[parcel_id].items()):
             try:
-                await ws.send_json(message)
+                if allowed(ws, parcel_id):
+                    await ws.send_json(message)
+                else:
+                    dead.append(ws)
+                    await ws.close(code=4403)
             except Exception:  # cliente desconectado a medias
                 dead.append(ws)
         for ws in dead:

@@ -12,11 +12,15 @@ import math
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import Integer, cast, func
+from sqlalchemy import Integer, cast, func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
+from backend.access import permissions
+from backend.mantenimiento import polygon_of
+
 from backend import config, notificar, texto, tiempo
-from backend.models import Alert, Parcel, Sensor, SensorData
+from backend.models import Alert, AlertSeen, Parcel, ParcelImage, Sensor, SensorData, User
 from backend.schemas import (
     AlertOut,
     DashboardOut,
@@ -27,6 +31,10 @@ from backend.schemas import (
     SeriesPoint,
     SeriesSensor,
     SensorSummary,
+    SeriesAlert,
+    SeriesOut,
+    SeriesPoint,
+    SeriesSensor,
     StatsBucket,
     StatsOut,
     TrendOut,
@@ -56,7 +64,30 @@ def data_out(row: SensorData, sensor: Sensor) -> DataOut:
     )
 
 
-def alert_out(a: Alert, sensor: Optional[Sensor]) -> AlertOut:
+def seen_condition(user: User | None):
+    if user is None:
+        return col(Alert.acknowledged)
+    return or_(Alert.acknowledged, select(AlertSeen.alert_id).where(
+        AlertSeen.alert_id == Alert.id, AlertSeen.user_id == user.id
+    ).exists())
+
+
+def has_seen(session: Session, user: User | None, alert: Alert) -> bool:
+    return alert.acknowledged or (user is not None and session.get(AlertSeen, (alert.id, user.id)) is not None)
+
+
+def mark_seen(session: Session, user: User, alert: Alert) -> None:
+    if not has_seen(session, user, alert):
+        session.add(AlertSeen(alert_id=alert.id, user_id=user.id))
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            if not has_seen(session, user, alert):
+                raise
+
+
+def alert_out(a: Alert, sensor: Optional[Sensor], seen: bool | None = None) -> AlertOut:
     kind = sensor.type if sensor else ""
     return AlertOut(
         id=a.id,
@@ -64,10 +95,11 @@ def alert_out(a: Alert, sensor: Optional[Sensor]) -> AlertOut:
         parcel_id=sensor.parcel_id if sensor else None,
         timestamp=iso(a.timestamp),
         type=a.type,
-        title=texto.alert_title(a.type, kind),
+        title="Sensor sin lecturas" if a.type == "OFFLINE" else texto.alert_title(a.type, kind),
         message=a.message,
         value=a.value,
-        acknowledged=a.acknowledged,
+        acknowledged=a.acknowledged if seen is None else seen,
+        resolved=a.resolved,
     )
 
 
@@ -211,8 +243,7 @@ def add_reading(
 ) -> tuple[SensorData, Optional[Alert]]:
     """Guarda una lectura y, si sale de los umbrales, crea una alerta.
 
-    Para no llenar la tabla de alertas, solo se crea una alerta nueva si no hay
-    ya otra del mismo tipo sin reconocer para ese sensor.
+    Una incidencia queda abierta hasta que cambia la condición del sensor.
     """
     row = SensorData(
         sensor_id=sensor.id,
@@ -224,6 +255,11 @@ def add_reading(
     session.add(row)
     session.flush()  # para que la tendencia ya cuente esta lectura
 
+    latest = last_reading(session, sensor)
+    if latest.id != row.id:
+        session.commit()
+        return row, None
+
     # Si el sensor estaba caído, vuelve a dar señal: se cierra su aviso.
     for caido in session.exec(
         select(Alert).where(
@@ -233,17 +269,18 @@ def add_reading(
         )
     ).all():
         caido.acknowledged = True
+        caido.resolved = True
 
     alert = None
     kind = check_thresholds(sensor, value)
+    active = session.exec(select(Alert).where(
+        Alert.sensor_id == sensor.id, col(Alert.resolved).is_(False), col(Alert.acknowledged).is_(False)
+    )).all()
+    for incident in active:
+        if incident.type != kind:
+            incident.resolved = True
     if kind:
-        open_same = session.exec(
-            select(Alert).where(
-                Alert.sensor_id == sensor.id,
-                Alert.type == kind,
-                Alert.acknowledged == False,  # noqa: E712
-            )
-        ).first()
+        open_same = next((incident for incident in active if incident.type == kind), None)
         if open_same is None:
             parcel = session.get(Parcel, sensor.parcel_id)
             tr = trend(session, sensor, until=row.timestamp)
@@ -489,6 +526,8 @@ def check_stale(session: Session, now: Optional[datetime] = None) -> list[Alert]
     nuevas: list[Alert] = []
     sensores = session.exec(select(Sensor).order_by(Sensor.id)).all()
     for sensor in sensores:
+        if sensor.expected_seconds:
+            continue
         last = last_reading(session, sensor)
         if not is_stale(last, now):
             continue
@@ -523,12 +562,49 @@ def check_stale(session: Session, now: Optional[datetime] = None) -> list[Alert]
     return nuevas
 
 
-def dashboard(session: Session) -> DashboardOut:
-    parcels = session.exec(select(Parcel).order_by(Parcel.id)).all()
-    sensors = session.exec(select(Sensor).order_by(Sensor.id)).all()
+def sensor_is_stale(sensor: Sensor, last: SensorData | None, now: datetime | None = None) -> bool:
+    since = last.timestamp if last else sensor.linked_at
+    if not sensor.expected_seconds:
+        return is_stale(last, now)
+    if since is None:
+        return False
+    return (to_utc(now or datetime.now(timezone.utc)) - to_utc(since)).total_seconds() > 3 * sensor.expected_seconds
+
+
+def sensor_telemetry(row):
+    if row is None or not row.raw:
+        return {}
+    try:
+        raw = json.loads(row.raw)
+    except ValueError:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    result = {}
+    for key, aliases, low, high in (
+        ("battery_pct", ("battery_pct", "battery", "bateria", "estado_bateria"), 0, 100),
+        ("signal_dbm", ("signal_dbm", "rssi"), -200, 0),
+    ):
+        for alias in aliases:
+            value = raw.get(alias)
+            if type(value) in (int, float) and low <= value <= high:
+                result[key] = value
+                break
+    return result
+
+
+def dashboard(session: Session, visible: set[int] | None = None, user: User | None = None) -> DashboardOut:
+    parcel_query = select(Parcel).order_by(Parcel.id)
+    sensor_query = select(Sensor).order_by(Sensor.id)
+    if visible is not None:
+        parcel_query = parcel_query.where(Parcel.id.in_(visible))
+        sensor_query = sensor_query.where(Sensor.parcel_id.in_(visible))
+    parcels = session.exec(parcel_query).all()
+    sensors = session.exec(sensor_query).all()
     sensor_by_id = {s.id: s for s in sensors}
 
-    now = datetime.now(timezone.utc)
+    photo_revisions = dict(session.exec(select(ParcelImage.parcel_id, ParcelImage.revision)
+        .where(ParcelImage.parcel_id.in_([p.id for p in parcels]))).all())
     summaries = []
     for p in parcels:
         items = []
@@ -552,16 +628,21 @@ def dashboard(session: Session) -> DashboardOut:
                     range_high=s.range_high,
                     delta=tr.delta if tr else None,
                     trend_text=tr.text if tr else "",
-                    stale=is_stale(last, now),
-                    minutes_since=minutes_since(last, now),
+                    threshold_low=s.threshold_low,
+                    threshold_high=s.threshold_high,
+                    limit_override=bool(s.limit_override),
+                    stale=sensor_is_stale(s, last),
+                    minutes_since=minutes_since(last),
+                    **sensor_telemetry(last),
                 )
             )
         summaries.append(
-            ParcelSummary(id=p.id, name=p.name, location=p.location, zone=p.zone, area_ha=p.area_ha, lat=p.lat, lon=p.lon, crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover, sensors=items)
+            ParcelSummary(id=p.id, permissions=permissions(session, user, p.id), name=p.name, location=p.location, zone=p.zone, area_ha=p.area_ha, lat=p.lat, lon=p.lon, polygon=polygon_of(p), photo_revision=photo_revisions.get(p.id), photo_url=p.photo_url, crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover, sensors=items)
         )
 
     open_alerts = session.exec(
-        select(Alert).where(Alert.acknowledged == False).order_by(col(Alert.timestamp).desc())  # noqa: E712
+        select(Alert).where(Alert.sensor_id.in_(sensor_by_id), ~seen_condition(user),
+                            col(Alert.resolved).is_(False)).order_by(col(Alert.timestamp).desc())
     ).all()
     return DashboardOut(
         generated_at=iso(datetime.now(timezone.utc)),
