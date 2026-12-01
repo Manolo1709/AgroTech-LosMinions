@@ -225,6 +225,9 @@ async def post_data(
 ):
     """Recibe una lectura de un sensor (dispositivo real o simulador)."""
     sensor = _sensor_or_404(session, sensor_id)
+    motivo = services.validar_lectura(sensor, body.value, body.timestamp)
+    if motivo:
+        raise HTTPException(422, motivo)
     row, alert = services.add_reading(session, sensor, body.value, body.timestamp, body.raw)
     out = DataPostOut(
         data=services.data_out(row, sensor),
