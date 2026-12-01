@@ -12,7 +12,7 @@ import json
 
 from sqlmodel import Session, delete, func, select
 
-from backend import limits
+from backend import fotos, limits
 from backend.cultivos import kc_de
 from backend.models import Alert, AlertSeen, Parcel, ParcelAccess, ParcelEvent, ParcelImage, ParcelLimit, PushDelivery, ScheduledIrrigation, Sensor, SensorData
 from backend.schemas import ParcelIn, ParcelOut, ParcelUpdate, SensorIn, SensorUpdate
@@ -127,6 +127,7 @@ def delete_parcel(session: Session, parcel_id: int) -> None:
     session.exec(delete(ParcelLimit).where(ParcelLimit.parcel_id == p.id))
     session.delete(p)
     session.commit()
+    fotos.borrar(parcel_id)
 
 
 # --- Sensores y umbrales -----------------------------------------------------
@@ -165,6 +166,8 @@ def update_sensor(session: Session, sensor_id: str, body: SensorUpdate) -> Senso
     for lo, hi, nombre in (("threshold_low", "threshold_high", "umbrales"), ("range_low", "range_high", "rango bueno")):
         if final[lo] is not None and final[hi] is not None and final[lo] >= final[hi]:
             raise ErrorGestion(422, f"{nombre}: el mínimo debe ser menor que el máximo")
+    if ("lat" in cambios) != ("lon" in cambios):
+        raise ErrorGestion(422, "posición: envía latitud y longitud a la vez")
     for k, v in cambios.items():
         setattr(s, k, v)
     if any(key in cambios for key in final) or "parcel_id" in cambios or "type" in cambios:

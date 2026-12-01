@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avisos</title>
+<style>
+  :root { --noche:#13140e; --panel:#1b1c15; --linea:#33342b; --cal:#f4f3e8; --muted:#a3a297; --rojo:#e0553c; --ambar:#e0b341; --violeta:#9a8ad6; --verde:#6cc24a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--noche); color: var(--cal); font: 14px Inter, system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  .barra { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; background: var(--panel); border-bottom: 1px solid var(--linea); align-items: center; }
+  select, input, button { min-height: 36px; background: var(--noche); color: var(--cal); border: 1px solid var(--linea); border-radius: 3px; padding: 0 10px; font: inherit; }
+  input { flex: 1 1 180px; }
+  button { cursor: pointer; border-color: #f4f3e866; font: 500 12px "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; }
+  button:hover { border-color: var(--cal); }
+  button.pequeno { min-height: 28px; padding: 0 8px; font-size: 11px; }
+  ol { list-style: none; margin: 0; padding: 0 10px 10px; overflow: auto; flex: 1; }
+  li { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--linea); }
+  .punto { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; }
+  .titulo { font-weight: 600; }
+  .sub { color: var(--muted); margin-top: 3px; line-height: 1.4; overflow-wrap: anywhere; }
+  .cuando { color: var(--muted); font: 12px "JetBrains Mono", monospace; text-align: right; white-space: nowrap; }
+  li.vista { opacity: .6; }
+  a { color: var(--cal); }
+  #msg { padding: 8px 10px; color: var(--ambar); display: none; }
+  .vacio { padding: 24px 10px; color: var(--muted); }
+  .cuenta { color: var(--muted); font: 12px "JetBrains Mono", monospace; margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="barra">
+  <select id="estado" aria-label="Estado"><option value="abiertos">Sin ver</option><option value="todos">Todos</option><option value="vistos">Ya vistos</option></select>
+  <select id="parcela" aria-label="Parcela"><option value="">Todas las parcelas</option></select>
+  <input id="q" type="search" placeholder="Buscar en los avisos" aria-label="Buscar en los avisos">
+  <button id="todos" type="button" hidden>Marcar todos como vistos</button>
+  <span class="cuenta" id="cuenta"></span>
+</div>
+<div id="msg" role="status"></div>
+<ol id="lista" aria-live="polite"></ol>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
+  var BASE = location.port === "3000" ? "/" : location.pathname.replace(/[^\/]*$/, "");
+  var COLOR = { LOW: "#e0553c", HIGH: "#e0553c", CAIDO: "#9a8ad6" };
+  var el = function (i) { return document.getElementById(i); };
+  var avisos = [], nombres = {};
+  function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
+  function cab(extra) { var h = extra || {}; if (token()) h.Authorization = "Bearer " + token(); return h; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function norm(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+  function aviso(t) { var m = el("msg"); m.textContent = t; m.style.display = t ? "block" : "none"; }
+  function fecha(iso) { var d = new Date(iso); return d.toLocaleDateString("es-ES", { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }); }
+
+  function visibles() {
+    var est = el("estado").value, par = el("parcela").value, pal = norm(el("q").value).split(/\s+/).filter(Boolean);
+    return avisos.filter(function (a) {
+      if (est === "abiertos" && a.acknowledged) return false;
+      if (est === "vistos" && !a.acknowledged) return false;
+      if (par && String(a.parcel_id) !== par) return false;
+      var pajar = norm([a.title, a.message, nombres[a.parcel_id]].join(" "));
+      return pal.every(function (w) { return pajar.indexOf(w) >= 0; });
+    });
+  }
+  function pinta() {
+    var l = visibles(), abiertos = avisos.filter(function (a) { return !a.acknowledged; }).length;
+    el("cuenta").textContent = l.length + " de " + avisos.length + " · " + abiertos + " sin ver";
+    el("todos").hidden = !(token() && abiertos);
+    el("lista").innerHTML = l.length ? l.map(function (a) {
+      var puede = token() && !a.acknowledged;
+      return '<li class="' + (a.acknowledged ? "vista" : "") + '"><span class="punto" style="background:' + (a.acknowledged ? "#6cc24a" : (COLOR[a.type] || "#e0553c")) + '"></span><div><div class="titulo">' + esc(a.title) +
+        '</div><div class="sub">' + esc(a.message) + '</div><div class="sub"><a href="' + BASE + "parcela/" + a.parcel_id + '" target="_top">' + esc(nombres[a.parcel_id] || "Parcela " + a.parcel_id) + '</a></div></div>' +
+        '<div class="cuando">' + fecha(a.timestamp) + (puede ? '<br><button class="pequeno" data-id="' + a.id + '" type="button">Visto</button>' : "") + "</div></li>";
+    }).join("") : '<div class="vacio">No hay avisos con ese filtro. Todo en orden.</div>';
+  }
+  function cargar() {
+    Promise.all([
+      fetch(API + "/parcels", { headers: cab() }).then(function (r) { return r.ok ? r.json() : []; }),
+      fetch(API + "/alerts?limit=500", { headers: cab() }).then(function (r) {
+        if (r.status === 401) throw new Error("Entra con tu usuario para ver los avisos.");
+        if (!r.ok) throw new Error("No se pudieron cargar los avisos.");
+        return r.json();
+      })
+    ]).then(function (res) {
+      nombres = {}; res[0].forEach(function (p) { nombres[p.id] = p.name; });
+      var sel = el("parcela"), actual = sel.value;
+      sel.innerHTML = '<option value="">Todas las parcelas</option>' + res[0].map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + "</option>"; }).join("");
+      sel.value = actual;
+      avisos = res[1]; aviso(""); pinta();
+    }).catch(function (e) { aviso(e.message); });
+  }
+  function accion(url) {
+    return fetch(API + url, { method: "POST", headers: cab() }).then(function (r) {
+      if (r.status === 403 || r.status === 401) throw new Error("Tu usuario no puede marcar avisos.");
+      if (!r.ok) throw new Error("No se pudo hacer.");
+    }).then(cargar).catch(function (e) { aviso(e.message); });
+  }
+  el("lista").addEventListener("click", function (ev) { var b = ev.target.closest("button"); if (b) accion("/alerts/" + b.dataset.id + "/ack"); });
+  el("todos").addEventListener("click", function () { accion("/alerts/ack-all" + (el("parcela").value ? "?parcel_id=" + el("parcela").value : "")); });
+  ["estado", "parcela"].forEach(function (i) { el(i).addEventListener("change", pinta); });
+  el("q").addEventListener("input", pinta);
+  cargar(); setInterval(cargar, 30000);
+})();
+</script>
+</body>
+</html>

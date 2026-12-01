@@ -89,6 +89,7 @@ def deliver(session: Session, started_at) -> None:
 
 def poll():
     with Session(db.engine) as session:
+        services.check_stale(session)
         detect_offline(session)
         deliver(session, utcnow() - timedelta(days=1))
 

@@ -28,6 +28,9 @@ class Panel(rx.State):
     actualizado: str = ""
     # "todas" o el id de una parcela
     seleccion: str = "todas"
+    # Buscador y filtro por zona ("todas" = sin filtrar)
+    busqueda: str = ""
+    zona: str = "todas"
     # Sesión: el token se guarda en el navegador
     token: str = rx.LocalStorage("", name="tilth_token")
     error_entrada: str = ""
@@ -36,9 +39,36 @@ class Panel(rx.State):
 
     @rx.var
     def visibles(self) -> list[datos.TarjetaParcela]:
-        if self.seleccion == "todas":
-            return self.parcelas
-        return [p for p in self.parcelas if p["id"] == self.seleccion]
+        palabras = datos.normalizar(self.busqueda).split()
+        return [
+            p
+            for p in self.parcelas
+            if (self.seleccion == "todas" or p["id"] == self.seleccion)
+            and (self.zona == "todas" or p["zona"] == self.zona)
+            and all(w in p["busqueda"] for w in palabras)
+        ]
+
+    @rx.var
+    def zonas(self) -> list[str]:
+        """Zonas distintas que hay, por orden alfabético (sin contar las parcelas sin zona)."""
+        return sorted({p["zona"] for p in self.parcelas if p["zona"]})
+
+    @rx.var
+    def hay_zonas(self) -> bool:
+        return len(self.zonas) > 0
+
+    @rx.var
+    def filtrando(self) -> bool:
+        return self.busqueda.strip() != "" or self.zona != "todas" or self.seleccion != "todas"
+
+    @rx.var
+    def sin_resultados(self) -> bool:
+        return len(self.parcelas) > 0 and len(self.visibles) == 0
+
+    @rx.var
+    def resumen_busqueda(self) -> str:
+        n, total = len(self.visibles), len(self.parcelas)
+        return f"{n} de {total} fincas" if self.filtrando else f"{total} fincas"
 
     @rx.var
     def usuario(self) -> str:
@@ -54,6 +84,12 @@ class Panel(rx.State):
         with Session(db.engine) as session:
             user = token_user(session, self.token)
             return bool(user and user.role == "admin")
+
+    @rx.var
+    def puede_editar(self) -> bool:
+        """Admin y técnico pueden cerrar avisos; el agricultor solo consulta."""
+        payload = decode_token(self.token) if self.token else None
+        return bool(payload and payload.get("role") in ("admin", "tecnico"))
 
     @rx.var
     def hay_avisos(self) -> bool:
@@ -74,7 +110,7 @@ class Panel(rx.State):
         with Session(db.engine) as session:
             user = token_user(session, self.token)
             visible = visible_parcels(session, user, demo=config.PUBLIC_READ and not self.token)
-            t = datos.tablero(session, visible=visible, user=user)
+            t = datos.tablero(session, visible=visible, user=user, con_riego=True)
         self.parcelas = t["parcelas"]
         self.avisos = t["avisos"]
         self.n_ok = t["n_ok"]
@@ -94,6 +130,20 @@ class Panel(rx.State):
     @rx.event
     def elegir_parcela(self, valor: str):
         self.seleccion = valor
+
+    @rx.event
+    def buscar(self, valor: str):
+        self.busqueda = valor
+
+    @rx.event
+    def elegir_zona(self, valor: str):
+        self.zona = valor
+
+    @rx.event
+    def limpiar_filtros(self):
+        self.busqueda = ""
+        self.zona = "todas"
+        self.seleccion = "todas"
 
     # --- Sesión y avisos ----------------------------------------------------
 
@@ -131,10 +181,12 @@ class Panel(rx.State):
     def reconocer(self, aviso_id: int):
         if not self.con_sesion:
             return ir_a_entrar()
+        if not self.puede_editar:
+            return
         with Session(db.engine) as session:
             alerta = session.get(Alert, aviso_id)
             user = token_user(session, self.token)
             sensor = session.get(Sensor, alerta.sensor_id) if alerta else None
-            if user and sensor and sensor.parcel_id in visible_parcels(session, user):
+            if user and user.role in ("admin", "tecnico") and sensor and sensor.parcel_id in visible_parcels(session, user):
                 services.mark_seen(session, user, alerta)
         self._recargar()

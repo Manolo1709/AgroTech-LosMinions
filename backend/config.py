@@ -21,3 +21,14 @@ PUBLIC_READ = os.getenv("AGRO_PUBLIC_READ", "0") == "1"
 BACKUP_DIR = os.getenv("AGRO_BACKUP_DIR", "./backups")
 BACKUP_KEEP = int(os.getenv("AGRO_BACKUP_KEEP", "14"))
 BACKUP_HOURS = float(os.getenv("AGRO_BACKUP_HOURS", "0"))
+# Minutos sin lecturas a partir de los cuales un sensor se considera caído.
+STALE_MINUTES = int(os.getenv("AGRO_STALE_MINUTES", "30"))
+
+# Carpeta donde se guardan las fotos de las fincas (en Docker, dentro del volumen de datos).
+FOTOS_DIR = os.getenv("AGRO_FOTOS_DIR", "fotos")
+FOTO_MAX_BYTES = 5 * 1024 * 1024
+
+# Avisos por Telegram (opcional): se activan si están las dos variables. El token lo da @BotFather y
+# el chat es el de la persona o el grupo que recibirá los avisos.
+TELEGRAM_TOKEN = os.getenv("AGRO_TELEGRAM_TOKEN", "")
+TELEGRAM_CHAT = os.getenv("AGRO_TELEGRAM_CHAT", "")

@@ -30,9 +30,16 @@ from backend.schemas import (
     DataIn,
     DataOut,
     DataPostOut,
+    IrrigationDone,
+    IrrigationIn,
+    IrrigationOut,
+    LogEntry,
+    LogIn,
     LoginIn,
+    MapOut,
     ParcelOut,
     SensorOut,
+    SeriesOut,
     StatsOut,
     TokenOut,
     TrendOut,
@@ -119,6 +126,8 @@ def list_irrigations(parcel_id: int, session: Session = Depends(get_session), us
 
 @router.post("/parcels/{parcel_id}/irrigations", response_model=IrrigationOut, status_code=201, tags=["riego"])
 def schedule_irrigation(parcel_id: int, body: IrrigationIn, session: Session = Depends(get_session), user: User = Depends(writer)):
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
     require_parcel(session, user, parcel_id)
     return _riego(programados.programar, session, parcel_id, body, user)
 
@@ -162,10 +171,10 @@ def parcel_series(
     user=Depends(reader),
 ):
     """Todos los sensores de la parcela en una sola llamada, para una gráfica con zoom."""
-    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     parcel = session.get(Parcel, parcel_id)
     if parcel is None:
         raise HTTPException(404, "Parcela no encontrada")
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     try:
         return services.series(
             session, parcel, date_from, date_to, points,
@@ -183,10 +192,10 @@ def parcel_weather(
     user=Depends(reader),
 ):
     """Previsión diaria del tiempo en la posición de la parcela (Open-Meteo)."""
-    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     parcel = session.get(Parcel, parcel_id)
     if parcel is None:
         raise HTTPException(404, "Parcela no encontrada")
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     if parcel.lat is None or parcel.lon is None:
         raise HTTPException(409, "La parcela no tiene posición en el mapa")
     dias = tiempo.semana(parcel.lat, parcel.lon, days)
@@ -205,10 +214,10 @@ def parcel_sensors(parcel_id: int, session: Session = Depends(get_session), user
 
 @router.get("/parcels/{parcel_id}/irrigation", response_model=riego.RiegoOut, tags=["riego"])
 def parcel_irrigation(parcel_id: int, session: Session = Depends(get_session), user=Depends(reader)):
-    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     parcel = session.get(Parcel, parcel_id)
     if parcel is None:
         raise HTTPException(404, "Parcela no encontrada")
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     return riego.recomendar(session, parcel)
 
 
@@ -236,6 +245,9 @@ async def post_data(
         or (config.PUBLIC_READ and _user.role in ("simulator", "tecnico") and sensor.device_user_id is None)
     ):
         raise HTTPException(403, "Esta cuenta no puede enviar lecturas de ese sensor")
+    motivo = services.validar_lectura(sensor, body.value, body.timestamp)
+    if motivo:
+        raise HTTPException(422, motivo)
     row, alert = services.add_reading(session, sensor, body.value, body.timestamp, body.raw)
     out = DataPostOut(
         data=services.data_out(row, sensor),
@@ -296,6 +308,7 @@ def get_trend(
 
 @router.get("/dashboard", response_model=DashboardOut, tags=["resumen"])
 def get_dashboard(session: Session = Depends(get_session), user=Depends(reader)):
+    services.check_stale(session)
     return services.dashboard(session, visible_parcels(session, user, demo=config.PUBLIC_READ), user)
 
 
@@ -321,12 +334,15 @@ def list_alerts(
     q = select(Alert, Sensor).join(Sensor, Sensor.id == Alert.sensor_id).where(Sensor.parcel_id.in_(visible))
     if parcel_id is not None:
         q = q.where(Sensor.parcel_id == parcel_id)
-    if kind is not None:
+    if kind == "OFFLINE":
+        q = q.where(Alert.type.in_(("OFFLINE", services.STALE_TYPE)))
+    elif kind is not None:
         q = q.where(Alert.type == kind)
     if date_from is not None:
         q = q.where(Alert.timestamp >= services.to_utc(date_from))
     if date_to is not None:
         q = q.where(Alert.timestamp <= services.to_utc(date_to))
+    services.check_stale(session)
     seen = services.seen_condition(user)
     if acknowledged is not None:
         q = q.where(seen if acknowledged else ~seen)

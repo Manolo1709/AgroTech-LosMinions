@@ -8,6 +8,7 @@ El frontend de Reflex puede importar estas funciones directamente
 """
 
 import json
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -18,13 +19,17 @@ from sqlmodel import Session, col, select
 from backend.access import permissions
 from backend.mantenimiento import polygon_of
 
-from backend import texto, tiempo
+from backend import config, notificar, texto, tiempo
 from backend.models import Alert, AlertSeen, Parcel, ParcelImage, Sensor, SensorData, User
 from backend.schemas import (
     AlertOut,
     DashboardOut,
     DataOut,
     ParcelSummary,
+    SeriesAlert,
+    SeriesOut,
+    SeriesPoint,
+    SeriesSensor,
     SensorSummary,
     SeriesAlert,
     SeriesOut,
@@ -38,6 +43,7 @@ from backend.schemas import (
 )
 
 TREND_HOURS = 6
+STALE_TYPE = "CAIDO"
 TREND_BUCKETS = 12  # puntos de la gráfica: uno cada 30 min en 6 h
 
 
@@ -146,27 +152,29 @@ def trend(
     """Últimas `hours` horas del sensor, agrupadas en 12 puntos, y cuánto ha cambiado."""
     end = to_utc(until) if until else datetime.now(timezone.utc)
     start = end - timedelta(hours=hours)
-    rows = session.exec(
-        select(SensorData)
-        .where(
-            SensorData.sensor_id == sensor.id,
-            SensorData.timestamp >= start,
-            SensorData.timestamp <= end,
-        )
-        .order_by(col(SensorData.timestamp).asc(), col(SensorData.id).asc())
-    ).all()
+    dentro = (SensorData.sensor_id == sensor.id, SensorData.timestamp >= start, SensorData.timestamp <= end)
 
+    # Se agrupa en la base de datos: con un sensor que manda cada pocos segundos, traer todas las filas
+    # de 6 h (miles) para promediarlas en Python era lo que más tardaba.
     width = (end - start) / TREND_BUCKETS
-    buckets: dict[int, list[float]] = {}
-    for r in rows:
-        i = min(int((to_utc(r.timestamp) - start) / width), TREND_BUCKETS - 1)
-        buckets.setdefault(i, []).append(r.value)
+    ancho = max(1, int(width.total_seconds()))
+    desde = int(start.timestamp())
+    rel = _epoch(session) - desde
+    tramo = (rel - (rel % ancho)).label("tramo")
+    buckets: dict[int, tuple[float, int]] = {}
+    for t, media, n in session.exec(
+        select(tramo, func.avg(SensorData.value), func.count(SensorData.id)).where(*dentro).group_by(tramo)
+    ).all():
+        i = min(max(int(t) // ancho, 0), TREND_BUCKETS - 1)
+        previo = buckets.get(i)
+        buckets[i] = (media, n) if previo is None else (
+            (previo[0] * previo[1] + media * n) / (previo[1] + n), previo[1] + n)
     points = [
         TrendPoint(
             timestamp=iso(start + width * (i + 0.5)),
-            value=round(sum(v) / len(v), 2),
+            value=round(media, 2),
         )
-        for i, v in sorted(buckets.items())
+        for i, (media, _n) in sorted(buckets.items())
     ]
 
     delta: Optional[float] = None
@@ -181,7 +189,10 @@ def trend(
         else:
             direction = "sube" if raw > 0 else "baja"
 
-    last_value = rows[-1].value if rows else None
+    ultima = session.exec(
+        select(SensorData.value).where(*dentro).order_by(col(SensorData.timestamp).desc(), col(SensorData.id).desc()).limit(1)
+    ).first()
+    last_value = ultima
     return TrendOut(
         sensor_id=sensor.id,
         type=sensor.type,
@@ -198,6 +209,29 @@ def trend(
 
 
 # --- Lecturas y alertas ----------------------------------------------------
+
+
+# Valores físicamente posibles por tipo de sensor. Fuera de aquí la lectura es un fallo del aparato
+# (cable suelto, sensor mal calibrado) y se rechaza en vez de guardarla y lanzar una alerta falsa.
+LIMITES_FISICOS = {
+    "temperatura": (-40.0, 70.0),
+    "humedad_suelo": (0.0, 100.0),
+    "humedad_ambiente": (0.0, 100.0),
+    "luminosidad": (0.0, 200000.0),
+}
+MAX_FUTURO = timedelta(hours=1)
+
+
+def validar_lectura(sensor: Sensor, value: float, timestamp: Optional[datetime] = None) -> Optional[str]:
+    """Devuelve el motivo si la lectura no es posible, o None si vale."""
+    if not math.isfinite(value):
+        return "El valor no es un número"
+    limites = LIMITES_FISICOS.get(sensor.type)
+    if limites and not limites[0] <= value <= limites[1]:
+        return f"{value:g} {sensor.unit} no es posible para un sensor de {sensor.type.replace('_', ' ')} (entre {limites[0]:g} y {limites[1]:g})"
+    if timestamp is not None and to_utc(timestamp) > datetime.now(timezone.utc) + MAX_FUTURO:
+        return "La fecha de la lectura está en el futuro"
+    return None
 
 
 def add_reading(
@@ -221,11 +255,23 @@ def add_reading(
     session.add(row)
     session.flush()  # para que la tendencia ya cuente esta lectura
 
-    alert = None
     latest = last_reading(session, sensor)
     if latest.id != row.id:
         session.commit()
         return row, None
+
+    # Si el sensor estaba caído, vuelve a dar señal: se cierra su aviso.
+    for caido in session.exec(
+        select(Alert).where(
+            Alert.sensor_id == sensor.id,
+            Alert.type == STALE_TYPE,
+            Alert.acknowledged == False,  # noqa: E712
+        )
+    ).all():
+        caido.acknowledged = True
+        caido.resolved = True
+
+    alert = None
     kind = check_thresholds(sensor, value)
     active = session.exec(select(Alert).where(
         Alert.sensor_id == sensor.id, col(Alert.resolved).is_(False), col(Alert.acknowledged).is_(False)
@@ -254,6 +300,7 @@ def add_reading(
     session.refresh(row)
     if alert:
         session.refresh(alert)
+        notificar.avisar([alert], {sensor.id: sensor})
     return row, alert
 
 
@@ -455,9 +502,71 @@ def last_reading(session: Session, sensor: Sensor) -> Optional[SensorData]:
     ).first()
 
 
+def minutes_since(last: Optional[SensorData], now: Optional[datetime] = None) -> Optional[int]:
+    """Minutos desde la última lectura (None si no hay ninguna)."""
+    if last is None:
+        return None
+    now = now or datetime.now(timezone.utc)
+    return max(0, int((now - to_utc(last.timestamp)).total_seconds() // 60))
+
+
+def is_stale(last: Optional[SensorData], now: Optional[datetime] = None) -> bool:
+    minutes = minutes_since(last, now)
+    return minutes is not None and minutes >= config.STALE_MINUTES
+
+
+def check_stale(session: Session, now: Optional[datetime] = None) -> list[Alert]:
+    """Crea un aviso CAIDO por cada sensor que lleva demasiado sin enviar datos.
+
+    Solo hay un aviso por caída. Se cierra solo cuando llega una
+    lectura nueva (ver add_reading). Los sensores que nunca han enviado nada
+    no cuentan: aún no han empezado.
+    """
+    now = now or datetime.now(timezone.utc)
+    nuevas: list[Alert] = []
+    sensores = session.exec(select(Sensor).order_by(Sensor.id)).all()
+    for sensor in sensores:
+        if sensor.expected_seconds:
+            continue
+        last = last_reading(session, sensor)
+        if not is_stale(last, now):
+            continue
+        # Un solo aviso por caída: si ya hay uno posterior a la última lectura
+        # (aunque el técnico lo haya reconocido), no se repite.
+        previa = session.exec(
+            select(Alert)
+            .where(Alert.sensor_id == sensor.id, Alert.type == STALE_TYPE)
+            .order_by(col(Alert.timestamp).desc())
+            .limit(1)
+        ).first()
+        if previa is not None and to_utc(previa.timestamp) >= to_utc(last.timestamp):
+            continue
+        parcel = session.get(Parcel, sensor.parcel_id)
+        alert = Alert(
+            sensor_id=sensor.id,
+            timestamp=now,
+            type=STALE_TYPE,
+            message=texto.stale_message(
+                parcel.name if parcel else f"Parcela {sensor.parcel_id}",
+                sensor.type,
+                minutes_since(last, now) or 0,
+            ),
+        )
+        session.add(alert)
+        nuevas.append(alert)
+    if nuevas:
+        session.commit()
+        for a in nuevas:
+            session.refresh(a)
+        notificar.avisar(nuevas, {s.id: s for s in sensores})
+    return nuevas
+
+
 def sensor_is_stale(sensor: Sensor, last: SensorData | None, now: datetime | None = None) -> bool:
     since = last.timestamp if last else sensor.linked_at
-    if not sensor.expected_seconds or since is None:
+    if not sensor.expected_seconds:
+        return is_stale(last, now)
+    if since is None:
         return False
     return (to_utc(now or datetime.now(timezone.utc)) - to_utc(since)).total_seconds() > 3 * sensor.expected_seconds
 
@@ -523,6 +632,7 @@ def dashboard(session: Session, visible: set[int] | None = None, user: User | No
                     threshold_high=s.threshold_high,
                     limit_override=bool(s.limit_override),
                     stale=sensor_is_stale(s, last),
+                    minutes_since=minutes_since(last),
                     **sensor_telemetry(last),
                 )
             )

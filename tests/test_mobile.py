@@ -50,6 +50,8 @@ def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkey
     upload = client.put(photo, headers=ana, json=image)
     assert upload.status_code == 200, upload.text
     assert client.get(photo, headers=ana).json() == image
+    assert client.get(photo + "?format=image", headers=ana).headers["content-type"] == "image/jpeg"
+    assert client.get(photo + "?format=image", headers=luis).status_code == 403
     assert client.get(photo, headers=luis).status_code == 403
     assert client.put(photo, headers=luis, json=image).status_code == 403
     summary = client.get("/api/dashboard", headers=ana).json()["parcels"][0]

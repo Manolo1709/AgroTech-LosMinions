@@ -7,32 +7,21 @@ from hashlib import sha256
 from secrets import token_urlsafe
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, update
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from backend import limits
+from backend import config, fotos, limits
 from backend.access import require_parcel
-from backend.api.deps import admin_only, current_user
+from backend.api.deps import admin_only, current_user, reader
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.db import get_session
-from backend.models import AlertSeen, Parcel, ParcelAccess, ParcelImage, ParcelLimit, PushDelivery, PushDevice, Sensor, SensorClaim, User, utcnow
+from backend.models import Parcel, ParcelAccess, ParcelImage, ParcelLimit, PushDevice, Sensor, SensorClaim, User, utcnow
 from backend.security import hash_password
 
 router = APIRouter(prefix="/api", tags=["configuración Tilth"])
-
-
-class AccountIn(BaseModel):
-    username: str = Field(pattern=r"^[a-zA-Z0-9_.-]{3,64}$")
-    password: str = Field(min_length=10, max_length=72)
-    role: Literal["admin", "tecnico", "agricultor"] = "agricultor"
-
-
-class AccountUpdate(BaseModel):
-    role: Literal["admin", "tecnico", "agricultor"] | None = None
-    password: str | None = Field(default=None, min_length=10, max_length=72)
 
 
 class GrantIn(BaseModel):
@@ -78,70 +67,6 @@ def commit_unique(session: Session, message: str) -> None:
 @router.get("/catalog")
 def catalog(_=Depends(current_user)):
     return {"crops": {key: value[0] for key, value in CULTIVOS.items()}, "soils": SUELOS}
-
-
-def _account_out(user: User) -> dict:
-    return {"id": user.id, "username": user.username, "role": user.role}
-
-
-def _account(session: Session, user_id: int) -> User:
-    account = session.get(User, user_id)
-    if account is None or account.role not in ("admin", "tecnico", "agricultor"):
-        raise HTTPException(404, "Cuenta no encontrada")
-    return account
-
-
-def _check_admins(session: Session, user: User, me: User) -> None:
-    if user.role != "admin":
-        return
-    if user.id == me.id:
-        raise HTTPException(409, "No puedes quitar tu propio acceso de administrador")
-    admins = session.exec(select(func.count(User.id)).where(User.role == "admin")).one()
-    if admins <= 1:
-        raise HTTPException(409, "Tiene que quedar al menos un administrador")
-
-
-@router.get("/users")
-def list_users(session: Session = Depends(get_session), _=Depends(admin_only)):
-    users = session.exec(select(User).where(User.role.in_(("admin", "tecnico", "agricultor"))).order_by(User.username))
-    return [_account_out(user) for user in users]
-
-
-@router.post("/users", status_code=201)
-def create_user(body: AccountIn, session: Session = Depends(get_session), _=Depends(admin_only)):
-    if len(body.password.encode()) > 72:
-        raise HTTPException(422, "La contraseña admite hasta 72 bytes")
-    user = User(username=body.username, password_hash=hash_password(body.password), role=body.role)
-    session.add(user)
-    commit_unique(session, "Ese nombre de usuario ya existe")
-    return _account_out(user)
-
-
-@router.patch("/users/{user_id}")
-def update_user(user_id: int, body: AccountUpdate, session: Session = Depends(get_session), me: User = Depends(admin_only)):
-    user = _account(session, user_id)
-    if body.role is not None and body.role != user.role:
-        _check_admins(session, user, me)
-        user.role = body.role
-    if body.password is not None:
-        if len(body.password.encode()) > 72:
-            raise HTTPException(422, "La contraseña admite hasta 72 bytes")
-        user.password_hash = hash_password(body.password)
-    session.add(user)
-    session.commit()
-    return _account_out(user)
-
-
-@router.delete("/users/{user_id}", status_code=204)
-def delete_user(user_id: int, session: Session = Depends(get_session), me: User = Depends(admin_only)):
-    user = _account(session, user_id)
-    if user.id == me.id:
-        raise HTTPException(409, "No puedes borrar tu propio usuario")
-    _check_admins(session, user, me)
-    for model in (ParcelAccess, AlertSeen, PushDevice, PushDelivery):
-        session.exec(delete(model).where(model.user_id == user_id))
-    session.delete(user)
-    session.commit()
 
 
 @router.get("/parcels/{parcel_id}/access")
@@ -296,9 +221,17 @@ def upload_photo(parcel_id: int, body: ParcelImageIn, session: Session = Depends
 
 
 @router.get("/parcels/{parcel_id}/photo")
-def get_photo(parcel_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)):
-    require_parcel(session, user, parcel_id)
+def get_photo(parcel_id: int, format: Literal["json", "image"] | None = None,
+              session: Session = Depends(get_session), user=Depends(reader)):
+    parcel = session.get(Parcel, parcel_id)
+    if parcel is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     picture = session.get(ParcelImage, parcel_id)
-    if picture is None:
-        raise HTTPException(404, "La parcela no tiene una foto subida")
-    return {"jpeg": b64encode(picture.jpeg).decode("ascii")}
+    if picture is not None and format != "image":
+        return {"jpeg": b64encode(picture.jpeg).decode("ascii")}
+    stored = (picture.jpeg, "image/jpeg") if picture is not None else fotos.leer(parcel_id)
+    if stored is None:
+        stored = (fotos.ilustracion(parcel.crop, parcel.name), "image/svg+xml")
+    return Response(stored[0], media_type=stored[1],
+                    headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})

@@ -68,12 +68,18 @@ def _add_missing_columns(eng) -> None:
                 conn.execute(text(sql))
 
 
+def _add_missing_indexes(eng) -> None:
+    """Crea los índices que falten en bases antiguas (create_all no toca las tablas que ya existen)."""
+    for tabla in SQLModel.metadata.sorted_tables:
+        for indice in tabla.indexes:
+            indice.create(eng, checkfirst=True)
+
+
 def init_db(eng=None) -> None:
     eng = eng or engine
     SQLModel.metadata.create_all(eng)
     _add_missing_columns(eng)
-    for index in models.SensorData.__table__.indexes:
-        index.create(eng, checkfirst=True)
+    _add_missing_indexes(eng)
     from backend.limits import migrate
     with Session(eng) as session:
         migrate(session)

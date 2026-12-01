@@ -19,6 +19,13 @@ def limite_limpio():
     limite._fallos.clear()
 
 
+@pytest.fixture(autouse=True)
+def sin_copias_automaticas(monkeypatch, tmp_path):
+    # Los tests no deben hacer copias de la base de datos real ni dejar carpetas sueltas.
+    monkeypatch.setattr(config, "BACKUP_HOURS", 0)
+    monkeypatch.setattr(config, "BACKUP_DIR", str(tmp_path / "copias"))
+
+
 @pytest.fixture()
 def engine(monkeypatch):
     monkeypatch.setattr(config, "PUBLIC_READ", True)

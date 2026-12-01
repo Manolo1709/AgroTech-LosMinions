@@ -16,6 +16,7 @@ from sqlmodel import Session
 from agrotech import datos
 from agrotech.estado import Panel
 from backend import db, mantenimiento as m
+from backend.access import token_user
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import Sensor
 from backend.schemas import ParcelIn, ParcelUpdate, SensorIn, SensorUpdate
@@ -70,7 +71,8 @@ class Gestion(Panel):
 
     def _recargar_filas(self):
         with Session(db.engine) as session:
-            self.filas = datos.gestion(session)
+            user = token_user(session, self.token)
+            self.filas = datos.gestion(session) if user and user.role == "admin" else []
 
     def _ejecutar(self, hacer, ok: str):
         """Lanza una operación de mantenimiento y deja el aviso con el resultado."""
@@ -102,6 +104,7 @@ class Gestion(Panel):
                 ParcelIn(
                     name=f.get("nombre", ""),
                     location=f.get("ubicacion", ""),
+                    zone=str(f.get("zona") or ""),
                     area_ha=_numero(f.get("area", ""), "Hectáreas"),
                     lat=_numero(f.get("lat", ""), "Latitud"),
                     lon=_numero(f.get("lon", ""), "Longitud"),
@@ -124,6 +127,7 @@ class Gestion(Panel):
                 s,
                 parcela_id,
                 ParcelUpdate(
+                    zone=str(f.get("zona") or ""),
                     crop=str(f.get("cultivo") or "") or None,
                     soil_type=str(f.get("suelo") or "") or None,
                     kc=_numero(f.get("kc", ""), "kc"),
@@ -342,7 +346,7 @@ def _mapa(consulta="") -> rx.Component:
     """Mapa para marcar la parcela. Escribe lat, lon, polygon y area en los campos de su formulario."""
     return rx.box(
         rx.el.iframe(
-            src=ruta("/mapa.html?") + consulta,
+            src=ruta("/editor-contorno.html?") + consulta,
             title="Mapa para marcar la parcela",
             loading="lazy",
             style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
@@ -386,10 +390,11 @@ _OPCIONES_CULTIVO = {k: v[0] for k, v in CULTIVOS.items()}
 
 def _cultivo_parcela(p: datos.FilaParcela) -> rx.Component:
     return rx.el.details(
-        rx.el.summary("Cultivo y suelo", style={**_etiqueta, "cursor": "pointer", "padding": "0.5rem 0"}),
+        rx.el.summary("Zona, cultivo y suelo", style={**_etiqueta, "cursor": "pointer", "padding": "0.5rem 0"}),
         rx.form(
             rx.el.input(name="id", type="hidden", value=p["id"].to_string()),
             rx.flex(
+                _campo("zona", "Zona (p. ej. Granada)", p["zona"], "12rem"),
                 _selector("cultivo", "Cultivo", _OPCIONES_CULTIVO, p["cultivo"]),
                 _selector("suelo", "Tipo de suelo", SUELOS, p["suelo"]),
                 _campo("kc", "kc (coef. de cultivo)", p["kc"], "9rem"),
@@ -448,6 +453,7 @@ def _nueva_parcela() -> rx.Component:
         rx.flex(
             _campo("nombre", "Nombre", requerido=True, ancho="14rem"),
             _campo("ubicacion", "Ubicación (texto)", ancho="16rem"),
+            _campo("zona", "Zona (p. ej. Granada)", ancho="12rem"),
             _campo("area", "Hectáreas", ancho="8rem"),
             _selector("cultivo", "Cultivo", _OPCIONES_CULTIVO, "aguacate"),
             _selector("suelo", "Tipo de suelo", SUELOS, "franco_arenoso"),
@@ -493,6 +499,51 @@ def pagina() -> rx.Component:
                 ),
                 _nueva_parcela(),
                 rx.box(rx.foreach(Gestion.filas, _bloque_parcela), width="100%"),
+                rx.text("03 · Usuarios", style={**_etiqueta, "margin_top": "2rem"}),
+                rx.heading("Quién entra y qué puede hacer.", style=titulo_pantalla),
+                rx.box(
+                    rx.el.iframe(
+                        src=ruta("/usuarios.html"),
+                        title="Gestión de usuarios",
+                        loading="lazy",
+                        style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
+                    ),
+                    height="min(30rem, 80vh)",
+                    width="100%",
+                    max_width="56rem",
+                    border=f"1px solid {COLOR['linea']}",
+                    border_radius=RADIUS["base"],
+                ),
+                rx.text("04 · Copias de seguridad", style={**_etiqueta, "margin_top": "2rem"}),
+                rx.heading("Por si algo sale mal.", style=titulo_pantalla),
+                rx.box(
+                    rx.el.iframe(
+                        src=ruta("/copias.html"),
+                        title="Copias de seguridad",
+                        loading="lazy",
+                        style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
+                    ),
+                    height="min(22rem, 80vh)",
+                    width="100%",
+                    max_width="56rem",
+                    border=f"1px solid {COLOR['linea']}",
+                    border_radius=RADIUS["base"],
+                ),
+                rx.text("05 · Datos reales de ejemplo", style={**_etiqueta, "margin_top": "2rem"}),
+                rx.heading("Parcelas de prueba, fáciles de borrar.", style=titulo_pantalla),
+                rx.box(
+                    rx.el.iframe(
+                        src=ruta("/datos-reales.html"),
+                        title="Datos reales de ejemplo",
+                        loading="lazy",
+                        style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
+                    ),
+                    height="min(24rem, 80vh)",
+                    width="100%",
+                    max_width="56rem",
+                    border=f"1px solid {COLOR['linea']}",
+                    border_radius=RADIUS["base"],
+                ),
                 spacing="4",
                 align="start",
                 margin_top="3rem",

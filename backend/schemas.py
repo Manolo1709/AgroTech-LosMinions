@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from backend.tiempo import HoraTiempo
 from backend.cultivos import SUELOS
+from backend.tiempo import HoraTiempo
 
 
 def iso(dt: datetime) -> str:
@@ -62,6 +63,8 @@ class SensorOut(BaseModel):
     threshold_high: Optional[float]
     range_low: Optional[float] = None
     range_high: Optional[float] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
 
 
 def _check_agronomia(crop, soil_type):
@@ -162,6 +165,9 @@ class SensorUpdate(BaseModel):
     threshold_high: Optional[float] = None
     range_low: Optional[float] = None
     range_high: Optional[float] = None
+    # Posición dentro de la finca: las dos o ninguna.
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
 
     @model_validator(mode="after")
     def _orden(self):
@@ -285,6 +291,9 @@ class SensorSummary(BaseModel):
     range_high: Optional[float] = None
     delta: Optional[float] = None
     trend_text: str = ""
+    # True si el sensor lleva más de AGRO_STALE_MINUTES sin enviar lecturas.
+    stale: bool = False
+    minutes_since: Optional[int] = None
 
 
 class ParcelSummary(BaseModel):

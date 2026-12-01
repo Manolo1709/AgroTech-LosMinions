@@ -13,9 +13,9 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend import config, copias
+from backend import config, copias as copias_bd, datos_reales
 from backend.api.copias import router as backups_router
-from backend.api import gestion, mobile, routes, ws
+from backend.api import datos, gestion, mobile, routes, usuarios, ws
 from backend.db import init_db
 from backend.notifications import worker
 
@@ -23,9 +23,9 @@ from backend.notifications import worker
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    tasks = [asyncio.create_task(worker())]
+    tasks = [asyncio.create_task(worker()), asyncio.create_task(datos_reales.vigilar())]
     if config.BACKUP_HOURS > 0:
-        tasks.append(asyncio.create_task(copias.vigilar()))
+        tasks.append(asyncio.create_task(copias_bd.vigilar()))
     try:
         yield
     finally:
@@ -47,6 +47,8 @@ def create_api() -> FastAPI:
     app.include_router(routes.router)
     app.include_router(gestion.router)
     app.include_router(mobile.router)
+    app.include_router(usuarios.router)
     app.include_router(backups_router)
+    app.include_router(datos.router)
     app.include_router(ws.router)
     return app

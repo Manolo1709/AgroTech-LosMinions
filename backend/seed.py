@@ -9,6 +9,8 @@ Uso:
 """
 
 import argparse
+import json
+import math
 from datetime import datetime, timedelta, timezone
 
 from sqlmodel import Session, select
@@ -38,9 +40,37 @@ PARCELS = [
     (6, "Finca del sur", 1.7, 36.7270, -3.6230, "chirimoyo", "franco_arenoso", False),
 ]
 LOCATION = "Costa Tropical (Granada)"
+# Zona (sitio) de cada parcela, para agruparlas. Son de ejemplo.
+ZONAS = {1: "Jaén", 2: "Granada", 3: "Costa Tropical", 4: "Granada", 5: "Jaén", 6: "Costa Tropical"}
 
 # Cada parcela lleva 3 sensores: temperatura (t), humedad del suelo (hs) y luz (l).
 # Ids: t001..t006, hs001..hs006, l001..l006 (el número es el de la parcela).
+def rectangulo(lat: float, lon: float, area_ha: float) -> list[list[float]]:
+    """Contorno de ejemplo: un rectángulo 3:2 de la superficie dada, centrado en la posición."""
+    m2 = area_ha * 10_000
+    ancho = math.sqrt(m2 * 1.5)
+    alto = m2 / ancho
+    dlat = alto / 2 / 110_540
+    dlon = ancho / 2 / (111_320 * math.cos(math.radians(lat)))
+    return [
+        [round(lat + dlat, 6), round(lon - dlon, 6)],
+        [round(lat + dlat, 6), round(lon + dlon, 6)],
+        [round(lat - dlat, 6), round(lon + dlon, 6)],
+        [round(lat - dlat, 6), round(lon - dlon, 6)],
+    ]
+
+
+# Dónde queda cada tipo de sensor dentro del contorno (fracción del ancho y del alto desde el centro).
+POSICION_SENSOR = {"temperatura": (-0.25, 0.25), "humedad_suelo": (0.1, -0.15), "luminosidad": (0.3, 0.2)}
+
+
+def posicion_sensor(poligono: list[list[float]], tipo: str) -> tuple[float, float]:
+    norte, sur = poligono[0][0], poligono[2][0]
+    oeste, este = poligono[0][1], poligono[1][1]
+    fx, fy = POSICION_SENSOR.get(tipo, (0.0, 0.0))
+    return round((norte + sur) / 2 + fy * (norte - sur), 6), round((oeste + este) / 2 + fx * (este - oeste), 6)
+
+
 SENSORS = [
     (f"{prefix}{pid:03d}", pid, kind)
     for pid, *_ in PARCELS
@@ -56,7 +86,8 @@ def seed(session: Session) -> None:
         if session.get(Parcel, pid) is None:
             session.add(
                 Parcel(
-                    id=pid, name=name, location=LOCATION, area_ha=area, lat=lat, lon=lon,
+                    id=pid, name=name, location=LOCATION, zone=ZONAS.get(pid, ""), area_ha=area, lat=lat, lon=lon,
+                    polygon=json.dumps(rectangulo(lat, lon, area)),
                     crop=cultivo, soil_type=suelo, kc=kc_de(cultivo), indoor_cover=invernadero,
                 )
             )
@@ -64,8 +95,12 @@ def seed(session: Session) -> None:
     for sid, pid, kind in SENSORS:
         if session.get(Sensor, sid) is None:
             prof = SENSOR_PROFILES[kind]
+            parcela = session.get(Parcel, pid)
+            lat_s, lon_s = posicion_sensor(json.loads(parcela.polygon), kind) if parcela and parcela.polygon else (None, None)
             session.add(
                 Sensor(
+                    lat=lat_s,
+                    lon=lon_s,
                     id=sid,
                     parcel_id=pid,
                     type=kind,

@@ -81,6 +81,16 @@ def cabecera() -> rx.Component:
         rx.cond(
             Panel.con_sesion,
             rx.hstack(
+                rx.link(
+                    rx.text(
+                        "Avisos",
+                        rx.cond(Panel.hay_avisos, " (" + Panel.avisos.length().to_string() + ")", ""),
+                        style=etiqueta,
+                    ),
+                    href="/avisos",
+                    underline="always",
+                ),
+                rx.link(rx.text("Mapa", style=etiqueta), href="/mapa", underline="always"),
                 rx.cond(
                     Panel.es_admin,
                     rx.link(rx.text("Gestión", style=etiqueta), href="/gestion", underline="always"),
@@ -151,8 +161,29 @@ def seccion_parcela(p: datos.TarjetaParcela) -> rx.Component:
     return rx.box(
         rx.flex(
             rx.vstack(
-                rx.heading(p["nombre"], style=titulo_seccion),
+                rx.cond(p["zona"] != "", rx.text(p["zona"], style=etiqueta), rx.fragment()),
+                rx.link(
+                    rx.heading(p["nombre"], style=titulo_seccion),
+                    href="/parcela/" + p["id"],
+                    underline="none",
+                    title="Ver la parcela: tiempo y gráfica con todos sus datos",
+                ),
                 rx.text(p["meta"], style=etiqueta),
+                rx.cond(
+                    p["riego_titulo"] != "",
+                    rx.hstack(
+                        rx.box(width="6px", height="6px", border_radius="50%", background=p["riego_color"]),
+                        rx.text(
+                            "Riego: ",
+                            rx.text.strong(p["riego_titulo"], style={"color": p["riego_color"]}),
+                            " " + p["riego_detalle"],
+                            style={"color": COLOR["bruma_muted"], "font_size": "0.875rem", "max_width": "46rem"},
+                        ),
+                        align="start",
+                        spacing="2",
+                    ),
+                    rx.fragment(),
+                ),
                 spacing="2",
                 align="start",
             ),
@@ -215,10 +246,10 @@ def resumen() -> rx.Component:
     )
 
 
-def chip(texto, valor, activo) -> rx.Component:
+def chip(texto, valor, activo, al_pulsar=None) -> rx.Component:
     return rx.button(
         texto,
-        on_click=Panel.elegir_parcela(valor),
+        on_click=al_pulsar if al_pulsar is not None else Panel.elegir_parcela(valor),
         style={
             **boton_secundario,
             "min_height": "36px",
@@ -230,12 +261,61 @@ def chip(texto, valor, activo) -> rx.Component:
     )
 
 
+def buscador() -> rx.Component:
+    return rx.el.input(
+        value=Panel.busqueda,
+        on_change=Panel.buscar,
+        placeholder="Buscar finca, cultivo o zona…",
+        aria_label="Buscar finca",
+        type="search",
+        style={
+            "width": "100%",
+            "max_width": "28rem",
+            "box_sizing": "border-box",
+            "min_height": "44px",
+            "padding": "0 1rem",
+            "background": COLOR["panel"],
+            "color": COLOR["bruma"],
+            "border": f"1px solid {COLOR['linea']}",
+            "border_radius": RADIUS["base"],
+            "font_size": "1rem",
+            "_focus": {"border_color": COLOR["bruma"]},
+        },
+    )
+
+
 def filtros() -> rx.Component:
-    return rx.flex(
-        chip("Todas", "todas", Panel.seleccion == "todas"),
-        rx.foreach(Panel.parcelas, lambda p: chip(p["nombre"], p["id"], Panel.seleccion == p["id"])),
-        wrap="wrap",
-        gap="8px",
+    return rx.vstack(
+        rx.flex(
+            buscador(),
+            rx.text(Panel.resumen_busqueda, style=etiqueta),
+            rx.cond(
+                Panel.filtrando,
+                rx.button("Quitar filtros", on_click=Panel.limpiar_filtros, style=boton_pequeno),
+                rx.fragment(),
+            ),
+            align="center",
+            wrap="wrap",
+            gap="16px",
+        ),
+        rx.cond(
+            Panel.hay_zonas,
+            rx.flex(
+                chip("Todas las zonas", "todas", Panel.zona == "todas", Panel.elegir_zona("todas")),
+                rx.foreach(Panel.zonas, lambda z: chip(z, z, Panel.zona == z, Panel.elegir_zona(z))),
+                wrap="wrap",
+                gap="8px",
+            ),
+            rx.fragment(),
+        ),
+        rx.cond(
+            Panel.sin_resultados,
+            rx.text("Ninguna finca coincide con la búsqueda.", style={"color": COLOR["bruma_muted"]}),
+            rx.fragment(),
+        ),
+        spacing="4",
+        align="start",
+        width="100%",
     )
 
 
@@ -268,7 +348,7 @@ def aviso(a: datos.Aviso) -> rx.Component:
         ),
         rx.text(a["mensaje"], style={"color": COLOR["bruma_muted"], "font_size": "0.9375rem", "margin_top": "0.5rem"}),
         rx.cond(
-            Panel.con_sesion,
+            Panel.puede_editar,
             rx.button(
                 "Marcar como vista",
                 on_click=Panel.reconocer(a["id"]),
