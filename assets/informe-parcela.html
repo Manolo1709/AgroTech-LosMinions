@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Informe de la parcela · Tilth</title>
+<style>
+  :root { --tinta:#1d1e16; --muted:#6b6a5f; --linea:#d9d8cc; --ok:#3d8b2f; --alerta:#c0392b; --aviso:#b7791f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f3e8; color: var(--tinta); font: 14px/1.5 Inter, system-ui, sans-serif; }
+  main { max-width: 52rem; margin: 0 auto; padding: 24px 20px 48px; background: #fff; min-height: 100vh; }
+  h1 { font-size: 1.6rem; margin: 0 0 2px; }
+  h2 { font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 26px 0 8px; border-bottom: 1px solid var(--linea); padding-bottom: 4px; }
+  .sub { color: var(--muted); margin: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 6px 8px; border-bottom: 1px solid var(--linea); text-align: left; vertical-align: top; }
+  th { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .decision { padding: 10px 12px; border-left: 4px solid var(--ok); background: #f4f8f1; }
+  .decision b { display: block; font-size: 1.05rem; }
+  .barra { display: flex; gap: 8px; margin-bottom: 16px; }
+  button { padding: 8px 14px; border: 1px solid #1d1e16; background: #1d1e16; color: #fff; border-radius: 3px; cursor: pointer; font: inherit; }
+  #msg { color: var(--alerta); padding: 24px 0; }
+  .pie { margin-top: 30px; color: var(--muted); font-size: .8rem; }
+  @media print { body { background: #fff; } main { padding: 0; max-width: none; } .barra { display: none; } h2 { break-after: avoid; } tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="barra"><button type="button" onclick="window.print()">Imprimir o guardar como PDF</button></div>
+  <div id="msg" role="status">Preparando el informe…</div>
+  <div id="informe" hidden></div>
+</main>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search), id = params.get("parcel"), DIAS = Math.min(31, Math.max(1, parseInt(params.get("days") || "7", 10) || 7));
+  var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
+  function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
+  function get(ruta) {
+    var h = {}; if (token()) h.Authorization = "Bearer " + token();
+    return fetch(API + ruta, { headers: h }).then(function (r) {
+      if (r.status === 401 || r.status === 403) throw new Error("Entra con tu usuario en Tilth y vuelve a abrir el informe.");
+      if (!r.ok) throw Object.assign(new Error("No se pudo cargar " + ruta), { status: r.status });
+      return r.json();
+    });
+  }
+  function opc(p) { return p.catch(function () { return null; }); } // lo que falte no impide hacer el informe
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function num(v, d) { return v == null ? "—" : Number(v).toLocaleString("es-ES", { maximumFractionDigits: d == null ? 1 : d }); }
+  function fecha(iso) { var d = new Date(iso); return d.toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) + " " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }); }
+  var NOMBRE = { temperatura: "Temperatura", humedad_suelo: "Humedad del suelo", humedad_ambiente: "Humedad del aire", luminosidad: "Luminosidad" };
+  var ahora = new Date(), desde = new Date(ahora.getTime() - DIAS * 86400000);
+  Promise.all([
+    get("/parcels"), get("/parcels/" + id + "/sensors"),
+    opc(get("/parcels/" + id + "/irrigation")),
+    opc(get("/alerts?parcel_id=" + id + "&from=" + encodeURIComponent(desde.toISOString()) + "&limit=30")),
+    opc(get("/parcels/" + id + "/log?limit=20"))
+  ]).then(function (r) {
+    var parcela = r[0].filter(function (p) { return String(p.id) === String(id); })[0];
+    if (!parcela) throw new Error("No encontramos esa parcela o no tienes permiso para verla.");
+    var sensores = r[1];
+    return Promise.all(sensores.map(function (s) {
+      return opc(get("/sensors/" + s.id + "/stats?interval=" + (DIAS <= 1 ? "hour" : "day") + "&from=" + encodeURIComponent(desde.toISOString()) + "&to=" + encodeURIComponent(ahora.toISOString())));
+    })).then(function (stats) { return { parcela: parcela, sensores: sensores, stats: stats, riego: r[2], avisos: r[3] || [], diario: r[4] || [] }; });
+  }).then(function (d) {
+    var p = d.parcela, h = "";
+    h += "<h1>" + esc(p.name) + "</h1><p class='sub'>" + esc([p.zone, p.crop, p.area_ha != null ? num(p.area_ha) + " ha" : "", p.indoor_cover ? "invernadero" : ""].filter(Boolean).join(" · ")) + "</p>";
+    h += "<p class='sub'>Informe de los últimos " + (DIAS === 1 ? "24 horas" : DIAS + " días") + ", generado el " + fecha(ahora.toISOString()) + "</p>";
+    if (d.riego) h += "<h2>Riego recomendado</h2><div class='decision'><b>" + esc(d.riego.titulo) + "</b>" + esc(d.riego.detalle) + (d.riego.mm ? "<br>Dosis: " + num(d.riego.mm) + " mm" + (d.riego.litros_total ? " (" + num(d.riego.litros_total, 0) + " litros en total)" : "") : "") + "</div>";
+    h += "<h2>Sensores</h2><table><tr><th>Sensor</th><th>Tipo</th><th class='n'>Media</th><th class='n'>Mínimo</th><th class='n'>Máximo</th><th class='n'>Lecturas</th></tr>";
+    d.sensores.forEach(function (s, i) {
+      var st = d.stats[i];
+      h += "<tr><td>" + esc(s.id) + "</td><td>" + esc(NOMBRE[s.type] || s.type) + " (" + esc(s.unit) + ")</td>" +
+        (st && st.count ? "<td class='n'>" + num(st.avg) + "</td><td class='n'>" + num(st.min) + "</td><td class='n'>" + num(st.max) + "</td><td class='n'>" + num(st.count, 0) + "</td>" : "<td class='n' colspan='4'>sin lecturas en este periodo</td>") + "</tr>";
+    });
+    h += "</table>";
+    h += "<h2>Avisos del periodo (" + d.avisos.length + ")</h2>";
+    h += d.avisos.length ? "<table><tr><th>Cuándo</th><th>Aviso</th></tr>" + d.avisos.map(function (a) { return "<tr><td>" + fecha(a.timestamp) + "</td><td><b>" + esc(a.title) + "</b><br>" + esc(a.message) + "</td></tr>"; }).join("") + "</table>" : "<p>Ningún aviso en este periodo.</p>";
+    var anot = d.diario.filter(function (e) { return e.kind !== "alerta"; }).slice(0, 10);
+    h += "<h2>Diario (notas y riegos)</h2>";
+    h += anot.length ? "<table><tr><th>Cuándo</th><th>Apunte</th></tr>" + anot.map(function (e) { return "<tr><td>" + fecha(e.t) + "</td><td><b>" + esc(e.title) + "</b>" + (e.text ? "<br>" + esc(e.text) : "") + "</td></tr>"; }).join("") + "</table>" : "<p>Nada apuntado.</p>";
+    h += "<p class='pie'>Datos de Tilth. Horas en tu zona horaria; los datos de las parcelas «datos reales» son estimados por modelo (Open-Meteo).</p>";
+    var cont = document.getElementById("informe"); cont.innerHTML = h; cont.hidden = false;
+    document.getElementById("msg").hidden = true;
+    document.title = "Informe · " + p.name;
+  }).catch(function (e) { document.getElementById("msg").textContent = e.message; });
+})();
+</script>
+</body>
+</html>

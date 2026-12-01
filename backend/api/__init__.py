@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend import config, copias as copias_bd, datos_reales
 from backend.api.copias import router as backups_router
-from backend.api import correo, datos, gestion, google, mobile, routes, usuarios, ws
+from backend.api import correo, datos, exportar, gestion, google, mobile, routes, usuarios, ws
 from backend.db import init_db
 from backend.notifications import worker
 
@@ -50,6 +50,7 @@ def create_api() -> FastAPI:
     app.include_router(usuarios.router)
     app.include_router(backups_router)
     app.include_router(datos.router)
+    app.include_router(exportar.router)
     app.include_router(correo.router)
     app.include_router(google.router)
     app.include_router(ws.router)

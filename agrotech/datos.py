@@ -481,12 +481,13 @@ class Ficha(TypedDict):
     foto: str  # dirección del iframe con la foto de la finca
     diario: str  # dirección del iframe con el diario de la parcela
     riegos: str  # dirección del iframe con los riegos programados
+    exportar: str  # dirección del iframe con la descarga de datos y el informe
 
 
 FICHA_VACIA: Ficha = {
     "existe": False, "id": "", "nombre": "", "zona": "", "meta": "", "cultivo": "", "tiene_posicion": False,
     "riego_titulo": "", "riego_detalle": "", "riego_color": COLOR["bruma_muted"], "hay_tiempo": False,
-    "dias": [], "sensores": [], "grafica": "", "foto": "", "diario": "", "riegos": "",
+    "dias": [], "sensores": [], "grafica": "", "foto": "", "diario": "", "riegos": "", "exportar": "",
 }
 
 
@@ -534,6 +535,7 @@ def ficha(session: Session, parcel_id: int, con_tiempo: bool = True) -> Ficha:
         foto=ruta(f"/foto-parcela.html?parcel={p.id}"),
         diario=ruta(f"/diario-parcela.html?parcel={p.id}"),
         riegos=ruta(f"/riegos-parcela.html?parcel={p.id}"),
+        exportar=ruta(f"/exportar-parcela.html?parcel={p.id}"),
     )
     if con_tiempo:
         try:
