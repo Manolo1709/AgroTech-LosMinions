@@ -136,6 +136,9 @@ class Panel(rx.State):
 
     @rx.event
     def cargar(self):
+        # Sin sesión y sin lectura pública no hay nada que enseñar: directo a la pantalla de entrar
+        if not self.con_sesion and not config.PUBLIC_READ:
+            return ir_a_entrar(self.router.page.path)
         self._recargar()
 
     @rx.event
@@ -191,7 +194,7 @@ class Panel(rx.State):
         self.token = ""
         self.seleccion = "todas"
         self._recargar()
-        return rx.redirect("/")
+        return ir_a_entrar()  # al cerrar sesión se vuelve a la pantalla de entrar
 
     @rx.event
     def reconocer(self, aviso_id: int):

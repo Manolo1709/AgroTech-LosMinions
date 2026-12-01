@@ -298,6 +298,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
 class FilaSensor(TypedDict):
     id: str
     tipo: str
+    nombre: str  # "Humedad del suelo"
     unidad: str
     umbral_bajo: str
     umbral_alto: str
@@ -308,6 +309,7 @@ class FilaSensor(TypedDict):
 class FilaParcela(TypedDict):
     id: int
     nombre: str
+    ilustracion: str
     ubicacion: str
     zona: str
     area: str
@@ -356,6 +358,7 @@ def gestion(session: Session) -> list[FilaParcela]:
             FilaParcela(
                 id=p.id,
                 nombre=p.name,
+                ilustracion=ilustracion(p.crop, p.name),
                 ubicacion=p.location,
                 zona=p.zone,
                 area=_num(p.area_ha),
@@ -374,6 +377,7 @@ def gestion(session: Session) -> list[FilaParcela]:
                     FilaSensor(
                         id=s.id,
                         tipo=s.type,
+                        nombre=texto.label(s.type),
                         unidad=s.unit,
                         umbral_bajo=_num(s.threshold_low),
                         umbral_alto=_num(s.threshold_high),
@@ -481,6 +485,7 @@ DIAS_SEMANA = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 
 class DiaFicha(TypedDict):
     dia: str  # "lun 1"
+    icono: str  # "sol", "sol_nube", "nube", "niebla", "lluvia", "nieve" o "tormenta"
     descripcion: str
     maxima: str
     minima: str
@@ -529,11 +534,29 @@ FICHA_VACIA: Ficha = {
 }
 
 
+def icono_tiempo(codigo: Optional[int]) -> str:
+    """Icono para un código del tiempo de la OMM (el que da Open-Meteo)."""
+    if codigo is None or codigo == 0:
+        return "sol"
+    if codigo in (1, 2):
+        return "sol_nube"
+    if codigo == 3:
+        return "nube"
+    if codigo in (45, 48):
+        return "niebla"
+    if 71 <= codigo <= 77 or codigo in (85, 86):
+        return "nieve"
+    if codigo >= 95:
+        return "tormenta"
+    return "lluvia"  # llovizna (51-57), lluvia (61-67) y chubascos (80-82)
+
+
 def _dia_ficha(d: tiempo.DiaTiempo) -> DiaFicha:
     f = datetime.strptime(d.fecha, "%Y-%m-%d")
-    grados = lambda v: "-" if v is None else f"{texto.fmt(round(v))} º"
+    grados = lambda v: "-" if v is None else f"{texto.fmt(round(v))}°"
     return {
         "dia": f"{DIAS_SEMANA[f.weekday()]} {f.day}",
+        "icono": icono_tiempo(d.codigo),
         "descripcion": d.descripcion,
         "maxima": grados(d.temp_max),
         "minima": grados(d.temp_min),

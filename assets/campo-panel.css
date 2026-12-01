@@ -82,3 +82,11 @@ a { color: var(--bosque); }
   .app > .pie { display: none; }
   .lado { top: 150px; left: 12px; width: auto; }
 }
+
+
+/* --- Gráfica (grafica.html) --- */
+#tip { background: #fffdf8f2 !important; color: #222a1f; border: 1px solid var(--linea) !important; border-radius: 12px !important;
+  box-shadow: 0 8px 24px #222a1f29; padding: 10px 12px !important; font-size: 13px !important; }
+.leyenda button[aria-pressed="true"] { background: var(--noche) !important; border-color: var(--linea-fuerte) !important; color: var(--cal) !important; }
+.leyenda button[aria-pressed="false"] { opacity: .5; }
+#lienzo, .pie, #tip { -webkit-user-select: none; user-select: none; }

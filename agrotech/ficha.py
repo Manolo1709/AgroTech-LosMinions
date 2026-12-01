@@ -37,10 +37,15 @@ class FichaParcela(Panel):
 def _dia(d: datos.DiaFicha) -> rx.Component:
     return rx.el.li(
         rx.el.span(d["dia"], class_name="dia-nombre"),
-        rx.el.span(rx.el.span(d["maxima"], class_name="dia-max"), " ", rx.el.span(d["minima"], class_name="dia-min")),
-        rx.el.span(d["descripcion"], class_name="dia-desc"),
-        rx.el.span(d["lluvia"], rx.cond(d["prob"] != "", " · " + d["prob"], ""), class_name="dia-lluvia"),
+        rx.el.span(
+            rx.match(d["icono"], ("sol", ui.icono("sol")), ("sol_nube", ui.icono("sol_nube")), ("nube", ui.icono("nube")),
+                     ("niebla", ui.icono("niebla")), ("nieve", ui.icono("nieve")), ("tormenta", ui.icono("tormenta")), ui.icono("lluvia")),
+            class_name="dia-ico ti-" + d["icono"],
+        ),
+        rx.el.span(rx.el.b(d["maxima"]), " ", rx.el.span(d["minima"], class_name="dia-min"), class_name="dia-temp"),
+        rx.cond(d["prob"] != "", rx.el.span(d["prob"], class_name="dia-lluvia"), rx.el.span("\u00a0", class_name="dia-lluvia")),
         class_name="dia",
+        title=d["descripcion"] + " · " + d["lluvia"],
     )
 
 
@@ -48,7 +53,8 @@ def _sensor(t: datos.TarjetaSensor) -> rx.Component:
     return rx.el.article(
         rx.el.div(
             rx.el.div(rx.el.h3(t["nombre"], class_name="sensor-nombre"), rx.el.p("Sensor ", t["id"], class_name="sensor-id")),
-            ui.etiqueta_estado(t["estado"], t["estado_texto"]),
+            # Un sensor callado no está "en su punto": se pinta como sin datos aunque su última lectura fuera buena
+            ui.etiqueta_estado(rx.cond(t["estado_texto"] == "Sin señal", "sin_datos", t["estado"]), t["estado_texto"]),
             class_name="sensor-cab",
         ),
         rx.el.p(t["valor"], rx.el.small(t["unidad"]), class_name="cifra"),
@@ -110,6 +116,20 @@ def pagina() -> rx.Component:
                     rx.el.span(f["cultivo"], class_name="pequeno"),
                     class_name="ficha-datos",
                 ),
+                # El tiempo de la semana: una tira fina, día a día
+                rx.cond(
+                    f["hay_tiempo"],
+                    rx.el.ol(rx.foreach(f["dias"], _dia), class_name="tiempo", aria_label="El tiempo esta semana"),
+                    rx.el.p(
+                        rx.cond(
+                            f["tiene_posicion"],
+                            "No se pudo consultar el tiempo ahora. Se volverá a intentar en unos minutos.",
+                            "Marca la parcela en el mapa (Gestión) para ver el tiempo de su zona.",
+                        ),
+                        class_name="pequeno",
+                        style={"margin_top": "10px"},
+                    ),
+                ),
                 rx.el.div(
                     rx.el.div(
                         rx.cond(
@@ -133,23 +153,6 @@ def pagina() -> rx.Component:
                         ),
                     ),
                     rx.el.div(
-                        rx.el.section(
-                            rx.el.h2("El tiempo esta semana", class_name="h2"),
-                            rx.cond(
-                                f["hay_tiempo"],
-                                rx.el.ol(rx.foreach(f["dias"], _dia), class_name="tiempo"),
-                                rx.el.p(
-                                    rx.cond(
-                                        f["tiene_posicion"],
-                                        "No se pudo consultar el tiempo ahora. Se volverá a intentar en unos minutos.",
-                                        "Marca la parcela en el mapa (Gestión) para ver el tiempo de su zona.",
-                                    ),
-                                    class_name="vacio",
-                                ),
-                            ),
-                            class_name="seccion",
-                            style={"margin_top": "0"},
-                        ),
                         _seccion("Riegos programados", _marco(f["riegos"], "Riegos programados", "min(22rem, 80vh)")),
                     ),
                     class_name="ficha-rejilla",
