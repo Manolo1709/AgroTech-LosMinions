@@ -21,7 +21,8 @@ from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import Sensor
 from backend.schemas import ParcelIn, ParcelUpdate, SensorIn, SensorUpdate
 from agrotech.rutas import enlace_entrar, ir_a_entrar, ruta
-from marca.tokens import COLOR, FONT, RADIUS, boton_primario, boton_secundario, tarjeta
+from agrotech import ui
+from agrotech.ui import COLOR, FONT, RADIUS, boton_primario, boton_secundario, tarjeta
 
 
 def _numero(texto: str, nombre: str):
@@ -204,11 +205,9 @@ class Gestion(Panel):
 # --- Piezas -----------------------------------------------------------------
 
 _etiqueta = {
-    "font_family": FONT["mono"],
+    "font_family": FONT["acento"],
     "font_weight": "500",
-    "font_size": "0.75rem",
-    "letter_spacing": "0.08em",
-    "text_transform": "uppercase",
+    "font_size": "0.875rem",
     "color": COLOR["bruma_muted"],
 }
 _input = {
@@ -217,14 +216,14 @@ _input = {
     "padding": "0 0.75rem",
     "background": COLOR["noche"],
     "color": COLOR["bruma"],
-    "border": f"1px solid {COLOR['linea']}",
+    "border": "1px solid var(--linea-fuerte)",
     "border_radius": RADIUS["base"],
     "font_size": "1rem",
     "width": "100%",
-    "_focus": {"border_color": COLOR["bruma"]},
+    "_focus": {"border_color": "var(--bosque)", "outline": "none", "box_shadow": "0 0 0 3px #263b2c22"},
 }
-_boton_peligro = {**boton_secundario, "min_height": "36px", "padding": "0.6rem 0.9rem", "color": COLOR["alert"], "border": f"1px solid {COLOR['alert']}"}
-_boton_pequeno = {**boton_secundario, "min_height": "36px", "padding": "0.6rem 0.9rem", "font_size": "0.75rem"}
+_boton_peligro = {**boton_secundario, "min_height": "40px", "padding": "0 0.9rem", "color": COLOR["alert"], "border": f"1px solid {COLOR['alert']}"}
+_boton_pequeno = {**boton_secundario, "min_height": "40px", "padding": "0 0.9rem", "font_size": "0.9375rem"}
 
 
 def _campo(nombre: str, rotulo: str, valor="", ancho: str = "100%", requerido: bool = False) -> rx.Component:
@@ -474,15 +473,15 @@ def _nueva_parcela() -> rx.Component:
 
 
 def pagina() -> rx.Component:
-    from agrotech.vistas import MARGEN, cabecera, titulo_pantalla
+    from agrotech.vistas import titulo_pantalla
 
-    return rx.box(
-        cabecera(),
+    MARGEN = "0"
+    return ui.pagina(
+        "gestion",
         rx.cond(
             Gestion.es_admin,
             rx.vstack(
-                rx.text("02 · Gestión", style=_etiqueta),
-                rx.heading("Parcelas y sensores.", style=titulo_pantalla),
+                ui.cabecera_pagina("Parcelas y sensores", "Gestión"),
                 rx.text(
                     "«Alerta» es donde salta un aviso. «Tempero» es el rango bueno: fuera de él, pero sin pasar la alerta, la tarjeta pide vigilar. Deja un campo vacío para quitar ese límite.",
                     style={"color": COLOR["bruma_muted"], "max_width": "44rem"},
@@ -499,8 +498,8 @@ def pagina() -> rx.Component:
                 ),
                 _nueva_parcela(),
                 rx.box(rx.foreach(Gestion.filas, _bloque_parcela), width="100%"),
-                rx.text("03 · Usuarios", style={**_etiqueta, "margin_top": "2rem"}),
-                rx.heading("Quién entra y qué puede hacer.", style=titulo_pantalla),
+                rx.el.h2("Usuarios", class_name="h1", style={"margin_top": "40px"}),
+                rx.el.p("Quién entra y qué puede hacer.", class_name="tenue"),
                 rx.box(
                     rx.el.iframe(
                         src=ruta("/usuarios.html"),
@@ -514,8 +513,8 @@ def pagina() -> rx.Component:
                     border=f"1px solid {COLOR['linea']}",
                     border_radius=RADIUS["base"],
                 ),
-                rx.text("04 · Copias de seguridad", style={**_etiqueta, "margin_top": "2rem"}),
-                rx.heading("Por si algo sale mal.", style=titulo_pantalla),
+                rx.el.h2("Copias de seguridad", class_name="h1", style={"margin_top": "40px"}),
+                rx.el.p("Por si algo sale mal.", class_name="tenue"),
                 rx.box(
                     rx.el.iframe(
                         src=ruta("/copias.html"),
@@ -529,8 +528,8 @@ def pagina() -> rx.Component:
                     border=f"1px solid {COLOR['linea']}",
                     border_radius=RADIUS["base"],
                 ),
-                rx.text("05 · Datos reales de ejemplo", style={**_etiqueta, "margin_top": "2rem"}),
-                rx.heading("Parcelas de prueba, fáciles de borrar.", style=titulo_pantalla),
+                rx.el.h2("Datos reales de ejemplo", class_name="h1", style={"margin_top": "40px"}),
+                rx.el.p("Parcelas de prueba, fáciles de borrar.", class_name="tenue"),
                 rx.box(
                     rx.el.iframe(
                         src=ruta("/datos-reales.html"),
@@ -546,20 +545,13 @@ def pagina() -> rx.Component:
                 ),
                 spacing="4",
                 align="start",
-                margin_top="3rem",
-                padding_x=MARGEN,
-                padding_bottom="4rem",
-                max_width="96rem",
-                margin_x="auto",
+                width="100%",
             ),
             rx.vstack(
                 rx.heading("Solo para el administrador.", style=titulo_pantalla),
                 enlace_entrar(rx.button("Entrar", style=boton_primario), siguiente="/gestion"),
                 spacing="5",
                 align="start",
-                margin_top="3rem",
-                padding_x=MARGEN,
             ),
         ),
-        min_height="100vh",
     )

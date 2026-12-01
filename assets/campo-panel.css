@@ -1,0 +1,84 @@
+/* Tilth · aspecto "campo" para los paneles que la app mete en iframes (gráfica, mapas, avisos,
+   diario, riegos, foto, usuarios, copias…). Cada panel enlaza esta hoja después de su <style>:
+   redefine sus variables (pensadas para el tema oscuro) y los controles, sin tocar su lógica. */
+
+:root {
+  --noche: #fffdf8; --panel: #f6f4ec; --panel2: #eeece2; --linea: #dfe2d4; --cal: #222a1f; --muted: #5e5d55;
+  --verde: #3d7a33; --ambar: #8a6410; --rojo: #a8432d; --violeta: #5d4fa3; --azul: #1f5470; --gris: #6b6b62;
+  --bosque: #263b2c; --indicador: #dde9d8; --linea-fuerte: #c9cebd;
+  --etiqueta: "Bricolage Grotesque", Inter, system-ui, sans-serif;
+  color-scheme: light;
+}
+html, body { overscroll-behavior: none; background: var(--noche); color: var(--cal); font-family: Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+
+/* Sin la letra "mono" en mayúsculas del tema antiguo: todo en Inter, etiquetas en Bricolage */
+body *:not(svg):not(svg *):not(.leaflet-control-attribution):not(.maplibregl-ctrl-attrib *) {
+  font-family: inherit; letter-spacing: normal; text-transform: none;
+}
+
+/* Barras de filtros y formularios */
+.barra, form { background: var(--panel) !important; border-color: var(--linea) !important; }
+
+/* Controles */
+button, select, input, textarea {
+  font-family: var(--etiqueta) !important; font-size: 15px !important; letter-spacing: 0 !important; text-transform: none !important;
+  border-radius: 10px !important; border: 1px solid var(--linea-fuerte) !important; background: var(--noche) !important; color: var(--cal) !important;
+  min-height: 40px; transition: background-color 160ms ease, border-color 160ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+input, textarea { font-family: Inter, system-ui, sans-serif !important; }
+input::placeholder, textarea::placeholder { color: #7b7a71 !important; }
+button { cursor: pointer; font-weight: 500; color: var(--bosque) !important; }
+button:active { transform: scale(0.97); }
+button[aria-pressed="true"], button.activo, button.on { background: var(--bosque) !important; border-color: var(--bosque) !important; color: #fff !important; }
+button[type="submit"], button.primario { background: var(--bosque) !important; border-color: var(--bosque) !important; color: #fff !important; }
+button.pequeno { min-height: 34px; font-size: 14px !important; }
+@media (hover: hover) and (pointer: fine) {
+  button:not([aria-pressed="true"]):not([type="submit"]):hover { background: var(--indicador) !important; border-color: var(--indicador) !important; }
+}
+:focus-visible { outline: 2px solid var(--bosque) !important; outline-offset: 2px; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--bosque) !important; box-shadow: 0 0 0 3px #263b2c22; }
+
+a { color: var(--bosque); }
+::selection { background: #a3ba92; }
+
+/* Mapas: controles claros y redondeados */
+.leaflet-bar a, .leaflet-control-layers, .maplibregl-ctrl-group { border-radius: 10px !important; }
+.leaflet-popup-content-wrapper, .maplibregl-popup-content { border-radius: 14px !important; color: #222a1f; }
+
+/* Foto de la finca: los botones arriba a la derecha (abajo queda el nombre de la parcela encima) */
+#acc.acciones { top: 12px; bottom: auto; right: 12px; }
+#msg { border-radius: 10px !important; }
+
+
+/* --- Mapas a pantalla completa (mapa-general y vista-3d): el mapa ocupa todo y los controles
+   flotan encima, en tarjetas. El hueco de arriba a la derecha es para el cambio Mapa / 3D. --- */
+.app { position: relative; }
+.app > .barra { position: absolute; z-index: 1000; top: 12px; left: 12px; right: 140px; width: auto; max-width: 780px;
+  padding: 10px !important; border: 1px solid var(--linea) !important; border-radius: 16px;
+  background: color-mix(in srgb, var(--noche) 90%, transparent) !important; backdrop-filter: blur(10px); box-shadow: 0 4px 18px #222a1f26; }
+.app > .barra input[type=search] { min-width: 0; }
+.app > .cuerpo, .app > div[style*="flex:1 1 auto"] { position: absolute !important; inset: 0; }
+.app > .pie { position: absolute; z-index: 1000; left: 12px; bottom: 12px; max-width: calc(100% - 90px); padding: 8px 12px;
+  border: 1px solid var(--linea); border-radius: 12px; background: color-mix(in srgb, var(--noche) 90%, transparent);
+  backdrop-filter: blur(10px); box-shadow: 0 4px 18px #222a1f1f; font-size: 13px; }
+.app .ayuda { display: none; }
+.lado { position: absolute !important; z-index: 1000; right: 12px; top: 84px; bottom: 64px; width: 260px; border: 1px solid var(--linea) !important;
+  border-radius: 16px; box-shadow: 0 4px 18px #222a1f26; }
+.aviso { border-radius: 12px !important; top: 84px !important; }
+/* Controles del mapa abajo a la derecha, lejos de las tarjetas */
+.leaflet-top.leaflet-left { top: auto; left: auto; right: 0; bottom: 26px; }
+.leaflet-top.leaflet-right { top: auto; bottom: 112px; }
+.leaflet-bottom.leaflet-right { bottom: 0; }
+.leaflet-bottom.leaflet-right .leaflet-control-attribution { border-radius: 8px 0 0 0; }
+.maplibregl-ctrl-top-right { top: auto !important; bottom: 36px; }
+@media (max-width: 640px) {
+  /* En el móvil los filtros van en una sola fila que se desliza de lado, para no tapar el mapa */
+  .app > .barra { right: 12px; top: 64px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 8px !important; }
+  .app > .barra::-webkit-scrollbar { display: none; }
+  .app > .barra > * { flex: none; }
+  .app > .barra input[type=search] { flex: 0 0 200px; }
+  .app > .barra .zonas { flex-wrap: nowrap; }
+  .app > .barra button, .app > .barra .chip { white-space: nowrap; }
+  .app > .pie { display: none; }
+  .lado { top: 150px; left: 12px; width: auto; }
+}

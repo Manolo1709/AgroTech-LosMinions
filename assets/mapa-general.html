@@ -32,6 +32,7 @@
   .leyenda-humedad { display: inline-block; width: 90px; height: 8px; border-radius: 2px; vertical-align: 0; background: linear-gradient(90deg, #a1673a, #d9c26a, #5fb0d6, #1f5fae); margin: 0 5px; }
   @media (max-width: 640px) { .lado { position: absolute; right: 0; top: 0; bottom: 0; z-index: 900; } }
 </style>
+<link rel="stylesheet" href="campo-panel.css">
 </head>
 <body>
 <div class="app">
@@ -54,6 +55,7 @@
   <div class="pie" id="pie" role="status"></div>
 </div>
 <script src="leaflet/leaflet.js"></script>
+<script src="mapa-gestos.js"></script>
 <script>
 (function () {
   var params = new URLSearchParams(location.search);
@@ -68,6 +70,7 @@
   var datos = [], zona = "", texto = "", editando = false, colocando = null, primeraVez = true;
 
   var mapa = L.map("mapa", { zoomControl: true }).setView([36.74, -3.65], 12);
+  TilthGestos.leaflet(mapa);
   var satelite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     { maxZoom: 19, attribution: "Imágenes © Esri, Maxar, Earthstar Geographics" });
   var calles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© colaboradores de OpenStreetMap" });
