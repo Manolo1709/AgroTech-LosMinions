@@ -217,6 +217,7 @@ addEventListener('pageswap',function(e){
           <p class="sub">Gratis. Verás las parcelas que te asigne quien las administra.</p>
         </div>
         <button type="button" class="btn btn-google" data-google><span class="g" aria-hidden="true">G</span>Registrarse con Google<span class="pronto">Pronto</span></button>
+        <div id="gsiRegistro" style="display:none;justify-content:center;min-height:44px"></div>
         <div class="o">o con tu correo</div>
         <form id="formRegistro" novalidate>
           <div class="fila"><label for="nombre">Nombre</label><input id="nombre" name="nombre" autocomplete="name" required></div>
@@ -296,14 +297,16 @@ addEventListener('pageswap',function(e){
   });
   /* ---- Entrar con Google: si el servidor tiene su ID de cliente, el boton oficial sustituye a la maqueta ---- */
   var gsi=document.getElementById('gsiBoton'),btnG=document.querySelector('#panelEntrar [data-google]');
+  var gsiReg=document.getElementById('gsiRegistro'),btnReg=document.querySelector('#panelRegistro [data-google]'),conRegistro=false;
   function entraGoogle(resp){
-    avisa('Entrando con Google.');
-    fetch('/api/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:resp.credential})})
+    var registrando=conRegistro&&!paneles[1].hidden;
+    avisa(registrando?'Creando tu cuenta.':'Entrando con Google.');
+    fetch(registrando?'/api/auth/google/registro':'/api/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:resp.credential})})
       .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:'No se pudo entrar con Google.');return d;});})
       .then(function(d){
         if(!d.access_token||!guardar(CLAVE_TOKEN,d.access_token))throw new Error('No se pudo guardar la sesion en este navegador.');
-        avisa('Dentro.');florece();
-        setTimeout(function(){location.href=APP;},reduce?200:900);
+        avisa(d.nuevo?'Cuenta creada. Un administrador tiene que darte acceso a las parcelas.':'Dentro.');florece();
+        setTimeout(function(){location.href=APP;},reduce?200:(d.nuevo?2200:900));
       })
       .catch(function(e){avisa(e.message);});
   }
@@ -312,8 +315,13 @@ addEventListener('pageswap',function(e){
     var sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
     sc.onload=function(){
       google.accounts.id.initialize({client_id:c.client_id,callback:entraGoogle});
+      var ancho=Math.min(400,gsi.clientWidth||320);
       btnG.style.display='none';gsi.style.display='flex';
-      google.accounts.id.renderButton(gsi,{theme:'outline',size:'large',text:'continue_with',locale:'es',width:Math.min(400,gsi.clientWidth||320)});
+      google.accounts.id.renderButton(gsi,{theme:'outline',size:'large',text:'continue_with',locale:'es',width:ancho});
+      if(c.registro){
+        conRegistro=true;btnReg.style.display='none';gsiReg.style.display='flex';
+        google.accounts.id.renderButton(gsiReg,{theme:'outline',size:'large',text:'signup_with',locale:'es',width:ancho});
+      }
     };
     document.head.appendChild(sc);
   }).catch(function(){});

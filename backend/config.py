@@ -44,3 +44,8 @@ SMTP_SEGURIDAD = os.getenv("AGRO_SMTP_SEGURIDAD", "starttls")
 
 # "Continuar con Google": ID de cliente de Google Cloud (tipo "Aplicación web"). Sin él, el botón no aparece.
 GOOGLE_CLIENT_ID = os.getenv("AGRO_GOOGLE_CLIENT_ID", "")
+
+# Registrarse con Google: cualquiera con cuenta de Google puede crearse un usuario de solo consulta, sin acceso a
+# ninguna parcela hasta que el administrador se lo dé. Con "0" solo entran los usuarios dados de alta por el admin.
+GOOGLE_REGISTRO = os.getenv("AGRO_GOOGLE_REGISTRO", "1") == "1"
+GOOGLE_REGISTRO_MAX = int(os.getenv("AGRO_GOOGLE_REGISTRO_MAX", "500"))  # tope de usuarios en total
