@@ -1,7 +1,10 @@
 package com.tilth.mobile
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -9,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -64,8 +68,14 @@ private fun chartSeries(data: JSONObject): List<ChartSeries> {
 }
 
 @Composable
-internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, generated: String) {
+internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, generated: String, alert: JSONObject? = null) {
     val id = parcel.optInt("id")
+    val alertTime = alert?.string("timestamp")?.let(::instant)
+    val alertValue = alert?.optDouble("value")?.takeIf(Double::isFinite)
+    val sensorId = alert?.string("sensor_id").orEmpty()
+    val sensor = parcel.objects("sensors").firstOrNull { it.string("id") == sensorId }
+    val thresholdName = if (alert?.string("type") == "HIGH") "threshold_high" else "threshold_low"
+    val threshold = sensor?.optDouble(thresholdName)?.takeIf(Double::isFinite)
     var period by remember(id) { mutableStateOf("24 h") }
     var zoom by remember(id) { mutableStateOf<Pair<Instant, Instant>?>(null) }
     var hidden by remember(id) { mutableStateOf(emptySet<String>()) }
@@ -79,10 +89,20 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         if (api == null) instant(generated) ?: today else today
     }
     val hours = when (period) { "6 h" -> 6L; "7 d" -> 168L; "30 d" -> 720L; else -> 24L }
-    val periodStart = now.minus(hours, ChronoUnit.HOURS)
-    val periodEnd = if (forecast) now.plus(2, ChronoUnit.DAYS) else now
+    val periodEnd = when {
+        forecast -> now.plus(2, ChronoUnit.DAYS)
+        alertTime != null -> minOf(now, alertTime.plus(hours / 2, ChronoUnit.HOURS))
+        else -> now
+    }
+    val periodStart = (if (forecast) now else periodEnd).minus(hours, ChronoUnit.HOURS)
     val from = zoom?.first ?: periodStart
     val to = zoom?.second ?: periodEnd
+    val watering = rememberWateringLog(api, parcel, offline, from, to.plusMillis(1), retry)
+    var showWatering by remember(id) { mutableStateOf(true) }
+    val events = remember(watering.rows) {
+        watering.rows.mapNotNull { row -> fieldInstant(row.string("t"))?.let { it to row } }
+    }
+    var selectedWatering by remember(from, to) { mutableStateOf<Pair<Instant, JSONObject>?>(null) }
     LaunchedEffect(api, id, offline, from, to, forecast, retry) {
         if (api == null || offline) return@LaunchedEffect
         loading = true
@@ -98,6 +118,17 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         }
     }
     PanelHeading("Gráfica de la parcela")
+    if (alertTime != null && alertValue != null) FieldReveal(100) {
+        Surface(color = LeafTint, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(alert.string("title"), style = MaterialTheme.typography.titleMedium, color = Forest)
+                Text("${displayNumber(alertValue)} ${sensor?.string("unit").orEmpty()} · ${localTime(alertTime.toString())}",
+                    color = Forest)
+                if (threshold != null) Text("Límite actual · ${displayNumber(threshold)} ${sensor?.string("unit").orEmpty()}",
+                    style = MaterialTheme.typography.labelMedium, color = InkMuted)
+            }
+        }
+    }
     HistoryChoice(period, listOf("6 h", "24 h", "7 d", "30 d", "Con previsión").map { it to it }) {
         period = it
         zoom = null
@@ -117,11 +148,17 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         return
     }
     val baseSeries = remember(data, parcel, periodStart, periodEnd, api, forecast) {
-        if (api == null) demoSeries(parcel, periodStart, now, periodEnd, forecast)
+        if (api == null) demoSeries(parcel, periodStart, minOf(now, periodEnd), periodEnd, forecast)
         else data?.let(::chartSeries).orEmpty()
     }
-    val series = baseSeries.mapNotNull { item ->
-        val points = item.points.filter { it.time >= from && it.time <= to }
+    val focusedPoint = if (alertTime != null && alertValue != null && alertTime >= from && alertTime <= to)
+        ChartPoint(alertTime, alertValue) else null
+    val withFocus = if (focusedPoint != null && sensor != null && baseSeries.none { it.id == sensorId }) {
+        baseSeries + ChartSeries(sensorId, sensorLabel(sensor.string("type")), sensor.string("unit"), emptyList())
+    } else baseSeries
+    val series = withFocus.mapNotNull { item ->
+        val points = item.points.filter { it.time >= from && it.time <= to && (item.id != sensorId || it.time != focusedPoint?.time) }
+            .let { if (item.id == sensorId && focusedPoint != null) (it + focusedPoint).sortedBy(ChartPoint::time) else it }
         if (points.isEmpty()) null else item.copy(points = points)
     }
     if (series.isEmpty()) {
@@ -130,16 +167,33 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
     }
     val colors = series.mapIndexed { index, item -> item.id to SeriesColors[index % SeriesColors.size] }.toMap()
     val shown = series.filterNot { it.id in hidden }
+    val moistureIds = parcel.objects("sensors").filter { it.string("type") == "humedad_suelo" }
+        .map { it.string("id") }.toSet()
+    val moisture = series.filter { it.id in moistureIds }
+    val markedEvents = if (showWatering && shown.any { it.id in moistureIds }) events else emptyList()
+    val focusedSeries = shown.firstOrNull { it.id == sensorId && focusedPoint != null }
+    val highlight = remember(focusedPoint, focusedSeries?.id) { Animatable(0f) }
+    LaunchedEffect(highlight) {
+        if (focusedSeries != null) highlight.animateTo(1f, tween(820, easing = TilthEase))
+    }
     val ranges = shown.groupBy { it.unit }.mapValues { (_, rows) ->
-        val values = rows.flatMap { it.points }.map { it.value }
+        val values = rows.flatMap { it.points }.map { it.value } +
+            listOfNotNull(threshold.takeIf { rows.any { it.id == focusedSeries?.id } })
         val low = values.min()
         val high = values.max()
         if (high == low) (low - 1) to (high + 1) else low to high
     }
     for (item in series) {
-        FilterChip(selected = item.id !in hidden, onClick = {
+        FieldFilter(selected = item.id !in hidden, onClick = {
             hidden = if (item.id in hidden) hidden - item.id else hidden + item.id
         }, label = { Text("${item.label} · ${displayNumber(item.points.last().value)} ${item.unit}", color = colors.getValue(item.id)) })
+    }
+    if (moisture.isNotEmpty()) {
+        FieldFilter(showWatering, { showWatering = !showWatering; selectedWatering = null },
+            label = { Text("Riegos registrados") })
+        if (showWatering && watering.loading) Text("Cargando riegos…", color = InkMuted)
+        if (showWatering && watering.error) TextButton(onClick = { retry++ }) { Text("Reintentar carga de riegos") }
+        if (showWatering && watering.partial) Text("El historial de riegos mostrado puede estar incompleto.", color = InkMuted)
     }
     Text("Arrastra sobre un tramo para ampliarlo. Cada unidad tiene su propia escala.", style = MaterialTheme.typography.bodySmall)
     for ((unit, range) in ranges) Text(
@@ -150,7 +204,16 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
     var dragEnd by remember(from, to) { mutableFloatStateOf(0f) }
     var dragging by remember(from, to) { mutableStateOf(false) }
     val millis = Duration.between(from, to).toMillis()
-    Canvas(Modifier.fillMaxWidth().height(220.dp).pointerInput(from, to) {
+    Canvas(Modifier.fillMaxWidth().height(220.dp).pointerInput(from, to, markedEvents) {
+        detectTapGestures { point ->
+            val width = size.width.toFloat().coerceAtLeast(1f)
+            selectedWatering = markedEvents.minByOrNull {
+                abs(Duration.between(from, it.first).toMillis().toFloat() / millis * width - point.x)
+            }?.takeIf {
+                abs(Duration.between(from, it.first).toMillis().toFloat() / millis * width - point.x) <= 23.dp.toPx()
+            }
+        }
+    }.pointerInput(from, to) {
         detectHorizontalDragGestures(
             onDragStart = { dragStart = it.x; dragEnd = it.x; dragging = true },
             onHorizontalDrag = { change, amount -> change.consume(); dragEnd += amount },
@@ -174,16 +237,40 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
             drawLine(FieldLine, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
         }
         val top = 7.dp.toPx()
+        fun y(value: Double, range: Pair<Double, Double>) =
+            top + (1 - (value - range.first) / (range.second - range.first)).toFloat() * (size.height - 2 * top)
+        fun x(time: Instant) = Duration.between(from, time).toMillis().toFloat() / millis * size.width
         for (item in shown) {
-            val (low, high) = ranges.getValue(item.unit)
+            val range = ranges.getValue(item.unit)
             val color = colors.getValue(item.id)
-            val points = item.points.filter { it.time >= from && it.time <= to }.map {
-                val x = Duration.between(from, it.time).toMillis().toFloat() / millis * size.width
-                val y = top + (1 - (it.value - low) / (high - low)).toFloat() * (size.height - 2 * top)
-                Offset(x, y)
-            }
+            val points = item.points.map { Offset(x(it.time), y(it.value, range)) }
             if (points.size == 1) drawCircle(color, 3.dp.toPx(), points.first())
             for ((a, b) in points.zipWithNext()) drawLine(color, a, b, 2.dp.toPx())
+        }
+        for ((time, entry) in markedEvents) {
+            val column = x(time).coerceIn(5.dp.toPx(), size.width - 5.dp.toPx())
+            val picked = selectedWatering?.second == entry
+            val marker = Color(0xFF345D9D)
+            drawLine(marker.copy(alpha = if (picked) .95f else .55f), Offset(column, 0f),
+                Offset(column, size.height), (if (picked) 3.dp else 1.5.dp).toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+            drawCircle(marker, (if (picked) 5.dp else 4.dp).toPx(), Offset(column, size.height - 6.dp.toPx()))
+        }
+        if (focusedSeries != null && focusedPoint != null) {
+            val range = ranges.getValue(focusedSeries.unit)
+            val point = Offset(x(focusedPoint.time), y(focusedPoint.value, range))
+            val progress = highlight.value
+            val color = Color(0xFF963D29)
+            if (threshold != null) {
+                val ordinate = y(threshold, range)
+                drawLine(color.copy(alpha = progress * .75f), Offset(0f, ordinate),
+                    Offset(size.width * progress, ordinate), 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
+            }
+            drawLine(color.copy(alpha = progress * .35f), Offset(point.x, 0f), Offset(point.x, size.height), 1.dp.toPx())
+            drawCircle(color.copy(alpha = progress * .24f), (5 + 6 * progress).dp.toPx(), point)
+            drawCircle(FieldPaper.copy(alpha = progress), 6.dp.toPx(), point)
+            drawCircle(color.copy(alpha = progress), 4.dp.toPx(), point)
         }
         if (dragging) {
             val left = minOf(dragStart, dragEnd).coerceIn(0f, size.width)
@@ -194,5 +281,32 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(localTime(from.toString()), style = MaterialTheme.typography.labelSmall)
         Text(localTime(to.toString()), style = MaterialTheme.typography.labelSmall)
+    }
+    if (markedEvents.isNotEmpty()) HistoryChoice(
+        selectedWatering?.let { "Riego · ${localTime(it.first.toString())}" } ?: "Elegir un riego",
+        markedEvents.map { event ->
+            val amount = event.second.optDouble("mm").takeIf(Double::isFinite)?.let { "${displayNumber(it)} mm · " }.orEmpty()
+            event to (amount + localTime(event.first.toString()))
+        },
+    ) { selectedWatering = it }
+    selectedWatering?.takeIf { it in markedEvents }?.let { (time, entry) ->
+        Surface(color = LeafTint, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(entry.string("title").ifBlank { "Riego registrado" }, style = MaterialTheme.typography.titleMedium)
+                Text(localTime(time.toString()), color = InkMuted)
+                for (line in moisture) {
+                    if (line.id in hidden) continue
+                    val before = line.points.lastOrNull { it.time < time }
+                    val after = line.points.firstOrNull { it.time > time }
+                    if (before == null && after == null) continue
+                    Text("${line.label} · ${line.id}", style = MaterialTheme.typography.labelLarge)
+                    val readings = listOfNotNull(
+                        before?.let { "Antes ${displayNumber(it.value)} ${line.unit}" },
+                        after?.let { "Después ${displayNumber(it.value)} ${line.unit}" },
+                    )
+                    Text(readings.joinToString(" · "), color = InkMuted)
+                }
+            }
+        }
     }
 }

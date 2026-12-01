@@ -4,13 +4,12 @@
 """Formatos JSON de entrada y salida de la API."""
 
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from backend.tiempo import HoraTiempo
 from backend.cultivos import SUELOS
 from backend.tiempo import HoraTiempo
 
@@ -22,9 +21,13 @@ def iso(dt: datetime) -> str:
     return dt.replace(microsecond=0, tzinfo=None).isoformat() + "Z"
 
 
-class LoginIn(BaseModel):
-    username: str
-    password: str
+class ApiInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class LoginIn(ApiInput):
+    username: str = Field(max_length=80)
+    password: str = Field(max_length=72)
 
 
 class TokenOut(BaseModel):
@@ -95,7 +98,7 @@ def _check_polygon(polygon):
     return polygon
 
 
-class ParcelIn(BaseModel):
+class ParcelIn(ApiInput):
     name: str = Field(min_length=1, max_length=80)
     location: str = Field("", max_length=120)
     zone: str = Field("", max_length=60)
@@ -120,7 +123,7 @@ class ParcelIn(BaseModel):
         return self
 
 
-class ParcelUpdate(BaseModel):
+class ParcelUpdate(ApiInput):
     """Todos los campos son opcionales: solo cambia lo que se envía."""
 
     name: Optional[str] = Field(None, min_length=1, max_length=80)
@@ -152,7 +155,7 @@ def _check_orden(low: Optional[float], high: Optional[float], nombre: str) -> No
         raise ValueError(f"{nombre}: el mínimo debe ser menor que el máximo")
 
 
-class SensorUpdate(BaseModel):
+class SensorUpdate(ApiInput):
     """Cambios de un sensor. Para quitar un umbral, envía null."""
 
     parcel_id: Optional[int] = None
@@ -187,7 +190,7 @@ class SensorIn(SensorUpdate):
     description: str = Field("", max_length=200)
 
 
-class DataIn(BaseModel):
+class DataIn(ApiInput):
     value: float
     # Si no se envía, se usa la hora del servidor.
     timestamp: Optional[datetime] = None
@@ -396,10 +399,11 @@ class MapOut(BaseModel):
     parcels: list[MapParcel]
 
 
-class LogIn(BaseModel):
+class LogIn(ApiInput):
     kind: str = Field(description="nota o riego")
     text: str = Field("", max_length=500)
     mm: Optional[float] = Field(None, ge=0, le=500, description="Agua aportada (mm), solo en riegos")
+    watered_area_ha: Optional[float] = Field(None, gt=0, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def _validar(self):
@@ -410,6 +414,8 @@ class LogIn(BaseModel):
             raise ValueError("La nota no puede estar vacía")
         if self.kind == "riego" and self.mm is None and not self.text:
             raise ValueError("Indica los mm de agua o una nota")
+        if self.watered_area_ha is not None and (self.kind != "riego" or self.mm is None):
+            raise ValueError("La superficie regada requiere un riego con cantidad")
         return self
 
 
@@ -419,18 +425,41 @@ class LogEntry(BaseModel):
     title: str
     text: str = ""
     mm: Optional[float] = None
+    watered_area_ha: Optional[float] = None
     author: str = ""
     id: Optional[int] = None
 
 
-class IrrigationIn(BaseModel):
+class IrrigationIn(ApiInput):
     start: datetime = Field(description="Cuándo regar (ISO 8601; sin zona se entiende UTC)")
     mm: float = Field(gt=0, le=100, description="Agua a aportar (mm = l/m²)")
     note: str = Field("", max_length=200)
 
 
-class IrrigationDone(BaseModel):
+class IrrigationDone(ApiInput):
     mm: Optional[float] = Field(None, ge=0, le=100, description="Agua aplicada de verdad, si difiere de la programada")
+
+
+class TreatmentIn(ApiInput):
+    product: str = Field(max_length=100)
+    applied_on: Optional[date] = None
+    next_on: Optional[date] = None
+    note: str = Field("", max_length=200)
+
+    @model_validator(mode="after")
+    def _validar(self):
+        self.product = " ".join(self.product.split())
+        self.note = self.note.strip()
+        if not self.product or (self.applied_on is None and self.next_on is None):
+            raise ValueError("Indica el producto y al menos una fecha")
+        if self.applied_on and self.next_on and self.next_on <= self.applied_on:
+            raise ValueError("La próxima aplicación debe ser posterior a la última")
+        return self
+
+
+class TreatmentOut(TreatmentIn):
+    id: int
+    parcel_id: int
 
 
 class IrrigationOut(BaseModel):
@@ -445,3 +474,8 @@ class IrrigationOut(BaseModel):
     done_at: Optional[str] = None
     done_mm: Optional[float] = None
     liters: float = Field(0, description="Litros para toda la parcela (si se conoce su superficie)")
+
+
+class AgendaOut(BaseModel):
+    irrigations: list[IrrigationOut]
+    treatments: list[TreatmentOut]

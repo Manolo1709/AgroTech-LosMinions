@@ -1,6 +1,19 @@
 
 package com.tilth.mobile
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,11 +22,19 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.PropertyFactory.*
 import org.maplibre.geojson.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -33,17 +54,41 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val online = rememberMapInternet()
+    val editing = saveOutline != null
+    var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
-    val vertices = remember { mutableStateListOf<LatLng>().apply {
-        for (i in 0 until (existingOutline?.length() ?: 0)) existingOutline?.optJSONArray(i)?.let { add(LatLng(it.getDouble(0), it.getDouble(1))) }
+    val vertices = rememberSaveable(saver = listSaver<SnapshotStateList<LatLng>, Double>(
+        save = { points -> points.flatMap { listOf(it.latitude, it.longitude) } },
+        restore = { coordinates ->
+            mutableStateListOf<LatLng>().apply {
+                coordinates.chunked(2).forEach { add(LatLng(it[0], it[1])) }
+            }
+        },
+    )) { mutableStateListOf<LatLng>().apply {
+        for (i in 0 until (existingOutline?.length() ?: 0)) {
+            val point = existingOutline?.optJSONArray(i) ?: continue
+            add(LatLng(point.getDouble(0), point.getDouble(1)))
+        }
+        if (size > 1 && first() == last()) removeAt(lastIndex)
     } }
-    var moving by remember { mutableStateOf(-1) }
+    var moving by rememberSaveable { mutableStateOf(-1) }
     var chooseVertex by remember { mutableStateOf(false) }
     val hectares = polygonHectares(vertices)
+    val crossed = editing && crossesItself(vertices)
     var basemap by remember { mutableStateOf(Basemap.Satellite) }
     var readyToSelect by remember { mutableStateOf(false) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var failed by remember { mutableStateOf(false) }
+    val tapping = rememberUpdatedState<(LatLng) -> Boolean> { coordinate ->
+        if (!editing || !readyToSelect || afterClose != null) false
+        else {
+            if (coordinate !in vertices) {
+                if (moving >= 0) { vertices[moving] = coordinate; moving = -1 }
+                else if (vertices.size < 500) vertices.add(coordinate)
+            }
+            true
+        }
+    }
     val view = remember {
         MapLibre.getInstance(context)
         MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true)).apply {
@@ -51,8 +96,12 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
             addOnDidFailLoadingMapListener { failed = true }
             getMapAsync { ready ->
                 ready.setPrefetchZoomDelta(0)
-                ready.cameraPosition = CameraPosition.Builder()
-                    .target(LatLng(lat ?: 36.74, lon ?: -3.65)).zoom(if (lat == null) 10.0 else 14.0).build()
+                ready.uiSettings.isRotateGesturesEnabled = false
+                ready.uiSettings.isTiltGesturesEnabled = false
+                if (editing) ready.addOnMapClickListener { tapping.value(it) }
+                val origin = vertices.firstOrNull() ?: LatLng(lat ?: 36.74, lon ?: -3.65)
+                ready.cameraPosition = CameraPosition.Builder().target(origin)
+                    .zoom(if (vertices.isNotEmpty()) 16.0 else if (lat != null) 14.0 else 10.0).build()
                 map = ready
             }
         }
@@ -78,65 +127,163 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
     LaunchedEffect(basemap, online) { failed = false }
     LaunchedEffect(map, basemap, online, failed) {
         readyToSelect = false
+        style = null
         map?.setStyle(basemapStyle(basemap.takeIf { online && !failed })) { style = it; readyToSelect = online && !failed }
     }
     val boundary = vertices.toList()
-    LaunchedEffect(style, boundary) {
+    val validOutline = boundary.size >= 3 && !crossed && hectares > 0
+    LaunchedEffect(style, boundary, crossed) {
         val ready = style ?: return@LaunchedEffect
         val points = boundary.map { Point.fromLngLat(it.longitude, it.latitude) }
         val features = points.map { Feature.fromGeometry(it) }.toMutableList()
+        if (points.size >= 3 && !crossed) features.add(Feature.fromGeometry(
+            Polygon.fromLngLats(listOf(points + points.first()))))
         if (points.size >= 2) features.add(Feature.fromGeometry(LineString.fromLngLats(
             if (points.size >= 3) points + points.first() else points)))
         val data = FeatureCollection.fromFeatures(features)
         val source = ready.getSourceAs<GeoJsonSource>("editor-outline")
         if (source != null) source.setGeoJson(data) else {
             ready.addSource(GeoJsonSource("editor-outline", data))
-            ready.addLayer(LineLayer("editor-line", "editor-outline").withProperties(lineColor("#79dd53"), lineWidth(4f)))
-            ready.addLayer(CircleLayer("editor-points", "editor-outline").withProperties(circleColor("#79dd53"), circleRadius(6f)))
+            ready.addLayer(FillLayer("editor-fill", "editor-outline").withProperties(
+                fillColor("#b2cc67"), fillOpacity(0f)))
+            ready.addLayer(LineLayer("editor-line", "editor-outline").withProperties(lineColor("#daef92"), lineWidth(4f)))
+            ready.addLayer(CircleLayer("editor-points", "editor-outline").withProperties(circleColor("#daef92"), circleStrokeColor("#203830"), circleStrokeWidth(2f), circleRadius(7f)))
         }
     }
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text(if (saveOutline != null) "Perímetro de la parcela" else "Punto de la parcela") },
-        text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (saveOutline != null) "Centra la cruz donde quieras colocar cada vértice." else "Centra la parcela en el mapa y pulsa Seleccionar.")
-                BasemapPicker(basemap) { basemap = it }
-                if (failed || !online) ErrorText("Necesitas conexión para ver el mapa y marcar el punto.")
-                Box(Modifier.fillMaxWidth().height(280.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
-                    Text("+", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.error)
-                }
-                if (saveOutline != null) {
-                    Text("${vertices.size} vértices · ${displayNumber(hectares, 3)} ha aproximadas")
-                    OutlinedButton(enabled = readyToSelect && (moving >= 0 || vertices.size < 500), onClick = {
-                        map?.cameraPosition?.target?.let {
-                            if (moving >= 0) { vertices[moving] = it; moving = -1 } else vertices.add(it)
+    LaunchedEffect(style, validOutline) {
+        val fill = style?.getLayer("editor-fill") ?: return@LaunchedEffect
+        if (validOutline) {
+            Animatable(0f).animateTo(.42f, tween(820, easing = TilthEase)) {
+                fill.setProperties(fillOpacity(value))
+            }
+        } else fill.setProperties(fillOpacity(0f))
+    }
+    if (editing) {
+        val visibility = remember { MutableTransitionState(false).apply { targetState = true } }
+        fun close(after: () -> Unit) {
+            if (afterClose != null) return
+            afterClose = after
+            visibility.targetState = false
+        }
+        LaunchedEffect(visibility.isIdle, visibility.currentState, afterClose) {
+            if (visibility.isIdle && !visibility.currentState) afterClose?.invoke()
+        }
+        Dialog(onDismissRequest = { close(dismiss) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            AnimatedVisibility(
+                visibleState = visibility, modifier = Modifier.fillMaxSize(),
+                enter = fadeIn(tween(340)) + slideInVertically(tween(560, easing = TilthEase)) { it / 5 } +
+                    scaleIn(tween(560, easing = TilthEase), initialScale = .94f),
+                exit = fadeOut(tween(290)) + slideOutVertically(tween(430, easing = TilthEase)) { it / 7 } +
+                    scaleOut(tween(430, easing = TilthEase), targetScale = .95f),
+            ) {
+                Surface(color = FieldBackground, modifier = Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+                            TextButton(onClick = { close(dismiss) }) { Text("‹  Volver") }
+                            Text("Dibuja tu parcela", style = MaterialTheme.typography.headlineMedium)
+                            Text(if (moving >= 0) "Toca el nuevo lugar de la esquina ${moving + 1}."
+                                else "Toca las esquinas de la parcela en orden. Puedes acercar el mapa.",
+                                style = MaterialTheme.typography.bodyMedium, color = InkMuted)
+                            BasemapPicker(basemap) { basemap = it }
                         }
-                    }) { Text(if (moving >= 0) "Mover vértice ${moving + 1} aquí" else "Añadir vértice") }
-                    if (vertices.isNotEmpty()) {
-                        Box {
-                            TextButton(onClick = { chooseVertex = true }) { Text("Elegir vértice para mover") }
-                            DropdownMenu(expanded = chooseVertex, onDismissRequest = { chooseVertex = false }) {
-                                vertices.indices.forEach { index -> DropdownMenuItem(text = { Text("Vértice ${index + 1}") },
-                                    onClick = { moving = index; chooseVertex = false }) }
+                        Box(Modifier.fillMaxWidth().weight(1f).background(FieldLine)) {
+                            AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+                            MapZoomControls(map, Modifier.align(Alignment.CenterEnd).padding(end = 14.dp))
+                            if (online && !failed) Surface(color = FieldPaper, modifier = Modifier.align(Alignment.BottomEnd)) {
+                                BasemapAttribution(basemap)
                             }
                         }
-                        TextButton(onClick = { vertices.removeAt(vertices.lastIndex); moving = -1 }) { Text("Quitar último vértice") }
+                        Column(Modifier.fillMaxWidth().heightIn(max = 270.dp).verticalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            AnimatedContent(
+                                targetState = if (hectares > 0 && !crossed) areaLabel(hectares) else "Superficie por calcular",
+                                transitionSpec = {
+                                    (fadeIn(tween(360)) + slideInVertically(tween(460, easing = TilthEase)) { it / 2 })
+                                        .togetherWith(fadeOut(tween(160)) + slideOutVertically(tween(250)) { -it / 3 })
+                                },
+                                label = "Superficie del contorno",
+                            ) { area -> Text(area, style = MaterialTheme.typography.titleLarge) }
+                            Text(
+                                when {
+                                    failed || !online -> "Conéctate para cargar el mapa y marcar esquinas."
+                                    crossed -> "El contorno cruza sus lados. Mueve o deshaz una esquina."
+                                    vertices.size < 3 -> "${vertices.size} de 3 esquinas mínimas"
+                                    else -> "${vertices.size} esquinas · Superficie aproximada"
+                                }, color = if (crossed) MaterialTheme.colorScheme.error else InkMuted,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(enabled = vertices.isNotEmpty(), onClick = {
+                                    vertices.removeAt(vertices.lastIndex)
+                                    moving = -1
+                                }) { Text("Quitar última") }
+                                Box {
+                                    TextButton(enabled = readyToSelect && vertices.isNotEmpty(),
+                                        onClick = { chooseVertex = true }) { Text("Mover esquina") }
+                                    DropdownMenu(expanded = chooseVertex, onDismissRequest = { chooseVertex = false }) {
+                                        vertices.indices.forEach { index ->
+                                            DropdownMenuItem(text = { Text("Esquina ${index + 1}") }, onClick = {
+                                                moving = index
+                                                chooseVertex = false
+                                            })
+                                        }
+                                    }
+                                }
+                            }
+                            BigButton("Usar este contorno",
+                                afterClose == null && vertices.distinct().size >= 3 && hectares > 0 && !crossed && moving < 0) {
+                                val polygon = JSONArray().apply {
+                                    vertices.forEach { put(JSONArray().put(it.latitude).put(it.longitude)) }
+                                }
+                                close { saveOutline?.invoke(polygon, hectares) }
+                            }
+                        }
                     }
                 }
-                if (online && !failed) BasemapAttribution(basemap)
             }
-        },
-        confirmButton = {
-            TextButton(enabled = if (saveOutline == null) readyToSelect else vertices.size >= 3 && hectares > 0, onClick = {
-                if (saveOutline != null) saveOutline(JSONArray().apply { vertices.forEach { put(JSONArray().put(it.latitude).put(it.longitude)) } }, hectares)
-                else
+        }
+    } else {
+        AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text("Punto en el mapa") },
+            text = {
+                Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Centra la cruz sobre el punto y pulsa Seleccionar.")
+                    BasemapPicker(basemap) { basemap = it }
+                    if (failed || !online) ErrorText("Necesitas conexión para cargar el mapa.")
+                    Box(Modifier.fillMaxWidth().height(280.dp), contentAlignment = Alignment.Center) {
+                        AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+                        MapZoomControls(map, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp))
+                        Text("+", style = MaterialTheme.typography.headlineLarge, color = Color.White)
+                    }
+                    if (online && !failed) BasemapAttribution(basemap)
+                }
+            },
+            confirmButton = { TextButton(enabled = readyToSelect, onClick = {
                 map?.cameraPosition?.target?.let { select(it.latitude, it.longitude) }
-            }) { Text(if (saveOutline == null) "Seleccionar" else "Guardar perímetro") }
-        },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Cancelar") } },
-    )
+            }) { Text("Seleccionar") } },
+            dismissButton = { TextButton(onClick = dismiss) { Text("Cancelar") } },
+        )
+    }
+}
+
+private fun crossesItself(points: List<LatLng>): Boolean {
+    if (points.size < 4) return false
+    val origin = points.first().longitude
+    val vertices = points.map { Math.IEEEremainder(it.longitude - origin, 360.0) to it.latitude }
+    fun side(a: Pair<Double, Double>, b: Pair<Double, Double>, c: Pair<Double, Double>) =
+        (b.first - a.first) * (c.second - a.second) - (b.second - a.second) * (c.first - a.first)
+    for (i in vertices.indices) {
+        val a = vertices[i]
+        val b = vertices[(i + 1) % vertices.size]
+        for (j in i + 2 until vertices.size) {
+            if (i == 0 && j == vertices.lastIndex) continue
+            val c = vertices[j]
+            val d = vertices[(j + 1) % vertices.size]
+            if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true
+        }
+    }
+    return false
 }
 
 private fun polygonHectares(points: List<LatLng>): Double {

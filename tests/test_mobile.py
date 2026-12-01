@@ -16,6 +16,48 @@ def login(client, username, password):
     return {"Authorization": "Bearer " + response.json()["access_token"]}
 
 
+def test_auth_revokes_only_the_current_session_and_revokes_all_on_password_change(client):
+    admin = login(client, "admin", "admin123")
+    response = client.post("/api/users", headers=admin, json={
+        "username": "sesiones", "password": "inicial-2026", "role": "tecnico",
+    })
+    path = f"/api/users/{response.json()['id']}"
+    first = login(client, "sesiones", "inicial-2026")
+    second = login(client, "sesiones", "inicial-2026")
+    assert first != second
+    assert client.post("/api/auth/logout", headers=first).status_code == 204
+    assert client.get("/api/catalog", headers=first).status_code == 401
+    assert client.get("/api/catalog", headers=second).status_code == 200
+    assert client.patch(path, headers=admin, json={"password": "renovada-2026"}).status_code == 200
+    assert client.get("/api/catalog", headers=second).status_code == 401
+    third = login(client, "sesiones", "renovada-2026")
+    assert client.patch(path, headers=admin, json={"role": "agricultor"}).status_code == 200
+    assert client.patch(path, headers=admin, json={"role": "tecnico"}).status_code == 200
+    assert client.get("/api/catalog", headers=third).status_code == 401
+
+
+def test_private_agenda_and_request_validation(client, monkeypatch):
+    monkeypatch.setattr(config, "PUBLIC_READ", False)
+    assert client.get("/api/agenda").status_code == 401
+    assert client.get("/api/dashboard").status_code == 401
+    admin = login(client, "admin", "admin123")
+    data = client.get("/api/agenda", headers=admin)
+    assert data.status_code == 200 and data.headers["cache-control"] == "private, no-store"
+    assert set(data.json()) == {"irrigations", "treatments"}
+    error = client.post("/api/auth/login", json={"username": "admin", "password": "x" * 73, "campo": "extra"})
+    assert error.status_code == 422 and "x" * 73 not in error.text
+    assert client.post("/api/auth/login", content=" " * (256 * 1024 + 1)).status_code == 413
+    assert client.options("/api/auth/login", headers={
+        "Origin": "https://example.org", "Access-Control-Request-Method": "POST",
+    }).headers.get("access-control-allow-origin") is None
+
+
+def test_production_does_not_accept_seeded_passwords(client, monkeypatch):
+    monkeypatch.setattr(config, "PRODUCTION", True)
+    local = {"username": "admin", "password": "admin123"}
+    assert client.post("/api/auth/login", json=local).status_code == 401
+
+
 def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkeypatch):
     monkeypatch.setattr(config, "PUBLIC_READ", False)
     assert client.get("/api/dashboard").status_code == 401
@@ -194,6 +236,20 @@ def test_new_parcel_tools_keep_access_and_diary_consistent(client, engine, monke
     assert client.post(journal, json=note, headers=writer).status_code == 201
     assert client.post(journal, json={"kind": "riego", "mm": 10}, headers=writer).status_code == 201
     assert client.get(journal, headers=viewer).json()[0]["title"] == "Riego de 10 mm"
+
+    treatments = "/api/parcels/1/treatments"
+    record = {"product": "  Producto de prueba ", "applied_on": "2026-11-18", "next_on": "2026-11-28"}
+    assert client.get(treatments).status_code == 401
+    assert client.get(treatments, headers=outsider).status_code == 403
+    assert client.put(treatments, headers=viewer, json=record).status_code == 403
+    saved = client.put(treatments, headers=writer, json=record)
+    assert saved.status_code == 200 and saved.json()["product"] == "Producto de prueba"
+    assert client.put(treatments, headers=writer, json=dict(record, next_on="2026-11-01")).status_code == 422
+    assert client.put(treatments, headers=writer, json=dict(record, product="producto de prueba", next_on=None)).status_code == 200
+    visible_treatments = client.get(treatments, headers=viewer).json()
+    assert [(row["id"], row["applied_on"], row["next_on"]) for row in visible_treatments] == [
+        (saved.json()["id"], "2026-11-18", None),
+    ]
 
     plans = "/api/parcels/1/irrigations"
     request = {"start": (utcnow() + timedelta(hours=1)).isoformat(), "mm": 8}

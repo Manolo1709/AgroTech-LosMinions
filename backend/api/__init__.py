@@ -11,11 +11,14 @@ import asyncio
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from backend import config, copias as copias_bd, datos_reales
 from backend.api.copias import router as backups_router
 from backend.api import datos, gestion, mobile, routes, usuarios, ws
+from backend.api.transport import ApiTransport
 from backend.db import init_db
 from backend.notifications import worker
 
@@ -43,7 +46,20 @@ def create_api() -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
-    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+    app.add_middleware(ApiTransport)
+    if config.CORS_ORIGINS:
+        app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS,
+                           allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                           allow_headers=["Authorization", "Content-Type"])
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_request, error):
+        details = [
+            {"loc": item["loc"] if item["type"] != "extra_forbidden" else item["loc"][:1],
+             "msg": item["msg"], "type": item["type"]}
+            for item in error.errors()[:20]
+        ]
+        return JSONResponse({"detail": details}, status_code=422)
     app.include_router(routes.router)
     app.include_router(gestion.router)
     app.include_router(mobile.router)

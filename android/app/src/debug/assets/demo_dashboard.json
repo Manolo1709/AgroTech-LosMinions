@@ -10,6 +10,7 @@
           "id": "hs001",
           "type": "humedad_suelo",
           "unit": "%",
+          "threshold_low": 24,
           "range_low": 30,
           "range_high": 60,
           "state": "alerta",
@@ -33,7 +34,7 @@
             "timestamp": "2026-11-26T09:30:00Z",
             "value": 23.7
           },
-          "battery_pct": 93,
+          "battery_pct": 17,
           "signal_dbm": -58,
           "lat": 36.7392,
           "lon": -3.661
@@ -42,11 +43,12 @@
           "id": "l001",
           "type": "luminosidad",
           "unit": "lux",
+          "stale": true,
           "range_low": 16000,
           "range_high": 60000,
           "state": "ok",
           "last": {
-            "timestamp": "2026-11-26T09:30:00Z",
+            "timestamp": "2026-11-26T03:30:00Z",
             "value": 44800
           },
           "battery_pct": 90,
@@ -138,7 +140,7 @@
       ],
       "demo_journal": [
         {
-          "t": "2026-11-25T09:10:00Z",
+          "t": "2026-11-25T13:10:00Z",
           "kind": "riego",
           "title": "Riego de 10 mm",
           "author": "Demo",
@@ -156,9 +158,18 @@
       "demo_plans": [
         {
           "id": 1,
-          "start": "2026-11-27T06:00:00Z",
+          "start": "2026-11-26T06:00:00Z",
           "mm": 8,
           "status": "pendiente"
+        }
+      ],
+      "demo_treatments": [
+        {
+          "id": 1,
+          "product": "Producto de ejemplo A",
+          "applied_on": "2026-11-19",
+          "next_on": "2026-11-26",
+          "note": "Registro de demostracion"
         }
       ]
     },
@@ -282,7 +293,7 @@
       ],
       "demo_journal": [
         {
-          "t": "2026-11-25T09:10:00Z",
+          "t": "2026-11-25T13:10:00Z",
           "kind": "riego",
           "title": "Riego de 10 mm",
           "author": "Demo",
@@ -299,10 +310,18 @@
       ],
       "demo_plans": [
         {
-          "id": 1,
+          "id": 2,
           "start": "2026-11-27T06:00:00Z",
           "mm": 8,
           "status": "pendiente"
+        }
+      ],
+      "demo_treatments": [
+        {
+          "id": 1,
+          "product": "Producto de ejemplo B",
+          "applied_on": "2026-11-21",
+          "next_on": "2026-11-28"
         }
       ]
     },
@@ -426,7 +445,7 @@
       ],
       "demo_journal": [
         {
-          "t": "2026-11-25T09:10:00Z",
+          "t": "2026-11-25T13:10:00Z",
           "kind": "riego",
           "title": "Riego de 10 mm",
           "author": "Demo",
@@ -443,8 +462,8 @@
       ],
       "demo_plans": [
         {
-          "id": 1,
-          "start": "2026-11-27T06:00:00Z",
+          "id": 3,
+          "start": "2026-11-28T06:00:00Z",
           "mm": 8,
           "status": "pendiente"
         }
@@ -496,6 +515,7 @@
           "id": "t004",
           "type": "temperatura",
           "unit": "°C",
+          "threshold_high": 32,
           "range_low": 15,
           "range_high": 28,
           "state": "alerta",
@@ -587,7 +607,7 @@
       ],
       "demo_journal": [
         {
-          "t": "2026-11-25T09:10:00Z",
+          "t": "2026-11-25T13:10:00Z",
           "kind": "riego",
           "title": "Riego de 10 mm",
           "author": "Demo",
@@ -604,8 +624,8 @@
       ],
       "demo_plans": [
         {
-          "id": 1,
-          "start": "2026-11-27T06:00:00Z",
+          "id": 4,
+          "start": "2026-11-29T06:00:00Z",
           "mm": 8,
           "status": "pendiente"
         }
@@ -731,7 +751,7 @@
       ],
       "demo_journal": [
         {
-          "t": "2026-11-25T09:10:00Z",
+          "t": "2026-11-25T13:10:00Z",
           "kind": "riego",
           "title": "Riego de 10 mm",
           "author": "Demo",
@@ -748,8 +768,8 @@
       ],
       "demo_plans": [
         {
-          "id": 1,
-          "start": "2026-11-27T06:00:00Z",
+          "id": 5,
+          "start": "2026-11-26T06:00:00Z",
           "mm": 8,
           "status": "pendiente"
         }
@@ -761,6 +781,8 @@
       "id": 1,
       "parcel_id": 1,
       "title": "Humedad baja",
+      "sensor_id": "hs001",
+      "value": 18.4,
       "message": "Olivar del sur · 18,4 % de humedad. Revisa el riego.",
       "type": "LOW",
       "timestamp": "2026-11-26T09:30:00Z"
@@ -770,6 +792,7 @@
       "parcel_id": 4,
       "sensor_id": "t004",
       "title": "Temperatura alta",
+      "value": 36.2,
       "type": "HIGH",
       "timestamp": "2026-11-26T09:30:00Z",
       "message": "Viña de la ladera · El sensor registró 36,2 °C."
@@ -780,6 +803,8 @@
       "id": 1,
       "parcel_id": 1,
       "title": "Humedad baja",
+      "sensor_id": "hs001",
+      "value": 18.4,
       "message": "Olivar del sur · 18,4 % de humedad. Revisa el riego.",
       "type": "LOW",
       "timestamp": "2026-11-26T09:30:00Z"
@@ -789,6 +814,7 @@
       "parcel_id": 4,
       "sensor_id": "t004",
       "title": "Temperatura alta",
+      "value": 36.2,
       "type": "HIGH",
       "timestamp": "2026-11-26T09:30:00Z",
       "message": "Viña de la ladera · El sensor registró 36,2 °C."

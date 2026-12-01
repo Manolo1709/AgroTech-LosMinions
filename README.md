@@ -121,7 +121,7 @@ python -m backend.seed --history   # crea la BD con datos de ejemplo (6 parcelas
 
 ### Ejecución
 
-Para usar las cuentas y el simulador de ejemplo, configura `AGRO_PUBLIC_READ=1` en el proceso de la demo. Para Android y un servidor con datos reales, consulta [la guía de la APK](android/README.md).
+Para usar las cuentas y el simulador de ejemplo, configura `AGRO_ENV=development` y `AGRO_PUBLIC_READ=1` en una instancia aislada con datos ficticios. Para Android y un servidor con datos reales, consulta [la guía de la APK](android/README.md).
 
 ![Tablero de Tilth en el ordenador](docs/capturas/tablero-escritorio.png)
 
@@ -156,7 +156,9 @@ Tests: `pytest`
 | Variable            | Por defecto                 | Para qué |
 |---------------------|-----------------------------|----------|
 | `AGRO_DATABASE_URL` | `sqlite:///agrotech.db`     | Base de datos (p. ej. `postgresql+psycopg://user:pass@host/agrotech`) |
-| `AGRO_SECRET_KEY`   | clave de desarrollo         | Firma de los tokens. **Cámbiala en producción** |
+| `AGRO_ENV`          | `production` en Docker, `development` fuera de Docker | Activa las restricciones de producción |
+| `AGRO_SECRET_KEY`   | aleatoria por proceso en desarrollo | En producción es obligatoria. Genera una nueva con `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `AGRO_CORS_ORIGINS` | vacío                       | Orígenes web explícitos si el frontend usa un dominio distinto |
 | `AGRO_TOKEN_MINUTES`| `720`                       | Duración del token |
 | `AGRO_PUBLIC_READ`  | `0`                         | Usa `1` solo en una demo con datos ficticios |
 | `AGRO_STALE_MINUTES`| `30`                        | Minutos sin lecturas para dar un sensor por caído |

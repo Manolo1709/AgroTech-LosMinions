@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -81,8 +80,8 @@ internal fun PhotoControls(api: TilthApi, parcelId: Int, enabled: Boolean, share
         if (it) takePhoto() else error = "Permite el acceso a la cámara o elige una foto de la galería."
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedButton(onClick = { gallery.launch("image/*") }, enabled = enabled && !loading) { Text("Elegir foto") }
-        OutlinedButton(onClick = {
+        FieldAction(onClick = { gallery.launch("image/*") }, enabled = enabled && !loading) { Text("Elegir foto") }
+        FieldAction(onClick = {
             if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) takePhoto()
             else permission.launch(Manifest.permission.CAMERA)
         }, enabled = enabled && !loading) { Text("Hacer foto") }

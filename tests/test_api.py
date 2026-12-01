@@ -1024,6 +1024,25 @@ def test_cancelar_un_riego_y_el_agricultor_no_programa(client, auth):
     assert client.post("/api/parcels/2/irrigations", json={"start": _en(3), "mm": 6}, headers={"Authorization": f"Bearer {t}"}).status_code == 403
 
 
+def test_reprogramar_y_consultar_agua_aplicada(client, auth):
+    log = "/api/parcels/1/log"
+    watering = "/api/parcels/1/watering-log"
+    window = {"from": _en(-1), "to": _en(1)}
+    plan = client.post("/api/parcels/1/irrigations", headers=auth, json={"start": _en(2), "mm": 8}).json()
+    path = f"/api/irrigations/{plan['id']}"
+    changed = client.patch(path, headers=auth, json={"start": _en(3), "mm": 9})
+    assert changed.status_code == 200 and changed.json()["id"] == plan["id"] and changed.json()["mm"] == 9
+    assert client.get(watering, headers=auth, params=window).json() == []
+    assert client.post(log, headers=auth, json={"kind": "riego", "mm": 10, "watered_area_ha": 4}).status_code == 422
+    assert client.post(log, headers=auth, json={"kind": "riego", "mm": 10, "watered_area_ha": 1.2}).status_code == 201
+    assert client.post(path + "/done", headers=auth, json={"mm": 7}).status_code == 200
+    assert client.patch(path, headers=auth, json={"start": _en(4), "mm": 8}).status_code == 409
+    entries = client.get(watering, headers=auth, params=window).json()
+    assert [(row["mm"], row["watered_area_ha"]) for row in entries] == [(10, 1.2), (7, 3.1)]
+    assert sum(row["mm"] * row["watered_area_ha"] * 10 for row in entries) == 337
+    assert client.get(watering, headers=auth, params={"from": _en(1), "to": _en(2)}).json() == []
+
+
 def test_una_base_antigua_recibe_el_indice_de_lecturas():
     from sqlalchemy import inspect, text
     from sqlalchemy.pool import StaticPool

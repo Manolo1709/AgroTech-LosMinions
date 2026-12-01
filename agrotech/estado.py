@@ -6,14 +6,15 @@
 from datetime import datetime
 
 import reflex as rx
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from agrotech import datos
 from agrotech.rutas import ir_a_entrar
 from backend import config, db, limite, services
-from backend.access import token_user, visible_parcels
-from backend.models import Alert, Sensor, User
-from backend.security import create_token, decode_token, verify_password
+from backend.access import revoke_session, token_user, visible_parcels
+from backend.models import Alert, Sensor
+from backend.authentication import authenticate
+from backend.security import create_token, decode_token
 
 MAX_AVISOS = 6
 
@@ -109,6 +110,8 @@ class Panel(rx.State):
     def _recargar(self):
         with Session(db.engine) as session:
             user = token_user(session, self.token)
+            if self.token and user is None:
+                self.token = ""
             visible = visible_parcels(session, user, demo=config.PUBLIC_READ and not self.token)
             t = datos.tablero(session, visible=visible, user=user, con_riego=True)
         self.parcelas = t["parcelas"]
@@ -154,24 +157,24 @@ class Panel(rx.State):
         # Mismo límite de intentos que /api/auth/login (comparten contador por IP)
         cabeceras = self.router.headers.raw_headers
         ip = limite.ip_real(cabeceras.get("asgi-scope-client", ""), cabeceras)
-        if segundos := limite.espera(ip):
+        with Session(db.engine) as session:
+            user, segundos = authenticate(session, nombre, clave, ip)
+            token = create_token(user) if user is not None else ""
+        if segundos:
             self.error_entrada = limite.mensaje_espera(segundos)
             return
-        with Session(db.engine) as session:
-            user = session.exec(select(User).where(User.username == nombre)).first()
-            ok = user is not None and verify_password(clave, user.password_hash)
-            token = create_token(user.username, user.role) if ok else ""
-        if not ok:
-            limite.anotar_fallo(ip)
+        if not token:
             self.error_entrada = "Usuario o contraseña incorrectos"
             return
-        limite.anotar_acierto(ip)
         self.error_entrada = ""
         self.token = token
         return rx.redirect("/")
 
     @rx.event
     def salir(self):
+        if self.token:
+            with Session(db.engine) as session:
+                revoke_session(session, self.token)
         self.token = ""
         self.seleccion = "todas"
         self._recargar()

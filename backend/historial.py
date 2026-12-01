@@ -3,17 +3,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Diario de cada parcela: notas y riegos que se apuntan a mano, junto con los avisos de sus sensores."""
 
+from datetime import datetime
+
 from sqlmodel import Session, col, select
 
 from backend import services, texto
-from backend.models import Alert, ParcelEvent, Sensor, User
+from backend.models import Alert, Parcel, ParcelEvent, Sensor, User
 from backend.schemas import LogEntry, LogIn
 
 TITULOS = {"nota": "Nota", "riego": "Riego"}
 
 
 def apuntar(session: Session, parcel_id: int, body: LogIn, user: User) -> LogEntry:
-    e = ParcelEvent(parcel_id=parcel_id, kind=body.kind, text=body.text, mm=body.mm, author=user.username)
+    parcela = session.get(Parcel, parcel_id) if body.kind == "riego" else None
+    area = body.watered_area_ha if body.watered_area_ha is not None else (parcela.area_ha if parcela else None)
+    e = ParcelEvent(parcel_id=parcel_id, kind=body.kind, text=body.text, mm=body.mm, author=user.username,
+                    watered_area_ha=area)
     session.add(e)
     session.commit()
     session.refresh(e)
@@ -24,7 +29,16 @@ def _entrada(e: ParcelEvent) -> LogEntry:
     titulo = TITULOS.get(e.kind, e.kind)
     if e.kind == "riego" and e.mm is not None:
         titulo = f"Riego de {texto.fmt(e.mm)} mm"
-    return LogEntry(t=services.iso(e.timestamp), kind=e.kind, title=titulo, text=e.text, mm=e.mm, author=e.author, id=e.id)
+    return LogEntry(t=services.iso(e.timestamp), kind=e.kind, title=titulo, text=e.text, mm=e.mm,
+                    watered_area_ha=e.watered_area_ha, author=e.author, id=e.id)
+
+
+def riegos(session: Session, parcel_id: int, desde: datetime, hasta: datetime) -> list[LogEntry]:
+    filas = session.exec(select(ParcelEvent).where(
+        ParcelEvent.parcel_id == parcel_id, ParcelEvent.kind == "riego",
+        ParcelEvent.timestamp >= desde, ParcelEvent.timestamp < hasta,
+    ).order_by(col(ParcelEvent.timestamp), col(ParcelEvent.id))).all()
+    return [_entrada(e) for e in filas]
 
 
 def borrar(session: Session, parcel_id: int, event_id: int) -> bool:

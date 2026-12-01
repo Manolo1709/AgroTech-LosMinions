@@ -5,12 +5,12 @@
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from backend import config
+from backend.access import token_user
 from backend.db import get_session
 from backend.models import User
-from backend.security import decode_token
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -21,14 +21,10 @@ def current_user(
 ) -> User:
     if creds is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Falta el token", {"WWW-Authenticate": "Bearer"})
-    payload = decode_token(creds.credentials)
-    if not payload:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token no válido o caducado", {"WWW-Authenticate": "Bearer"})
-    user = session.exec(select(User).where(User.username == payload["sub"])).first()
+    user = token_user(session, creds.credentials)
     if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Usuario no encontrado")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token no válido o caducado", {"WWW-Authenticate": "Bearer"})
     return user
-
 
 def reader(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
@@ -51,9 +47,4 @@ def admin_only(user: User = Depends(current_user)) -> User:
     """Solo el rol admin puede gestionar parcelas, sensores y umbrales."""
     if user.role != "admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el administrador puede hacer esto")
-    return user
-
-def writer(user: User = Depends(current_user)) -> User:
-    if user.role not in ("admin", "tecnico"):
-        raise HTTPException(403, "Esta cuenta es de solo lectura para esta accion")
     return user

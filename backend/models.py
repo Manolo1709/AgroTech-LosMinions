@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Tablas de la base de datos, siguiendo el modelo de las bases técnicas del reto."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Column, Index, LargeBinary
+from sqlalchemy import Column, Index, LargeBinary, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -21,6 +21,14 @@ class User(SQLModel, table=True):
     username: str = Field(index=True, unique=True)
     password_hash: str
     role: str = "tecnico"  # "admin" | "tecnico" | "agricultor"
+    session_version: Optional[str] = None
+
+
+class RevokedSession(SQLModel, table=True):
+    __tablename__ = "revoked_sessions"
+
+    token_id: str = Field(primary_key=True)
+    expires_at: datetime = Field(index=True)
 
 
 class Parcel(SQLModel, table=True):
@@ -77,7 +85,21 @@ class ParcelEvent(SQLModel, table=True):
     kind: str  # "nota" | "riego"
     text: str = ""
     mm: Optional[float] = None  # agua aportada, en riegos
+    watered_area_ha: Optional[float] = None
     author: str = ""
+
+
+class ParcelTreatment(SQLModel, table=True):
+    __tablename__ = "parcel_treatments"
+    __table_args__ = (UniqueConstraint("parcel_id", "product_key"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    parcel_id: int = Field(foreign_key="parcels.id", index=True)
+    product_key: str
+    product: str
+    applied_on: Optional[date] = None
+    next_on: Optional[date] = None
+    note: str = ""
 
 
 class ScheduledIrrigation(SQLModel, table=True):

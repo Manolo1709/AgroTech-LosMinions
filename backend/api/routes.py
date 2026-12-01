@@ -3,29 +3,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Rutas REST de la API (/api/...)."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from backend import config, historial, limite, mapa, programados, riego, services, tiempo
-from backend.access import require_parcel, visible_parcels
+from backend.access import require_parcel, revoke_session, visible_parcels
+from backend.authentication import authenticate
 from backend.mantenimiento import parcel_to_out
-from backend.api.deps import current_user, reader, writer
+from backend.api.deps import bearer, current_user, reader, writer
 from backend.db import get_session
 from backend.live import broadcaster
-from backend.models import Alert, AlertSeen, Parcel, ScheduledIrrigation, Sensor, User
+from backend.models import Alert, AlertSeen, Parcel, ParcelTreatment, ScheduledIrrigation, Sensor, User
 from backend.schemas import (
+    AgendaOut,
     AlertOut,
-    IrrigationDone,
-    IrrigationIn,
-    IrrigationOut,
-    LogEntry,
-    LogIn,
-    MapOut,
-    SeriesOut,
     DashboardOut,
     DataIn,
     DataOut,
@@ -43,8 +39,10 @@ from backend.schemas import (
     StatsOut,
     TokenOut,
     TrendOut,
+    TreatmentIn,
+    TreatmentOut,
 )
-from backend.security import create_token, verify_password
+from backend.security import create_token
 
 router = APIRouter(prefix="/api")
 
@@ -60,14 +58,18 @@ def health():
 @router.post("/auth/login", response_model=TokenOut, tags=["auth"])
 def login(body: LoginIn, request: Request, session: Session = Depends(get_session)):
     ip = limite.ip_real(request.client.host if request.client else "", request.headers)
-    if segundos := limite.espera(ip):
+    user, segundos = authenticate(session, body.username, body.password, ip)
+    if segundos:
         raise HTTPException(429, limite.mensaje_espera(segundos), {"Retry-After": str(segundos)})
-    user = session.exec(select(User).where(User.username == body.username)).first()
-    if user is None or not verify_password(body.password, user.password_hash):
-        limite.anotar_fallo(ip)
+    if user is None:
         raise HTTPException(401, "Usuario o contraseña incorrectos")
-    limite.anotar_acierto(ip)
-    return TokenOut(access_token=create_token(user.username, user.role), role=user.role)
+    return TokenOut(access_token=create_token(user), role=user.role)
+
+
+@router.post("/auth/logout", status_code=204, tags=["auth"])
+def logout(creds: HTTPAuthorizationCredentials = Depends(bearer), session: Session = Depends(get_session),
+           _user: User = Depends(current_user)):
+    revoke_session(session, creds.credentials)
 
 
 # --- Parcelas y sensores ---------------------------------------------------
@@ -94,10 +96,64 @@ def parcel_log(parcel_id: int, limit: int = Query(100, ge=1, le=500), session: S
 
 @router.post("/parcels/{parcel_id}/log", response_model=LogEntry, status_code=201, tags=["parcelas"])
 def add_log(parcel_id: int, body: LogIn, session: Session = Depends(get_session), user: User = Depends(writer)):
-    if session.get(Parcel, parcel_id) is None:
+    parcela = session.get(Parcel, parcel_id)
+    if parcela is None:
         raise HTTPException(404, "Parcela no encontrada")
     require_parcel(session, user, parcel_id)
+    if body.watered_area_ha and parcela.area_ha and body.watered_area_ha > parcela.area_ha:
+        raise HTTPException(422, "La superficie regada supera la superficie de la parcela")
     return historial.apuntar(session, parcel_id, body, user)
+
+
+@router.get("/parcels/{parcel_id}/watering-log", response_model=list[LogEntry], tags=["riego"])
+def watering_log(parcel_id: int, start: datetime = Query(alias="from"), end: datetime = Query(alias="to"),
+                 session: Session = Depends(get_session), user=Depends(reader)):
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
+    start, end = services.to_utc(start), services.to_utc(end)
+    if not start < end <= start + timedelta(days=35):
+        raise HTTPException(422, "Indica un periodo de hasta 35 días")
+    return historial.riegos(session, parcel_id, start, end)
+
+
+@router.get("/parcels/{parcel_id}/treatments", response_model=list[TreatmentOut], tags=["tratamientos"])
+def list_treatments(parcel_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)):
+    require_parcel(session, user, parcel_id)
+    return session.exec(select(ParcelTreatment).where(ParcelTreatment.parcel_id == parcel_id)
+                        .order_by(ParcelTreatment.product_key)).all()
+
+
+@router.get("/agenda", response_model=AgendaOut, tags=["parcelas"])
+def field_agenda(parcel_id: int | None = None, session: Session = Depends(get_session), user: User = Depends(current_user)):
+    visibles = visible_parcels(session, user)
+    if parcel_id is not None:
+        if parcel_id not in visibles:
+            raise HTTPException(403, "No tienes permiso para esta parcela")
+        visibles = {parcel_id}
+    if not visibles:
+        return {"irrigations": [], "treatments": []}
+    treatments = session.exec(select(ParcelTreatment).where(col(ParcelTreatment.parcel_id).in_(visibles))).all()
+    return {"irrigations": programados.agenda(session, visibles), "treatments": treatments}
+
+
+@router.put("/parcels/{parcel_id}/treatments", response_model=TreatmentOut, tags=["tratamientos"])
+def save_treatment(parcel_id: int, body: TreatmentIn, session: Session = Depends(get_session), user: User = Depends(writer)):
+    require_parcel(session, user, parcel_id)
+    key = body.product.casefold()
+    item = session.exec(select(ParcelTreatment).where(
+        ParcelTreatment.parcel_id == parcel_id, ParcelTreatment.product_key == key,
+    )).first()
+    if item is None:
+        item = ParcelTreatment(parcel_id=parcel_id, product_key=key, **body.model_dump())
+    else:
+        item.sqlmodel_update(body)
+    session.add(item)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(409, "El tratamiento acaba de cambiar. Vuelve a cargar la agenda.")
+    session.refresh(item)
+    return item
 
 
 @router.delete("/parcels/{parcel_id}/log/{event_id}", status_code=204, tags=["parcelas"])
@@ -148,6 +204,15 @@ def irrigation_done(irrigation_id: int, body: IrrigationDone = IrrigationDone(),
         raise HTTPException(404, "Riego no encontrado")
     require_parcel(session, user, irrigation.parcel_id)
     return _riego(programados.hecho, session, irrigation_id, body, user)
+
+
+@router.patch("/irrigations/{irrigation_id}", response_model=IrrigationOut, tags=["riego"])
+def reschedule_irrigation(irrigation_id: int, body: IrrigationIn, session: Session = Depends(get_session), user: User = Depends(writer)):
+    irrigation = session.get(ScheduledIrrigation, irrigation_id)
+    if irrigation is None:
+        raise HTTPException(404, "Riego no encontrado")
+    require_parcel(session, user, irrigation.parcel_id)
+    return _riego(programados.reprogramar, session, irrigation_id, body)
 
 
 @router.delete("/irrigations/{irrigation_id}", status_code=204, tags=["riego"])

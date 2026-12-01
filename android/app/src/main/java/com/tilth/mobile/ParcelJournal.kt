@@ -66,19 +66,25 @@ internal fun ForecastCard(api: TilthApi?, parcel: JSONObject, offline: Boolean) 
 }
 
 @Composable
-internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean, admin: Boolean, enabled: Boolean, submit: Submit) {
+internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean, admin: Boolean, enabled: Boolean,
+    submit: Submit, generated: String) {
     val id = parcel.optInt("id")
     var version by remember(id) { mutableIntStateOf(0) }
     var mode by remember(id) { mutableStateOf("nota") }
     var note by remember(id) { mutableStateOf("") }
     var amount by remember(id) { mutableStateOf("") }
+    var wateredArea by remember(id) { mutableStateOf("") }
     var start by remember(id) { mutableStateOf<ZonedDateTime?>(null) }
     var confirm by remember(id) { mutableStateOf<(() -> Unit)?>(null) }
     val remoteEntries = rememberParcelList(api, "/parcels/$id/log", enabled, version)
     val remotePlans = rememberParcelList(api, "/parcels/$id/irrigations", enabled, version)
     val entries = if (api == null) parcel.objects("demo_journal") else remoteEntries
     val plans = if (api == null) parcel.objects("demo_plans") else remotePlans
-    var clock by remember { mutableStateOf(Instant.now()) }
+    var clock by remember { mutableStateOf(fieldClock(api, generated)) }
+    val accessCheck = remember(id, mode) { fieldClock(api, generated) }
+    val areaEnabled = if (mode == "riego" && canWrite) {
+        rememberWateringLog(api, parcel, !enabled, accessCheck.minusSeconds(60), accessCheck.plusMillis(1), version).supportsArea
+    } else false
     LaunchedEffect(api, plans) {
         if (api == null || plans.orEmpty().none { it.string("status") == "pendiente" }) return@LaunchedEffect
         while (true) {
@@ -87,6 +93,8 @@ internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean
         }
     }
     val mm = amount.replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)
+    val area = wateredArea.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+    val totalArea = parcel.optDouble("area_ha").takeIf { it.isFinite() && it > 0 }
     val context = LocalContext.current
     if (confirm != null) AlertDialog(
         onDismissRequest = { confirm = null }, title = { Text("Confirmar acción") },
@@ -102,8 +110,16 @@ internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean
         if (mode != "nota") OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(),
             label = { Text("Agua en mm") }, singleLine = true, enabled = enabled,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
-        if (mode == "programar") OutlinedButton(enabled = enabled, onClick = {
-            val current = start ?: ZonedDateTime.now().plusHours(1)
+        if (mode == "riego") OutlinedTextField(wateredArea, { wateredArea = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Superficie regada en ha (opcional)") }, singleLine = true, enabled = enabled && areaEnabled,
+            supportingText = { Text(when {
+                !areaEnabled -> "La superficie parcial requiere que el servidor esté actualizado y disponible."
+                totalArea != null -> "Parcela completa · ${areaLabel(totalArea)}"
+                else -> "Indícala para estimar el volumen"
+            }) },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+        if (mode == "programar") FieldAction(enabled = enabled, onClick = {
+            val current = start ?: clock.atZone(java.time.ZoneId.systemDefault()).plusHours(1)
             DatePickerDialog(context, { _, year, month, day ->
                 TimePickerDialog(context, { _, hour, minute ->
                     start = LocalDate.of(year, month + 1, day).atTime(hour, minute).atZone(current.zone)
@@ -112,15 +128,19 @@ internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean
         }) { Text(start?.let { localTime(it.toInstant().toString()) } ?: "Elegir fecha y hora") }
         val valid = when (mode) {
             "nota" -> note.isNotBlank()
-            "riego" -> mm != null && mm > 0 && mm <= 500
-            else -> start?.toInstant()?.isAfter(Instant.now()) == true && mm != null && mm > 0 && mm <= 100
+            "riego" -> mm != null && mm > 0 && mm <= 500 &&
+                (wateredArea.isBlank() || areaEnabled && area != null && (totalArea == null || area <= totalArea))
+            else -> start?.toInstant()?.isAfter(clock) == true && mm != null && mm > 0 && mm <= 100
         }
         BigButton(if (mode == "programar") "Programar riego" else "Guardar en el diario", enabled && valid) {
             val path = if (mode == "programar") "irrigations" else "log"
             val body = if (mode == "programar") JSONObject().put("start", start?.toInstant().toString()).put("note", note.trim())
                 else JSONObject().put("kind", mode).put("text", note.trim())
             if (mode != "nota") body.put("mm", mm)
-            submit("/parcels/$id/$path", "POST", body) { note = ""; amount = ""; start = null; version++ }
+            if (mode == "riego" && area != null) body.put("watered_area_ha", area)
+            submit("/parcels/$id/$path", "POST", body) {
+                note = ""; amount = ""; wateredArea = ""; start = null; version++
+            }
         }
     }
     Text("Riegos programados", style = MaterialTheme.typography.titleLarge)
@@ -129,7 +149,7 @@ internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean
         val irrigationId = plan.optInt("id")
         val pending = plan.string("status") == "pendiente"
         val due = pending && (plan.optBoolean("due") ||
-            (api != null && runCatching { Instant.parse(plan.string("start")) <= clock }.getOrDefault(false)))
+            runCatching { Instant.parse(plan.string("start")) <= clock }.getOrDefault(false))
         val status = when {
             due -> "Ya toca"
             pending -> "Pendiente"

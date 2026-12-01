@@ -3,24 +3,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Gestion de cuentas personales y sus roles."""
 
+from secrets import token_urlsafe
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
 from sqlalchemy import delete, func
 from sqlmodel import Session, select
 
 from backend.api.deps import admin_only
+from backend.authentication import USERNAME_PATTERN, new_password_problem
 from backend.api.mobile import commit_unique
 from backend.db import get_session
 from backend.models import AlertSeen, ParcelAccess, PushDelivery, PushDevice, User
+from backend.schemas import ApiInput
 from backend.security import hash_password
 
 router = APIRouter(prefix="/api/users", tags=["usuarios (admin)"])
 
 
-class AccountIn(BaseModel):
-    username: str = Field(pattern=r"^[a-z0-9_.-]{3,64}$")
+class AccountIn(ApiInput):
+    username: str = Field(pattern=f"^{USERNAME_PATTERN}$")
     password: str = Field(min_length=10, max_length=72)
     role: Literal["admin", "tecnico", "agricultor"] = "agricultor"
 
@@ -30,7 +33,7 @@ class AccountIn(BaseModel):
         return value.strip().lower() if isinstance(value, str) else value
 
 
-class AccountUpdate(BaseModel):
+class AccountUpdate(ApiInput):
     role: Literal["admin", "tecnico", "agricultor"] | None = None
     password: str | None = Field(default=None, min_length=10, max_length=72)
 
@@ -64,8 +67,8 @@ def list_users(session: Session = Depends(get_session), _=Depends(admin_only)):
 
 @router.post("", status_code=201)
 def create_user(body: AccountIn, session: Session = Depends(get_session), _=Depends(admin_only)):
-    if len(body.password.encode()) > 72:
-        raise HTTPException(422, "La contraseña admite hasta 72 bytes")
+    if problem := new_password_problem(body.password):
+        raise HTTPException(422, problem)
     user = User(username=body.username, password_hash=hash_password(body.password), role=body.role)
     session.add(user)
     commit_unique(session, "Ese nombre de usuario ya existe")
@@ -78,9 +81,10 @@ def update_user(user_id: int, body: AccountUpdate, session: Session = Depends(ge
     if body.role is not None and body.role != user.role:
         _check_admins(session, user, me)
         user.role = body.role
+        user.session_version = token_urlsafe(24)
     if body.password is not None:
-        if len(body.password.encode()) > 72:
-            raise HTTPException(422, "La contraseña admite hasta 72 bytes")
+        if problem := new_password_problem(body.password):
+            raise HTTPException(422, problem)
         user.password_hash = hash_password(body.password)
     session.add(user)
     session.commit()

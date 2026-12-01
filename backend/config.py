@@ -4,18 +4,37 @@
 """Configuración leída de variables de entorno (con valores por defecto para desarrollo)."""
 
 import os
+from secrets import token_urlsafe
 
 # Motor de base de datos. Por defecto SQLite en un fichero local.
 # Para PostgreSQL/MySQL basta con cambiar la URL, p. ej.:
 #   postgresql+psycopg://usuario:clave@localhost/agrotech
 DATABASE_URL = os.getenv("AGRO_DATABASE_URL", "sqlite:///agrotech.db")
 
-# Clave para firmar los tokens JWT. En producción hay que cambiarla.
-SECRET_KEY = os.getenv("AGRO_SECRET_KEY", "cambia-esta-clave-en-produccion-por-una-larga")
+_environment = os.getenv("AGRO_ENV", "development").strip().lower()
+if _environment not in {"development", "production"}:
+    raise RuntimeError("AGRO_ENV debe ser development o production")
+PRODUCTION = _environment == "production"
+_configured_secret = os.getenv("AGRO_SECRET_KEY", "").strip()
+if PRODUCTION and len(_configured_secret.encode()) < 32:
+    raise RuntimeError("Define AGRO_SECRET_KEY con una clave aleatoria de al menos 32 bytes")
+if _configured_secret in {"cambia-esto", "cambia-esta-clave-en-produccion-por-una-larga"}:
+    raise RuntimeError("Sustituye la clave de firma de ejemplo")
+SECRET_KEY = _configured_secret or token_urlsafe(48)
 TOKEN_MINUTES = int(os.getenv("AGRO_TOKEN_MINUTES", "720"))
+CORS_ORIGINS = [origin.strip() for origin in os.getenv("AGRO_CORS_ORIGINS", "").split(",")
+                if origin.strip() and origin.strip() != "*"]
 
 # Habilitar exclusivamente en una instancia de demostración con datos ficticios.
 PUBLIC_READ = os.getenv("AGRO_PUBLIC_READ", "0") == "1"
+if PRODUCTION and PUBLIC_READ:
+    raise RuntimeError("AGRO_PUBLIC_READ no se puede activar en produccion")
+
+DEMO_ACCOUNTS = (
+    ("admin", "admin123", "admin"),
+    ("tecnico", "tecnico123", "tecnico"),
+    ("simulador", "simulador123", "simulator"),
+)
 
 # Copias SQLite. Las programadas se activan al definir AGRO_BACKUP_HOURS.
 BACKUP_DIR = os.getenv("AGRO_BACKUP_DIR", "./backups")

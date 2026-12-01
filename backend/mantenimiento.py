@@ -14,7 +14,7 @@ from sqlmodel import Session, delete, func, select
 
 from backend import fotos, limits
 from backend.cultivos import kc_de
-from backend.models import Alert, AlertSeen, Parcel, ParcelAccess, ParcelEvent, ParcelImage, ParcelLimit, PushDelivery, ScheduledIrrigation, Sensor, SensorData
+from backend.models import Alert, AlertSeen, Parcel, ParcelAccess, ParcelEvent, ParcelImage, ParcelLimit, ParcelTreatment, PushDelivery, ScheduledIrrigation, Sensor, SensorData
 from backend.schemas import ParcelIn, ParcelOut, ParcelUpdate, SensorIn, SensorUpdate
 
 
@@ -121,6 +121,7 @@ def delete_parcel(session: Session, parcel_id: int) -> None:
     if session.exec(select(func.count(Sensor.id)).where(Sensor.parcel_id == p.id)).one():
         raise ErrorGestion(409, "La parcela tiene sensores: bórralos antes")
     session.exec(delete(ParcelEvent).where(ParcelEvent.parcel_id == p.id))
+    session.exec(delete(ParcelTreatment).where(ParcelTreatment.parcel_id == p.id))
     session.exec(delete(ScheduledIrrigation).where(ScheduledIrrigation.parcel_id == p.id))
     session.exec(delete(ParcelImage).where(ParcelImage.parcel_id == p.id))
     session.exec(delete(ParcelAccess).where(ParcelAccess.parcel_id == p.id))
