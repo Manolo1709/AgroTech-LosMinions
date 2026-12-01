@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, model_validator
 
+from backend.tiempo import HoraTiempo
 from backend.cultivos import SUELOS
 
 
@@ -35,6 +36,7 @@ class ParcelOut(BaseModel):
     id: int
     name: str
     location: str
+    zone: str = ""
     area_ha: Optional[float] = None
     lat: Optional[float] = None
     lon: Optional[float] = None
@@ -54,6 +56,8 @@ class SensorOut(BaseModel):
     type: str
     unit: str
     description: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
     threshold_low: Optional[float]
     threshold_high: Optional[float]
     range_low: Optional[float] = None
@@ -91,6 +95,7 @@ def _check_polygon(polygon):
 class ParcelIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     location: str = Field("", max_length=120)
+    zone: str = Field("", max_length=60)
     area_ha: Optional[float] = Field(None, gt=0, le=100000)
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
@@ -117,6 +122,7 @@ class ParcelUpdate(BaseModel):
 
     name: Optional[str] = Field(None, min_length=1, max_length=80)
     location: Optional[str] = Field(None, max_length=120)
+    zone: Optional[str] = Field(None, max_length=60)
     area_ha: Optional[float] = Field(None, gt=0, le=100000)
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
@@ -150,6 +156,8 @@ class SensorUpdate(BaseModel):
     type: Optional[str] = Field(None, min_length=1, max_length=40)
     unit: Optional[str] = Field(None, min_length=1, max_length=12)
     description: Optional[str] = Field(None, max_length=200)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
     threshold_low: Optional[float] = None
     threshold_high: Optional[float] = None
     range_low: Optional[float] = None
@@ -157,6 +165,9 @@ class SensorUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _orden(self):
+        changed = self.model_fields_set
+        if ("lat" in changed) != ("lon" in changed) or (self.lat is None) != (self.lon is None):
+            raise ValueError("La posicion necesita latitud y longitud")
         _check_orden(self.threshold_low, self.threshold_high, "umbrales")
         _check_orden(self.range_low, self.range_high, "rango bueno")
         return self
@@ -256,6 +267,8 @@ class TrendOut(BaseModel):
 
 
 class SensorSummary(BaseModel):
+    battery_pct: Optional[float] = None
+    signal_dbm: Optional[float] = None
     threshold_low: Optional[float] = None
     threshold_high: Optional[float] = None
     limit_override: bool = False
@@ -275,10 +288,12 @@ class SensorSummary(BaseModel):
 
 
 class ParcelSummary(BaseModel):
+    photo_revision: Optional[str] = None
     permissions: dict[str, bool] = Field(default_factory=dict)
     id: int
     name: str
     location: str
+    zone: str = ""
     area_ha: Optional[float] = None
     lat: Optional[float] = None
     lon: Optional[float] = None
@@ -295,3 +310,129 @@ class DashboardOut(BaseModel):
     generated_at: str
     parcels: list[ParcelSummary]
     open_alerts: list[AlertOut]
+
+
+class SeriesPoint(BaseModel):
+    t: str = Field(description="Centro del tramo, ISO 8601 UTC")
+    avg: float
+    min: float
+    max: float
+    n: int = Field(description="Lecturas en ese tramo")
+
+
+class SeriesSensor(BaseModel):
+    sensor_id: str
+    type: str
+    label: str
+    unit: str
+    threshold_low: Optional[float] = None
+    threshold_high: Optional[float] = None
+    range_low: Optional[float] = None
+    range_high: Optional[float] = None
+    points: list[SeriesPoint]
+
+
+class SeriesAlert(BaseModel):
+    t: str
+    sensor_id: str
+    type: str
+    title: str
+    message: str
+
+
+class SeriesOut(BaseModel):
+    """Todos los sensores de una parcela (y el tiempo exterior) para una sola gráfica."""
+
+    parcel_id: int
+    name: str
+    date_from: str
+    date_to: str
+    now: str
+    bucket_seconds: int = Field(description="Tamaño de cada tramo; baja al acercar el zoom")
+    series: list[SeriesSensor]
+    alerts: list[SeriesAlert]
+    # Tiempo exterior por horas (Open-Meteo). None si la parcela no tiene posición,
+    # el rango no lo cubre o el servicio no responde.
+    weather: Optional[list[HoraTiempo]] = None
+
+
+class MapSensor(BaseModel):
+    id: str
+    type: str
+    unit: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    value: Optional[float] = None
+    state: str = "sin_datos"  # ok, vigilar, alerta, sin_datos
+    stale: bool = False
+
+
+class MapParcel(BaseModel):
+    id: int
+    name: str
+    zone: str = ""
+    crop: str = ""
+    area_ha: Optional[float] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    polygon: Optional[list[list[float]]] = None
+    # Peor estado de sus sensores: alerta, sin_senal, vigilar, ok o sin_datos.
+    state: str = "sin_datos"
+    soil_moisture: Optional[float] = Field(None, description="Última humedad del suelo (%) si hay lectura fiable")
+    sensors: list[MapSensor] = []
+
+
+class MapOut(BaseModel):
+    generated_at: str
+    parcels: list[MapParcel]
+
+
+class LogIn(BaseModel):
+    kind: str = Field(description="nota o riego")
+    text: str = Field("", max_length=500)
+    mm: Optional[float] = Field(None, ge=0, le=500, description="Agua aportada (mm), solo en riegos")
+
+    @model_validator(mode="after")
+    def _validar(self):
+        self.text = self.text.strip()
+        if self.kind not in ("nota", "riego"):
+            raise ValueError("kind: nota o riego")
+        if self.kind == "nota" and not self.text:
+            raise ValueError("La nota no puede estar vacía")
+        if self.kind == "riego" and self.mm is None and not self.text:
+            raise ValueError("Indica los mm de agua o una nota")
+        return self
+
+
+class LogEntry(BaseModel):
+    t: str
+    kind: str = Field(description="nota, riego o alerta")
+    title: str
+    text: str = ""
+    mm: Optional[float] = None
+    author: str = ""
+    id: Optional[int] = None
+
+
+class IrrigationIn(BaseModel):
+    start: datetime = Field(description="Cuándo regar (ISO 8601; sin zona se entiende UTC)")
+    mm: float = Field(gt=0, le=100, description="Agua a aportar (mm = l/m²)")
+    note: str = Field("", max_length=200)
+
+
+class IrrigationDone(BaseModel):
+    mm: Optional[float] = Field(None, ge=0, le=100, description="Agua aplicada de verdad, si difiere de la programada")
+
+
+class IrrigationOut(BaseModel):
+    id: int
+    parcel_id: int
+    start: str
+    mm: float
+    note: str = ""
+    status: str
+    due: bool = Field(description="Pendiente y ya le toca")
+    created_by: str = ""
+    done_at: Optional[str] = None
+    done_mm: Optional[float] = None
+    liters: float = Field(0, description="Litros para toda la parcela (si se conoce su superficie)")

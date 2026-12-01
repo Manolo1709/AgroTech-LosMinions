@@ -16,3 +16,8 @@ TOKEN_MINUTES = int(os.getenv("AGRO_TOKEN_MINUTES", "720"))
 
 # Habilitar exclusivamente en una instancia de demostración con datos ficticios.
 PUBLIC_READ = os.getenv("AGRO_PUBLIC_READ", "0") == "1"
+
+# Copias SQLite. Las programadas se activan al definir AGRO_BACKUP_HOURS.
+BACKUP_DIR = os.getenv("AGRO_BACKUP_DIR", "./backups")
+BACKUP_KEEP = int(os.getenv("AGRO_BACKUP_KEEP", "14"))
+BACKUP_HOURS = float(os.getenv("AGRO_BACKUP_HOURS", "0"))

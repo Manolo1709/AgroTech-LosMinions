@@ -14,7 +14,7 @@ class TilthApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel("tilth_alerts", "Avisos de parcelas", NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(ALERT_CHANNEL, "Avisos de parcelas", NotificationManager.IMPORTANCE_HIGH)
         )
         if (FirebaseApp.getApps(this).isNotEmpty()) return
         runCatching {

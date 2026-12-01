@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
@@ -43,7 +44,7 @@ internal fun StateTag(level: Int, label: String, onPhoto: Boolean = false) {
 }
 
 @Composable
-internal fun FieldSensorCard(sensor: JSONObject, canEdit: Boolean, edit: () -> Unit) {
+internal fun FieldSensorCard(sensor: JSONObject, canEdit: Boolean, simple: Boolean, history: () -> Unit, edit: () -> Unit) {
     val last = sensor.optJSONObject("last")
     val current = last?.optDouble("value")
     val unit = sensor.string("unit")
@@ -61,11 +62,11 @@ internal fun FieldSensorCard(sensor: JSONObject, canEdit: Boolean, edit: () -> U
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(sensorLabel(sensor.string("type")), style = MaterialTheme.typography.titleLarge)
             if (current != null && current.isFinite()) Text("${displayNumber(current)} $unit",
-                style = MaterialTheme.typography.displaySmall, color = Forest)
+                style = if (simple) MaterialTheme.typography.displaySmall.copy(fontSize = 51.sp) else MaterialTheme.typography.displaySmall, color = Forest)
             StateTag(state.first, state.second)
             val low = sensor.optDouble("range_low")
             val high = sensor.optDouble("range_high")
-            if (current != null && current.isFinite() && low.isFinite() && high.isFinite() && high > low &&
+            if (!simple && current != null && current.isFinite() && low.isFinite() && high.isFinite() && high > low &&
                 !sensor.optBoolean("stale")) {
                 IdealRange(low, high, current, stateColors(state.first).ink)
                 Text("Rango ideal: ${displayNumber(low)}–${displayNumber(high)} $unit",
@@ -73,7 +74,14 @@ internal fun FieldSensorCard(sensor: JSONObject, canEdit: Boolean, edit: () -> U
             }
             if (last != null) Text(localTime(last.string("timestamp")), color = InkMuted,
                 style = MaterialTheme.typography.labelMedium)
-            if (canEdit) TextButton(onClick = edit) { Text("Ajustar límites de ${sensor.string("id")}") }
+            if (!simple) {
+                val battery = sensor.optDouble("battery_pct").takeIf { it.isFinite() }
+                val signal = sensor.optDouble("signal_dbm").takeIf { it.isFinite() }
+                if (battery != null) Text("Batería: ${displayNumber(battery)} %")
+                if (signal != null) Text("Señal: ${displayNumber(signal)} dBm")
+                TextButton(onClick = history) { Text("Ver gráfica") }
+            }
+            if (canEdit && !simple) TextButton(onClick = edit) { Text("Ajustar límites de ${sensor.string("id")}") }
         }
     }
 }

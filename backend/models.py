@@ -6,6 +6,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 
+from sqlalchemy import Column, Index, LargeBinary
 from sqlmodel import Field, SQLModel
 
 
@@ -28,6 +29,7 @@ class Parcel(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
     location: str = ""
+    zone: str = ""
     photo_url: Optional[str] = None
     area_ha: Optional[float] = None  # superficie en hectáreas (opcional)
     # Posición en el mapa (opcional). El contorno es una lista JSON de [lat, lon].
@@ -60,10 +62,43 @@ class Sensor(SQLModel, table=True):
     expected_seconds: Optional[int] = None
     device_user_id: Optional[int] = None
     linked_at: Optional[datetime] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+
+
+class ParcelEvent(SQLModel, table=True):
+    """Diario de la parcela: lo que se apunta a mano (notas, riegos)."""
+
+    __tablename__ = "parcel_events"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    parcel_id: int = Field(foreign_key="parcels.id", index=True)
+    timestamp: datetime = Field(default_factory=utcnow, index=True)
+    kind: str  # "nota" | "riego"
+    text: str = ""
+    mm: Optional[float] = None  # agua aportada, en riegos
+    author: str = ""
+
+
+class ScheduledIrrigation(SQLModel, table=True):
+    """Riego programado: la app lo guarda y un dispositivo (la válvula) lo consulta y lo marca como hecho."""
+
+    __tablename__ = "irrigations"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    parcel_id: int = Field(foreign_key="parcels.id", index=True)
+    start: datetime = Field(index=True)  # UTC
+    mm: float  # agua a aportar
+    note: str = ""
+    status: str = "pendiente"  # pendiente | hecho | cancelado
+    created_by: str = ""
+    done_at: Optional[datetime] = None
+    done_mm: Optional[float] = None  # lo que dice el dispositivo que aplicó realmente
 
 
 class SensorData(SQLModel, table=True):
     __tablename__ = "sensor_data"
+    __table_args__ = (Index("ix_sensor_data_sensor_ts", "sensor_id", "timestamp"),)
 
     id: Optional[int] = Field(default=None, primary_key=True)
     sensor_id: str = Field(foreign_key="sensors.id", index=True)
@@ -139,3 +174,11 @@ class PushDelivery(SQLModel, table=True):
     token: str = Field(primary_key=True)
     user_id: int
     sent: bool = False
+
+
+class ParcelImage(SQLModel, table=True):
+    __tablename__ = "parcel_images"
+
+    parcel_id: int = Field(foreign_key="parcels.id", primary_key=True)
+    revision: str
+    jpeg: bytes = Field(sa_column=Column(LargeBinary, nullable=False))

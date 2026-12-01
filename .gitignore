@@ -28,3 +28,6 @@ venv/
 *.swp
 
 .local-cache/
+
+# Copias SQLite generadas por Tilth.
+/backups/

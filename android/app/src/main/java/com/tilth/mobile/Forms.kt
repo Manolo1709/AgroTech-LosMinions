@@ -57,41 +57,69 @@ private fun Choices(label: String, selected: String, values: JSONObject, onSelec
 }
 
 @Composable
-fun ParcelForm(api: TilthApi, parcel: JSONObject?, enabled: Boolean, submit: Submit, done: () -> Unit) {
+fun ParcelForm(api: TilthApi, parcel: JSONObject?, enabled: Boolean, submit: Submit, done: () -> Unit,
+    shared: Boolean, refresh: () -> Unit) {
     var catalog by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
     var advanced by remember { mutableStateOf(false) }
     var map by remember { mutableStateOf(false) }
+    var drawing by remember { mutableStateOf(false) }
+    var outline by remember { mutableStateOf(parcel?.optJSONArray("polygon")) }
+    var outlineLoaded by remember { mutableStateOf(parcel == null || parcel.has("polygon")) }
+    var outlineChanged by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(parcel?.string("name").orEmpty()) }
     var location by remember { mutableStateOf(parcel?.string("location").orEmpty()) }
+    var zone by remember { mutableStateOf(parcel?.string("zone").orEmpty()) }
     var photoUrl by remember { mutableStateOf(parcel?.string("photo_url").orEmpty()) }
-    var crop by remember { mutableStateOf(parcel?.string("crop").orEmpty()) }
-    var soil by remember { mutableStateOf(parcel?.string("soil_type").orEmpty()) }
+    var crop by remember { mutableStateOf(parcel?.string("crop").orEmpty().ifBlank { "aguacate" }) }
+    var soil by remember { mutableStateOf(parcel?.string("soil_type").orEmpty().ifBlank { "franco_arenoso" }) }
     var area by remember { mutableStateOf(parcel?.string("area_ha").orEmpty()) }
     var coefficient by remember { mutableStateOf(parcel?.string("kc").orEmpty()) }
     var indoor by remember { mutableStateOf(parcel?.optBoolean("indoor_cover") == true) }
     var lat by remember { mutableStateOf(parcel?.string("lat").orEmpty()) }
     var lon by remember { mutableStateOf(parcel?.string("lon").orEmpty()) }
     LaunchedEffect(retry) {
-        try { catalog = api.request("/catalog") as JSONObject }
-        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-        catch (_: Exception) { error = "No se pudieron cargar los cultivos y los suelos." }
+        try {
+            catalog = api.request("/catalog") as JSONObject
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (problem: ApiError) {
+            if (problem.status == 404 && shared) catalog = sharedCatalog()
+            else error = "No se pudieron cargar los cultivos y los suelos."
+        } catch (_: Exception) { error = "No se pudieron cargar los cultivos y los suelos." }
+        if (!outlineLoaded && parcel != null) {
+            try {
+                val details = (api.request("/parcels") as org.json.JSONArray).objects()
+                    .firstOrNull { it.optInt("id") == parcel.optInt("id") }
+                if (details != null) {
+                    outline = details.optJSONArray("polygon")
+                    outlineLoaded = true
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { error = "No se pudo cargar el contorno de la parcela." }
+        }
     }
     Text(if (parcel == null) "Nueva parcela" else "Editar parcela", style = MaterialTheme.typography.headlineMedium)
     Input("Nombre de la parcela", name) { name = it }
-    Input("Zona o ubicación", location) { location = it }
+    Input("Ubicación", location) { location = it }
+    Input("Zona para agrupar fincas", zone) { zone = it.take(60) }
     catalog?.optJSONObject("crops")?.let { choices ->
         Choices("Cultivo", crop, choices) { if (it != crop) { crop = it; coefficient = "" } }
     }
-    if (catalog == null && error.isNotEmpty()) TextButton(onClick = { error = ""; retry++ }) { Text("Reintentar catálogo") }
+    if ((catalog == null || !outlineLoaded) && error.isNotEmpty()) TextButton(onClick = { error = ""; retry++ }) { Text("Reintentar catálogo") }
     OutlinedButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
         Text(if (advanced) "Ocultar más datos" else "Añadir más datos")
     }
     if (advanced) {
         catalog?.optJSONObject("soils")?.let { Choices("Tipo de suelo", soil, it) { value -> soil = value } }
         Input("Superficie (ha)", area) { area = it }
-        Input("Foto (enlace HTTPS)", photoUrl) { photoUrl = it }
+        if (!shared) Input("Foto (enlace HTTPS)", photoUrl) { photoUrl = it }
+        if (parcel != null) {
+            var photoVersion by remember { mutableIntStateOf(0) }
+            ParcelPhoto(api, parcel, Modifier.fillMaxWidth().height(150.dp), photoVersion.toString())
+            PhotoControls(api, parcel.optInt("id"), enabled, shared) { photoVersion++; refresh() }
+        }
+        else Text("Después de guardar podrás hacer o subir una foto.", color = InkMuted)
         Input("Coeficiente de cultivo", coefficient) { coefficient = it }
         Check("Cultivo bajo cubierta", indoor) { indoor = it }
         if (lat.isNotBlank() || lon.isNotBlank()) {
@@ -99,24 +127,41 @@ fun ParcelForm(api: TilthApi, parcel: JSONObject?, enabled: Boolean, submit: Sub
             TextButton(onClick = { lat = ""; lon = "" }) { Text("Quitar punto") }
         }
         OutlinedButton(onClick = { map = true }) { Text("Elegir punto en el mapa") }
-        if (map) ParcelMap(decimal(lat), decimal(lon), { map = false }) { latitude, longitude ->
+        OutlinedButton(onClick = { drawing = true }, enabled = outlineLoaded) { Text("Dibujar perímetro") }
+        if (outline != null) TextButton(onClick = { outline = null; outlineChanged = true }) { Text("Quitar perímetro") }
+        if (drawing) ParcelMap(decimal(lat), decimal(lon), { drawing = false },
+            existingOutline = outline, saveOutline = { polygon, hectares ->
+                outline = polygon
+                outlineChanged = true
+                if (lat.isBlank() || lon.isBlank()) {
+                    val vertices = (0 until polygon.length()).map { polygon.getJSONArray(it) }
+                    lat = vertices.map { it.getDouble(0) }.average().toString()
+                    lon = vertices.map { it.getDouble(1) }.average().toString()
+                }
+                area = java.math.BigDecimal.valueOf(hectares).setScale(3, java.math.RoundingMode.HALF_UP)
+                    .max(java.math.BigDecimal("0.001")).stripTrailingZeros().toPlainString()
+                drawing = false
+            }, select = { _, _ -> })
+        if (map) ParcelMap(decimal(lat), decimal(lon), { map = false }, select = { latitude, longitude ->
             lat = latitude.toString()
             lon = longitude.toString()
             map = false
-        }
+        })
     }
     ErrorText(error)
-    BigButton("Guardar parcela", enabled && name.isNotBlank() && location.isNotBlank() && crop.isNotBlank()) {
+    BigButton("Guardar parcela", enabled && name.trim().length >= 2 && crop.isNotBlank()) {
         if (!decimalValid(area) || !decimalValid(coefficient)) {
             error = "Revisa la superficie y el coeficiente."
         } else {
             error = ""
             val body = JSONObject().put("name", name.trim()).put("location", location.trim()).put("crop", crop)
+                .put("zone", zone.trim())
                 .put("indoor_cover", indoor)
                 .put("area_ha", decimal(area) ?: JSONObject.NULL)
                 .put("lat", decimal(lat) ?: JSONObject.NULL)
                 .put("lon", decimal(lon) ?: JSONObject.NULL)
-            if (photoUrl.isNotBlank() || parcel?.string("photo_url").orEmpty().isNotBlank())
+            if (outlineChanged) body.put("polygon", outline ?: JSONObject.NULL)
+            if (!shared && (photoUrl.isNotBlank() || parcel?.string("photo_url").orEmpty().isNotBlank()))
                 body.put("photo_url", photoUrl.trim().ifBlank { null } ?: JSONObject.NULL)
             if (soil.isNotEmpty()) body.put("soil_type", soil)
             decimal(coefficient)?.let { body.put("kc", it) }
@@ -125,6 +170,16 @@ fun ParcelForm(api: TilthApi, parcel: JSONObject?, enabled: Boolean, submit: Sub
         }
     }
 }
+
+private fun sharedCatalog(): JSONObject = JSONObject()
+    .put("crops", JSONObject(mapOf(
+        "aguacate" to "Aguacate", "chirimoyo" to "Chirimoyo", "mango" to "Mango", "olivo" to "Olivo",
+        "almendro" to "Almendro", "maiz" to "Maíz", "tomate" to "Tomate", "cereal" to "Cereal", "otro" to "Otro",
+    )))
+    .put("soils", JSONObject(mapOf(
+        "arenoso" to "Arenoso", "franco_arenoso" to "Franco arenoso", "franco" to "Franco",
+        "franco_arcilloso" to "Franco arcilloso", "arcilloso" to "Arcilloso",
+    )))
 
 @Composable
 fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -237,7 +292,7 @@ fun AccessForm(api: TilthApi, parcelId: Int, enabled: Boolean, submit: Submit) {
         try {
             val accounts = (api.request("/users") as JSONArray).objects()
             grants = (api.request("/parcels/$parcelId/access") as JSONArray).objects()
-            users = JSONObject().apply { accounts.forEach { put(it.string("id"), it.string("username")) } }
+            users = JSONObject().apply { accounts.filter { it.string("role") != "admin" }.forEach { put(it.string("id"), it.string("username")) } }
             error = ""
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { error = "No se pudieron cargar las cuentas y sus permisos." }

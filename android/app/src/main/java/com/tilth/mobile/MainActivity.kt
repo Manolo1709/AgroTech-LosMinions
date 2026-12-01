@@ -2,6 +2,8 @@
 package com.tilth.mobile
 
 import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -40,13 +42,24 @@ class MainActivity : ComponentActivity() {
     private var demo by mutableStateOf<JSONObject?>(null)
     private var offline by mutableStateOf(false)
     private var message by mutableStateOf("")
+    private var easyReading by mutableStateOf(false)
     private var busy by mutableStateOf(false)
     private var loginCooldown by mutableStateOf<LoginCooldown?>(null)
     private var refreshInProgress = false
     private var pushToken: String? = null
     private var pushRegistered = false
 
-    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private var notificationParcel by mutableStateOf<Int?>(null)
+    private var demoNoticeToPost: Int? = null
+
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val parcel = demoNoticeToPost
+        demoNoticeToPost = null
+        if (parcel != null) {
+            if (granted) showDemoNotice(this, parcel)
+            else message = "Android no ha concedido el permiso de notificaciones."
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,9 +72,12 @@ class MainActivity : ComponentActivity() {
                 .takeIf { it.remainingSeconds() > 0 }
         }
         store = LocalData(this)
+        easyReading = store.easyReading
         login = store.login()
         if (login != null) dashboard = store.snapshot()
         offline = dashboard != null
+        notificationParcel = savedInstanceState?.getInt(PARCEL_EXTRA)?.takeIf { it > 0 }
+        receiveNotice(intent)
         setContent {
             TilthTheme {
                 val session = login
@@ -77,9 +93,10 @@ class MainActivity : ComponentActivity() {
                     when {
                         session != null -> key(session.token) {
                             DashboardScreen(
-                                api = TilthApi(session.server, session.token),
+                                api = remember(session) { TilthApi(session.server, session.token) },
                                 username = session.username,
                                 isAdmin = session.role == "admin",
+                                canWrite = session.role in setOf("admin", "tecnico"),
                                 dashboard = dashboard,
                                 offline = offline,
                                 message = message,
@@ -89,6 +106,9 @@ class MainActivity : ComponentActivity() {
                                 refresh = { lifecycleScope.launch { refresh(session) } },
                                 logout = ::signOut,
                                 submit = ::submit,
+                                notificationParcel = notificationParcel,
+                                consumeNotification = { notificationParcel = null },
+                                easyReading = easyReading, toggleEasy = { easyReading = !easyReading; store.easyReading = easyReading },
                             )
                         }
                         sample != null -> key("demo") {
@@ -96,15 +116,20 @@ class MainActivity : ComponentActivity() {
                                 api = null,
                                 username = "",
                                 isAdmin = false,
+                                canWrite = false,
                                 dashboard = sample,
                                 offline = false,
-                                message = "",
+                                message = message,
                                 busy = false,
                                 pushEnabled = false,
                                 enablePush = {},
                                 refresh = {},
                                 logout = { demo = null },
                                 submit = { _, _, _, _ -> },
+                                notificationParcel = notificationParcel,
+                                consumeNotification = { notificationParcel = null },
+                                easyReading = easyReading, toggleEasy = { easyReading = !easyReading; store.easyReading = easyReading },
+                                testNotification = ::postDemoNotice,
                             )
                         }
                         else -> LoginScreen(
@@ -125,11 +150,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receiveNotice(intent)
+        login?.let { session -> lifecycleScope.launch { refresh(session) } }
+    }
+
+    private fun receiveNotice(intent: Intent) {
+        val id = runCatching { intent.getStringExtra(PARCEL_EXTRA)?.toIntOrNull() }.getOrNull()
+            ?.takeIf { it > 0 } ?: return
+        val demoPush = intent.getBooleanExtra(DEMO_NOTICE_EXTRA, false)
+        intent.removeExtra(PARCEL_EXTRA)
+        intent.removeExtra(DEMO_NOTICE_EXTRA)
+        if (demoPush && (!BuildConfig.DEBUG || login != null)) return
+        if (demoPush && demo == null) openDemo()
+        if (!demoPush) demo = null
+        notificationParcel = id
+    }
+
+    private fun postDemoNotice(parcel: Int) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            demoNoticeToPost = parcel
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            showDemoNotice(this, parcel)
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         loginCooldown?.takeIf { it.remainingSeconds() > 0 }?.let {
             outState.putString("login_retry_server", it.server)
             outState.putLong("login_retry_until", it.untilElapsedMs)
         }
+        notificationParcel?.let { outState.putInt(PARCEL_EXTRA, it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -169,6 +223,7 @@ class MainActivity : ComponentActivity() {
     private fun signOut() {
         val session = login
         val token = pushToken
+        notificationParcel = null
         clearSession()
         if (session != null && token != null) lifecycleScope.launch {
             runCatching { TilthApi(session.server, session.token).request("/push-devices", "DELETE", JSONObject().put("token", token)) }

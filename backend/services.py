@@ -11,21 +11,25 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import or_
+from sqlalchemy import Integer, cast, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
 
 from backend.access import permissions
 from backend.mantenimiento import polygon_of
 
-from backend import texto
-from backend.models import Alert, AlertSeen, Parcel, Sensor, SensorData, User
+from backend import texto, tiempo
+from backend.models import Alert, AlertSeen, Parcel, ParcelImage, Sensor, SensorData, User
 from backend.schemas import (
     AlertOut,
     DashboardOut,
     DataOut,
     ParcelSummary,
     SensorSummary,
+    SeriesAlert,
+    SeriesOut,
+    SeriesPoint,
+    SeriesSensor,
     StatsBucket,
     StatsOut,
     TrendOut,
@@ -340,6 +344,108 @@ def stats(
     )
 
 
+SERIES_MAX_SPAN = timedelta(days=400)
+SERIES_MIN_BUCKET = 10  # segundos: las lecturas llegan cada 5 s como mucho
+
+
+def _epoch(session: Session):
+    """Segundos desde 1970 de la marca de tiempo, en SQL (para agrupar sin traer todas las filas)."""
+    ts = SensorData.timestamp
+    dialecto = session.get_bind().dialect.name
+    if dialecto == "sqlite":
+        return cast(func.strftime("%s", ts), Integer)
+    if dialecto == "postgresql":
+        return cast(func.extract("epoch", ts), Integer)
+    return func.unix_timestamp(ts)
+
+
+def series(
+    session: Session,
+    parcel: Parcel,
+    date_from: Optional[datetime] = None,
+    date_to: Optional[datetime] = None,
+    points: int = 300,
+    sensor_ids: Optional[list[str]] = None,
+    with_weather: bool = True,
+    now: Optional[datetime] = None,
+) -> SeriesOut:
+    """Series de todos los sensores de la parcela, agrupadas en unos `points` tramos.
+
+    El tramo se ajusta al rango: al acercar el zoom (rango más corto) los tramos
+    son más finos. Por defecto, las últimas 24 h.
+    """
+    now = to_utc(now) if now else datetime.now(timezone.utc)
+    end = to_utc(date_to) if date_to else now
+    start = to_utc(date_from) if date_from else end - timedelta(hours=24)
+    if start >= end:
+        raise ValueError("'from' debe ser anterior a 'to'")
+    if end - start > SERIES_MAX_SPAN:
+        raise ValueError(f"El rango máximo es {SERIES_MAX_SPAN.days} días")
+    points = max(20, min(points, 1000))
+    span = int((end - start).total_seconds())
+    bucket = max(SERIES_MIN_BUCKET, -(-span // points))  # redondeo hacia arriba
+
+    sensores = session.exec(select(Sensor).where(Sensor.parcel_id == parcel.id).order_by(Sensor.id)).all()
+    if sensor_ids:
+        sensores = [s for s in sensores if s.id in sensor_ids]
+    ids = [s.id for s in sensores]
+
+    por_sensor: dict[str, list[SeriesPoint]] = {i: [] for i in ids}
+    if ids:
+        epoch = _epoch(session)
+        tramo = (epoch - (epoch % bucket)).label("tramo")
+        filas = session.exec(
+            select(
+                SensorData.sensor_id, tramo, func.avg(SensorData.value),
+                func.min(SensorData.value), func.max(SensorData.value), func.count(SensorData.id),
+            )
+            .where(SensorData.sensor_id.in_(ids), SensorData.timestamp >= start, SensorData.timestamp <= end)
+            .group_by(SensorData.sensor_id, tramo)
+            .order_by(SensorData.sensor_id, tramo)
+        ).all()
+        for sid, t0, media, minimo, maximo, n in filas:
+            centro = datetime.fromtimestamp(int(t0) + bucket / 2, tz=timezone.utc)
+            por_sensor[sid].append(
+                SeriesPoint(t=iso(centro), avg=round(media, 2), min=minimo, max=maximo, n=n)
+            )
+
+    avisos = session.exec(
+        select(Alert, Sensor)
+        .join(Sensor, Sensor.id == Alert.sensor_id)
+        .where(Sensor.parcel_id == parcel.id, Alert.timestamp >= start, Alert.timestamp <= end)
+        .order_by(col(Alert.timestamp).asc())
+    ).all()
+
+    clima = None
+    if with_weather and parcel.lat is not None and parcel.lon is not None:
+        clima = tiempo.horas(parcel.lat, parcel.lon, start, end, ahora=now)
+
+    return SeriesOut(
+        parcel_id=parcel.id,
+        name=parcel.name,
+        date_from=iso(start),
+        date_to=iso(end),
+        now=iso(now),
+        bucket_seconds=bucket,
+        series=[
+            SeriesSensor(
+                sensor_id=s.id, type=s.type, label=texto.label(s.type), unit=s.unit,
+                threshold_low=s.threshold_low, threshold_high=s.threshold_high,
+                range_low=s.range_low, range_high=s.range_high, points=por_sensor[s.id],
+            )
+            for s in sensores
+        ],
+        alerts=[
+            SeriesAlert(
+                t=iso(a.timestamp), sensor_id=a.sensor_id, type=a.type,
+                title=texto.alert_title(a.type, s.type), message=a.message,
+            )
+            for a, s in avisos
+        ],
+        weather=clima,
+    )
+
+
 def last_reading(session: Session, sensor: Sensor) -> Optional[SensorData]:
     return session.exec(
         select(SensorData)
@@ -356,6 +462,28 @@ def sensor_is_stale(sensor: Sensor, last: SensorData | None, now: datetime | Non
     return (to_utc(now or datetime.now(timezone.utc)) - to_utc(since)).total_seconds() > 3 * sensor.expected_seconds
 
 
+def sensor_telemetry(row):
+    if row is None or not row.raw:
+        return {}
+    try:
+        raw = json.loads(row.raw)
+    except ValueError:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    result = {}
+    for key, aliases, low, high in (
+        ("battery_pct", ("battery_pct", "battery", "bateria", "estado_bateria"), 0, 100),
+        ("signal_dbm", ("signal_dbm", "rssi"), -200, 0),
+    ):
+        for alias in aliases:
+            value = raw.get(alias)
+            if type(value) in (int, float) and low <= value <= high:
+                result[key] = value
+                break
+    return result
+
+
 def dashboard(session: Session, visible: set[int] | None = None, user: User | None = None) -> DashboardOut:
     parcel_query = select(Parcel).order_by(Parcel.id)
     sensor_query = select(Sensor).order_by(Sensor.id)
@@ -366,6 +494,8 @@ def dashboard(session: Session, visible: set[int] | None = None, user: User | No
     sensors = session.exec(sensor_query).all()
     sensor_by_id = {s.id: s for s in sensors}
 
+    photo_revisions = dict(session.exec(select(ParcelImage.parcel_id, ParcelImage.revision)
+        .where(ParcelImage.parcel_id.in_([p.id for p in parcels]))).all())
     summaries = []
     for p in parcels:
         items = []
@@ -393,10 +523,11 @@ def dashboard(session: Session, visible: set[int] | None = None, user: User | No
                     threshold_high=s.threshold_high,
                     limit_override=bool(s.limit_override),
                     stale=sensor_is_stale(s, last),
+                    **sensor_telemetry(last),
                 )
             )
         summaries.append(
-            ParcelSummary(id=p.id, permissions=permissions(session, user, p.id), name=p.name, location=p.location, area_ha=p.area_ha, lat=p.lat, lon=p.lon, polygon=polygon_of(p), photo_url=p.photo_url, crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover, sensors=items)
+            ParcelSummary(id=p.id, permissions=permissions(session, user, p.id), name=p.name, location=p.location, zone=p.zone, area_ha=p.area_ha, lat=p.lat, lon=p.lon, polygon=polygon_of(p), photo_revision=photo_revisions.get(p.id), photo_url=p.photo_url, crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover, sensors=items)
         )
 
     open_alerts = session.exec(

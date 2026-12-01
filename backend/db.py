@@ -72,6 +72,8 @@ def init_db(eng=None) -> None:
     eng = eng or engine
     SQLModel.metadata.create_all(eng)
     _add_missing_columns(eng)
+    for index in models.SensorData.__table__.indexes:
+        index.create(eng, checkfirst=True)
     from backend.limits import migrate
     with Session(eng) as session:
         migrate(session)

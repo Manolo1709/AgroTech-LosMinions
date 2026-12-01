@@ -68,6 +68,7 @@ def deliver(session: Session, started_at) -> None:
             try:
                 messaging.send(messaging.Message(
                     token=device.token,
+                    data={"tilth_parcel_id": str(sensor.parcel_id), "tilth_alert_id": str(alert.id)},
                     notification=messaging.Notification(title="Tilth · Nueva incidencia", body="Abre Tilth para ver el aviso."),
                     android=messaging.AndroidConfig(notification=messaging.AndroidNotification(
                         channel_id="tilth_alerts", tag=f"tilth-{alert.id}"

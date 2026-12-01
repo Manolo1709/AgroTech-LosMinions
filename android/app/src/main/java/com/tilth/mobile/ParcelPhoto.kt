@@ -3,6 +3,7 @@ package com.tilth.mobile
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,10 +27,32 @@ private val photos = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
 }
 
 @Composable
-internal fun ParcelPhoto(parcel: JSONObject, modifier: Modifier) {
+internal fun ParcelPhoto(api: TilthApi?, parcel: JSONObject, modifier: Modifier, version: String = "") {
     val url = parcel.string("photo_url")
     val drawable = if (parcel.string("demo_photo") == "mountains") R.drawable.tilth_mountains else R.drawable.tilth_field
-    val photo by produceState<Bitmap?>(null, url) {
+    val revision = parcel.string("photo_revision")
+    val id = parcel.optInt("id")
+    val photo by produceState<Bitmap?>(null, url, revision, id, api == null, version) {
+        if (api != null && id > 0) {
+            value = null
+            try {
+                val bytes = if (revision.isNotEmpty()) {
+                    val payload = api.request("/parcels/$id/photo") as JSONObject
+                    Base64.decode(payload.string("jpeg"), Base64.DEFAULT)
+                } else {
+                    val response = api.image(id)
+                    if (response.firstOrNull() == '{'.code.toByte()) {
+                        Base64.decode(JSONObject(response.toString(Charsets.UTF_8)).string("jpeg"), Base64.DEFAULT)
+                    } else response
+                }
+                value = withContext(Dispatchers.IO) { decodePhoto(bytes) }
+                if (value != null) return@produceState
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // La imagen de referencia sigue disponible.
+            }
+        }
         value = photos.get(url)
         if (value == null && url.isNotBlank()) {
             value = withContext(Dispatchers.IO) { runCatching { loadPhoto(url) }.getOrNull() }
@@ -68,6 +91,10 @@ private fun loadPhoto(url: String): Bitmap? {
     } finally {
         connection.disconnect()
     }
+    return decodePhoto(bytes)
+}
+
+private fun decodePhoto(bytes: ByteArray): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     val dimension = maxOf(bounds.outWidth, bounds.outHeight)

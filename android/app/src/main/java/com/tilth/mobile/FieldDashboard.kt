@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -38,9 +40,11 @@ private enum class Section(val title: String, val icon: Int) {
 
 @Composable
 internal fun DashboardScreen(
-    api: TilthApi?, username: String, isAdmin: Boolean, dashboard: JSONObject?, offline: Boolean, message: String,
+    api: TilthApi?, username: String, isAdmin: Boolean, canWrite: Boolean, dashboard: JSONObject?, offline: Boolean, message: String,
     busy: Boolean, pushEnabled: Boolean, enablePush: () -> Unit, refresh: () -> Unit,
-    logout: () -> Unit, submit: Submit,
+    logout: () -> Unit, submit: Submit, notificationParcel: Int?, consumeNotification: () -> Unit,
+    testNotification: ((Int) -> Unit)? = null,
+    easyReading: Boolean, toggleEasy: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Section.Home) }
     var page by rememberSaveable { mutableStateOf("main") }
@@ -50,18 +54,39 @@ internal fun DashboardScreen(
     var alertFilter by rememberSaveable { mutableStateOf("active") }
     var basemap by rememberSaveable { mutableStateOf(Basemap.Satellite) }
     var mapParcel by rememberSaveable { mutableStateOf<Int?>(null) }
+    var mapLevel by rememberSaveable { mutableStateOf<Int?>(null) }
+    var mapCrop by rememberSaveable { mutableStateOf<String?>(null) }
+    var homeLevel by rememberSaveable { mutableStateOf<Int?>(null) }
     val demo = api == null
     val parcels = dashboard?.objects("parcels").orEmpty()
     val active = dashboard?.objects("open_alerts").orEmpty()
     val parcel = parcels.firstOrNull { it.optInt("id") == selected }
     val sensor = parcel?.objects("sensors")?.firstOrNull { it.string("id") == selectedSensor }
-    val permissions = parcel?.optJSONObject("permissions") ?: JSONObject()
+    val permissions = parcel?.optJSONObject("permissions")
+    val canEditParcel = permissions?.optBoolean("edit_parcel") ?: isAdmin
+    val canEditLimits = permissions?.optBoolean("edit_limits") == true
+    val canLinkSensors = permissions?.optBoolean("link_sensors") == true
+    val sharedServer = parcels.firstOrNull()?.has("permissions") != true
     val id = parcel?.optInt("id")
+    var technical by rememberSaveable(id) { mutableStateOf(false) }
     val back = {
-        page = if (page in listOf("edit", "limits", "link", "access")) "detail" else "main"
+        page = when (page) {
+            "manage-edit", "manage-create" -> "management"
+            "edit", "limits", "link", "access", "history", "weather", "journal", "chart" -> "detail"
+            else -> "main"
+        }
     }
     val openParcel: (Int) -> Unit = { selected = it; page = "detail" }
     val seeAlert: (Int) -> Unit = { submit("/alerts/$it/ack", "POST", null) {} }
+
+    LaunchedEffect(notificationParcel, dashboard, offline) {
+        val destination = notificationParcel ?: return@LaunchedEffect
+        if (dashboard == null || offline) return@LaunchedEffect
+        tab = Section.Alerts
+        if (parcels.any { it.optInt("id") == destination }) openParcel(destination)
+        else page = "main"
+        consumeNotification()
+    }
 
     BackHandler(page != "main" || tab != Section.Home || demo) {
         when {
@@ -116,19 +141,24 @@ internal fun DashboardScreen(
                             Image(painterResource(R.drawable.tilth_wordmark_light), "Tilth", Modifier.size(99.dp, 34.dp))
                             if (demo) TextButton(onClick = logout) { Text("Salir de la demo") }
                             else Box {
-                                TextButton(onClick = { accountMenu = true }) { Text("Cuenta") }
+                                TextButton(onClick = { accountMenu = true }) { Text(if (isAdmin) "Gestión y cuenta" else "Cuenta") }
                                 DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
                                     DropdownMenuItem(text = { Text(username) }, enabled = false, onClick = {})
-                                    if (isAdmin) DropdownMenuItem(text = { Text("Crear cuenta") },
-                                        onClick = { accountMenu = false; page = "accounts" })
+                                    if (isAdmin) DropdownMenuItem(text = { Text("Gestión") },
+                                        onClick = { accountMenu = false; page = "management" })
                                     if (pushEnabled) DropdownMenuItem(text = { Text("Activar notificaciones") },
                                         onClick = { accountMenu = false; enablePush() })
+                                    DropdownMenuItem(text = { Text(if (easyReading) "Desactivar lectura fácil" else "Lectura fácil") },
+                                        onClick = { accountMenu = false; toggleEasy() })
                                     DropdownMenuItem(text = { Text("Cerrar sesión") },
                                         onClick = { accountMenu = false; logout() })
                                 }
                             }
                         }
-                        if (demo) Text("Datos de demostración", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                        if (demo) {
+                            Text("Datos de demostración", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                            TextButton(onClick = toggleEasy) { Text(if (easyReading) "Desactivar lectura fácil" else "Lectura fácil") }
+                        }
                     } else TextButton(onClick = back) { Text("‹  Atrás") }
                     if (offline) {
                         Surface(shape = FieldShape, color = Color(0xFFF3E3C5)) {
@@ -142,43 +172,67 @@ internal fun DashboardScreen(
                     ErrorText(message)
                     when {
                         shownPage == "main" && shownTab == Section.Home -> HomeSection(
-                            parcels, active, dashboard == null && !offline,
-                            if (!demo && !offline && !busy && dashboard != null) ({ page = "create" }) else null,
+                            api, parcels, active, dashboard == null && !offline, homeLevel, { homeLevel = it },
+                            if (!demo && !offline && !busy && dashboard != null && (isAdmin || !sharedServer)) ({ page = "create" }) else null,
                             openParcel,
                             { alertFilter = "active"; tab = Section.Alerts },
                         )
                         shownPage == "main" && shownTab == Section.Alerts -> AlertsSection(
-                            api, dashboard, offline, busy, alertFilter, { alertFilter = it }, openParcel, seeAlert,
+                            api, dashboard, offline, busy, alertFilter, { alertFilter = it }, openParcel, seeAlert, testNotification,
+                            canWrite, sharedServer, { parcelId, done ->
+                                val suffix = parcelId.takeIf { it > 0 }?.let { "?parcel_id=$it" }.orEmpty()
+                                submit("/alerts/ack-all$suffix", "POST", null, done)
+                            },
                         )
                         shownPage == "main" && shownTab == Section.Map -> ParcelsMapSection(
-                            api, parcels, offline, basemap, { basemap = it }, mapParcel, { mapParcel = it }, openParcel,
+                            api, parcels, active, offline, basemap, { basemap = it }, mapParcel, { mapParcel = it },
+                            mapLevel, { mapLevel = it; mapParcel = null }, mapCrop, { mapCrop = it; mapParcel = null }, openParcel,
+                            isAdmin && !busy, submit,
                         )
-                        api != null && (shownPage == "create" || (shownPage == "edit" && parcel != null)) ->
-                            ParcelForm(api, if (shownPage == "edit") parcel else null, !offline && !busy, submit, back)
-                        shownPage == "accounts" && isAdmin -> AccountForm(!offline && !busy, submit, back)
+                        api != null && (shownPage in setOf("create", "manage-create") ||
+                            (shownPage in setOf("edit", "manage-edit") && parcel != null && canEditParcel)) ->
+                            ParcelForm(api, parcel.takeIf { shownPage.endsWith("edit") }, !offline && !busy, submit, back, sharedServer, refresh)
+                        api != null && shownPage == "management" && isAdmin ->
+                            Management(api, username, parcels, !offline && !busy, submit, { page = "manage-create" }) {
+                                selected = it
+                                page = "manage-edit"
+                            }
                         parcel == null || id == null -> Text("Esta parcela ya no está disponible.")
                         shownPage == "access" && api != null && isAdmin -> AccessForm(api, id, !offline && !busy, submit)
-                        shownPage == "link" && permissions.optBoolean("link_sensors") -> LinkForm(id, !offline && !busy, submit, back)
-                        shownPage == "limits" && api != null && sensor != null && permissions.optBoolean("edit_limits") ->
+                        shownPage == "link" && canLinkSensors -> LinkForm(id, !offline && !busy, submit, back)
+                        shownPage == "limits" && api != null && sensor != null && canEditLimits ->
                             LimitsForm(api, id, sensor, !offline && !busy, submit, back)
+                        shownPage == "history" && sensor != null -> SensorHistory(api, sensor, offline)
+                        shownPage == "chart" -> ParcelChart(api, parcel, offline, dashboard?.string("generated_at").orEmpty())
+                        shownPage == "weather" -> ForecastCard(api, parcel, offline)
+                        shownPage == "journal" -> ParcelJournal(api, parcel, canWrite, isAdmin, !offline && !busy, submit)
                         shownPage == "detail" -> {
                             PanelHeading(parcel.string("name"))
+                            ParcelPhoto(api, parcel, Modifier.fillMaxWidth().height(170.dp).clip(FieldShape), dashboard?.string("generated_at").orEmpty())
                             ParcelMetadata(parcel)
                             val status = parcelStatus(parcel, active)
                             StateTag(status.first, status.second)
                             Text(parcelUpdated(parcel), color = InkMuted, style = MaterialTheme.typography.labelMedium)
+                            IrrigationCard(api, parcel, offline)
+                            OutlinedButton(onClick = { page = "weather" }) { Text("Tiempo · 7 días") }
+                            OutlinedButton(onClick = { page = "chart" }) { Text("Gráfica de la parcela") }
+                            OutlinedButton(onClick = { page = "journal" }) { Text("Diario y riegos") }
                             val sensors = parcel.objects("sensors")
                             if (sensors.isEmpty()) Text("Sin sensores")
-                            for (item in sensors) {
-                                FieldSensorCard(item, !offline && !busy && permissions.optBoolean("edit_limits")) {
-                                    selectedSensor = item.string("id")
-                                    page = "limits"
-                                }
+                            if (easyReading && sensors.isNotEmpty()) OutlinedButton(onClick = { technical = !technical }) {
+                                Text(if (technical) "Ocultar datos técnicos" else "Ver datos técnicos")
                             }
-                            if (permissions.optBoolean("edit_parcel")) BigButton("Editar parcela", !offline && !busy) { page = "edit" }
-                            if (permissions.optBoolean("link_sensors")) OutlinedButton(onClick = { page = "link" },
+                            for (item in sensors) {
+                                FieldSensorCard(item, !offline && !busy && canEditLimits,
+                                    simple = easyReading && !technical,
+                                    history = { selectedSensor = item.string("id"); page = "history" },
+                                    edit = { selectedSensor = item.string("id"); page = "limits" },
+                                )
+                            }
+                            if (api != null && canEditParcel) BigButton("Editar parcela", !offline && !busy) { page = "edit" }
+                            if (canLinkSensors) OutlinedButton(onClick = { page = "link" },
                                 enabled = !offline && !busy) { Text("Vincular sensor") }
-                            if (isAdmin) OutlinedButton(onClick = { page = "access" }, enabled = !offline && !busy) {
+                            if (isAdmin && !sharedServer) OutlinedButton(onClick = { page = "access" }, enabled = !offline && !busy) {
                                 Text("Gestionar permisos")
                             }
                         }
@@ -200,22 +254,50 @@ private fun FieldPage(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun HomeSection(
-    parcels: List<JSONObject>, alerts: List<JSONObject>, loading: Boolean, add: (() -> Unit)?,
+    api: TilthApi?, parcels: List<JSONObject>, alerts: List<JSONObject>, loading: Boolean, level: Int?, selectLevel: (Int?) -> Unit, add: (() -> Unit)?,
     openParcel: (Int) -> Unit, openAlerts: () -> Unit,
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var site by rememberSaveable { mutableStateOf<String?>(null) }
     PanelHeading("Tus parcelas")
     if (loading) { CircularProgressIndicator(); return }
     if (parcels.isEmpty()) {
         Text("Todavía no hay parcelas para mostrar.", color = InkMuted)
     } else {
+        OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Buscar finca por nombre o cultivo") })
+        val zones = parcels.map(::parcelSite).filter(String::isNotBlank).distinct().sorted()
+        if (zones.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            FilterChip(site == null, { site = null }, label = { Text("Todos los sitios") })
+            for (zone in zones) FilterChip(site == zone, { site = zone }, label = { Text(zone) })
+        }
+        val term = normalized(query.trim())
+        val searched = parcels.filter { parcel ->
+            (site == null || site == parcelSite(parcel)) &&
+                listOf(parcel.string("name"), cropName(parcel.string("crop"))).any { normalized(it).contains(term) }
+        }
+        val counts = searched.groupingBy { parcelStatus(it, alerts).first }.eachCount()
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (level != null) FilterChip(false, { selectLevel(null) }, label = { Text("Ver todas") })
+            for (state in listOf(3, 2, 1, 0)) {
+                val count = counts[state] ?: 0
+                if (count > 0 || level == state) {
+                    FilterChip(level == state, { selectLevel(if (level == state) null else state) },
+                        label = { Text("$count · ${statusFilterLabel(state)}") })
+                }
+            }
+        }
         val byParcel = alerts.groupBy { it.optInt("parcel_id") }
-        val sorted = parcels.sortedByDescending { parcelStatus(it, alerts).first }
+        val sorted = searched.filter { level == null || parcelStatus(it, alerts).first == level }
+            .sortedByDescending { parcelStatus(it, alerts).first }
+        if (sorted.isEmpty()) Text("No hay parcelas con estos filtros.", color = InkMuted)
         val attention = sorted.filter { parcelStatus(it, alerts).first == 3 }
         val highlights = attention.ifEmpty { sorted.take(1) }
         if (attention.isNotEmpty()) Text("Necesitan atención", style = MaterialTheme.typography.titleLarge)
         for (parcel in highlights) key(parcel.optInt("id")) {
             val notices = byParcel[parcel.optInt("id")].orEmpty()
-            HighlightedParcel(parcel, notices, parcelStatus(parcel, alerts)) { openParcel(parcel.optInt("id")) }
+            HighlightedParcel(api, parcel, notices, parcelStatus(parcel, alerts)) { openParcel(parcel.optInt("id")) }
         }
         if (alerts.isNotEmpty()) TextButton(onClick = openAlerts) {
             Text(if (alerts.size == 1) "Ver 1 aviso activo" else "Ver ${alerts.size} avisos activos")
@@ -234,7 +316,7 @@ private fun HomeSection(
 }
 
 @Composable
-private fun HighlightedParcel(parcel: JSONObject, notices: List<JSONObject>, state: Pair<Int, String>, open: () -> Unit) {
+private fun HighlightedParcel(api: TilthApi?, parcel: JSONObject, notices: List<JSONObject>, state: Pair<Int, String>, open: () -> Unit) {
     val label = notices.firstOrNull()?.string("title")?.ifBlank { null } ?: state.second
     val sensors = parcel.objects("sensors")
     val reading = sensors.firstOrNull { it.string("id") == notices.firstOrNull()?.string("sensor_id") }
@@ -249,7 +331,7 @@ private fun HighlightedParcel(parcel: JSONObject, notices: List<JSONObject>, sta
     Surface(onClick = open, modifier = Modifier.fillMaxWidth(), shape = FieldShape,
         color = Forest, contentColor = Color.White) {
         Box {
-            ParcelPhoto(parcel, Modifier.matchParentSize())
+            ParcelPhoto(api, parcel, Modifier.matchParentSize())
             Column(
                 Modifier.fillMaxWidth().heightIn(min = 200.dp)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF3152318))))
@@ -286,6 +368,12 @@ internal fun ParcelMetadata(parcel: JSONObject) {
     if (info.isNotBlank()) Text(info, color = InkMuted, style = MaterialTheme.typography.bodySmall)
 }
 
+private fun parcelSite(parcel: JSONObject): String = parcel.string("zone").ifBlank { parcel.string("location") }
+
+private fun normalized(value: String): String =
+    java.text.Normalizer.normalize(value.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+        .filterNot { Character.getType(it) == Character.NON_SPACING_MARK.toInt() }
+
 internal fun parcelArea(parcel: JSONObject): String? =
     parcel.optDouble("area_ha").takeIf { it.isFinite() && it > 0 }?.let { "${displayNumber(it, 2)} ha" }
 
@@ -294,7 +382,7 @@ internal fun displayNumber(value: Double, digits: Int = 1): String =
 
 internal fun countLabel(size: Int) = if (size > 99) "99+" else size.toString()
 
-private fun parcelStatus(parcel: JSONObject, alerts: List<JSONObject>): Pair<Int, String> {
+internal fun parcelStatus(parcel: JSONObject, alerts: List<JSONObject>): Pair<Int, String> {
     val list = parcel.objects("sensors")
     return when {
         alerts.any { it.optInt("parcel_id") == parcel.optInt("id") } ||
@@ -308,4 +396,11 @@ private fun parcelStatus(parcel: JSONObject, alerts: List<JSONObject>): Pair<Int
 private fun parcelUpdated(parcel: JSONObject): String {
     val time = parcel.objects("sensors").mapNotNull { it.optJSONObject("last")?.string("timestamp") }.maxOrNull()
     return time?.let { "Última lectura: ${localTime(it)}" } ?: "Todavía no hay lecturas"
+}
+
+internal fun statusFilterLabel(level: Int): String = when (level) {
+    3 -> "Con avisos"
+    2 -> "Vigilar"
+    1 -> "En su punto"
+    else -> "Sin datos"
 }

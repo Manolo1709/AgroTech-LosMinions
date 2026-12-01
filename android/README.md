@@ -18,9 +18,11 @@ Para ver lecturas nuevas, inicia `python -m simulator.simulate --url http://127.
 
 Abre `android/` en Android Studio con JDK 17 o posterior, SDK 36 y herramientas de compilación 36.0.0. Ejecuta `gradlew.bat :app:assembleDebug` en Windows o `./gradlew :app:assembleDebug` en macOS y Linux. Usa `http://10.0.2.2:8000` en el emulador o la IP del PC y el puerto 8000 en un móvil de la misma red.
 
+En la APK de depuración, abre **Ver demo sin conexión → Alertas → Probar notificación** para publicar un aviso local. Pulsa Inicio de Android y toca el aviso en la bandeja. Tilth debe abrir el detalle de la parcela ficticia.
+
 ## Servidor real
 
 - Usa una base privada con `AGRO_PUBLIC_READ=0`, un `AGRO_SECRET_KEY` aleatorio y HTTPS. Crea la primera cuenta con `python -m backend.create_admin nombre`. Asigna desde la APK las parcelas existentes a las cuentas correspondientes.
 - Para dar de alta un dispositivo, el administrador llama a `POST /api/device-codes` con `sensor_id`, `sensor_type`, `unit` y `expected_seconds`. Configura el dispositivo con las credenciales devueltas y comparte con el usuario el código de vinculación, en texto o QR. Vinculado el dispositivo, este usa `POST /api/auth/login` para conseguir su token y `POST /api/sensors/{id}/data` para publicar lecturas.
-- Para recibir avisos con Tilth cerrada, registra `com.tilth.mobile` en Firebase y coloca la configuración Android en `app/google-services.json`. En el proceso del servidor, configura `GOOGLE_APPLICATION_CREDENTIALS` con la ruta al archivo de credenciales de servicio montado fuera del repositorio. Usa el botón «Activar notificaciones» en un teléfono con servicios de Google Play.
+- Para recibir avisos con Tilth cerrada, registra `com.tilth.mobile` en Firebase y coloca la configuración Android en `app/google-services.json`. En el proceso del servidor, configura `GOOGLE_APPLICATION_CREDENTIALS` con la ruta al archivo de credenciales de servicio montado fuera del repositorio. Usa el botón «Activar notificaciones» en un teléfono con servicios de Google Play. Toca el aviso para abrir la parcela si tu cuenta tiene acceso.
 - Para la APK final, define `TILTH_KEYSTORE`, `TILTH_STORE_PASSWORD`, `TILTH_KEY_ALIAS` y `TILTH_KEY_PASSWORD` y ejecuta `:app:assembleRelease`. El paquete se genera en `app/build/outputs/apk/release`.

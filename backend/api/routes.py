@@ -7,17 +7,25 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
-from backend import config, limite, services
+from backend import config, historial, limite, mapa, programados, riego, services, tiempo
 from backend.access import require_parcel, visible_parcels
 from backend.mantenimiento import parcel_to_out
-from backend.api.deps import current_user, reader
+from backend.api.deps import current_user, reader, writer
 from backend.db import get_session
 from backend.live import broadcaster
-from backend.models import Alert, AlertSeen, Parcel, Sensor, User
+from backend.models import Alert, AlertSeen, Parcel, ScheduledIrrigation, Sensor, User
 from backend.schemas import (
     AlertOut,
+    IrrigationDone,
+    IrrigationIn,
+    IrrigationOut,
+    LogEntry,
+    LogIn,
+    MapOut,
+    SeriesOut,
     DashboardOut,
     DataIn,
     DataOut,
@@ -68,12 +76,140 @@ def list_parcels(session: Session = Depends(get_session), user=Depends(reader)):
     return [parcel_to_out(p, counts.get(p.id, 0)) for p in parcels]
 
 
+@router.get("/parcels/{parcel_id}/log", response_model=list[LogEntry], tags=["parcelas"])
+def parcel_log(parcel_id: int, limit: int = Query(100, ge=1, le=500), session: Session = Depends(get_session), user=Depends(reader)):
+    """Diario de la parcela: notas, riegos y avisos, lo más reciente primero."""
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
+    return historial.historial(session, parcel_id, limit)
+
+
+@router.post("/parcels/{parcel_id}/log", response_model=LogEntry, status_code=201, tags=["parcelas"])
+def add_log(parcel_id: int, body: LogIn, session: Session = Depends(get_session), user: User = Depends(writer)):
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    require_parcel(session, user, parcel_id)
+    return historial.apuntar(session, parcel_id, body, user)
+
+
+@router.delete("/parcels/{parcel_id}/log/{event_id}", status_code=204, tags=["parcelas"])
+def delete_log(parcel_id: int, event_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)):
+    if user.role != "admin":
+        raise HTTPException(403, "Solo el administrador puede borrar apuntes")
+    if not historial.borrar(session, parcel_id, event_id):
+        raise HTTPException(404, "Apunte no encontrado")
+
+
+def _riego(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except programados.ErrorRiego as e:
+        raise HTTPException(e.status, e.detail)
+
+
+@router.get("/parcels/{parcel_id}/irrigations", response_model=list[IrrigationOut], tags=["riego"])
+def list_irrigations(parcel_id: int, session: Session = Depends(get_session), user=Depends(reader)):
+    """Riegos programados de la parcela: primero los pendientes, luego los últimos cerrados."""
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
+    return programados.listar(session, parcel_id)
+
+
+@router.post("/parcels/{parcel_id}/irrigations", response_model=IrrigationOut, status_code=201, tags=["riego"])
+def schedule_irrigation(parcel_id: int, body: IrrigationIn, session: Session = Depends(get_session), user: User = Depends(writer)):
+    require_parcel(session, user, parcel_id)
+    return _riego(programados.programar, session, parcel_id, body, user)
+
+
+@router.get("/parcels/{parcel_id}/irrigations/due", response_model=list[IrrigationOut], tags=["riego"])
+def due_irrigations(parcel_id: int, session: Session = Depends(get_session), user: User = Depends(writer)):
+    """Para la válvula: los riegos que ya le tocan a esta parcela."""
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    require_parcel(session, user, parcel_id)
+    return programados.pendientes_ya(session, parcel_id)
+
+
+@router.post("/irrigations/{irrigation_id}/done", response_model=IrrigationOut, tags=["riego"])
+def irrigation_done(irrigation_id: int, body: IrrigationDone = IrrigationDone(), session: Session = Depends(get_session), user: User = Depends(writer)):
+    irrigation = session.get(ScheduledIrrigation, irrigation_id)
+    if irrigation is None:
+        raise HTTPException(404, "Riego no encontrado")
+    require_parcel(session, user, irrigation.parcel_id)
+    return _riego(programados.hecho, session, irrigation_id, body, user)
+
+
+@router.delete("/irrigations/{irrigation_id}", status_code=204, tags=["riego"])
+def cancel_irrigation(irrigation_id: int, session: Session = Depends(get_session), user: User = Depends(writer)):
+    irrigation = session.get(ScheduledIrrigation, irrigation_id)
+    if irrigation is None:
+        raise HTTPException(404, "Riego no encontrado")
+    require_parcel(session, user, irrigation.parcel_id)
+    _riego(programados.cancelar, session, irrigation_id)
+
+
+@router.get("/parcels/{parcel_id}/series", response_model=SeriesOut, tags=["datos"])
+def parcel_series(
+    parcel_id: int,
+    date_from: Optional[datetime] = Query(None, alias="from", description="ISO 8601. Por defecto, 24 h antes de 'to'"),
+    date_to: Optional[datetime] = Query(None, alias="to", description="ISO 8601. Por defecto, ahora. Puede ser futuro (previsión)"),
+    points: int = Query(300, ge=20, le=1000, description="Tramos aproximados: al acercar el zoom los tramos se afinan"),
+    sensors: Optional[str] = Query(None, description="Ids separados por comas; por defecto, todos"),
+    weather: bool = Query(True, description="Incluir el tiempo exterior (Open-Meteo)"),
+    session: Session = Depends(get_session),
+    user=Depends(reader),
+):
+    """Todos los sensores de la parcela en una sola llamada, para una gráfica con zoom."""
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
+    parcel = session.get(Parcel, parcel_id)
+    if parcel is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    try:
+        return services.series(
+            session, parcel, date_from, date_to, points,
+            [s for s in sensors.split(",") if s] if sensors else None, weather,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get("/parcels/{parcel_id}/weather", response_model=list[tiempo.DiaTiempo], tags=["riego"])
+def parcel_weather(
+    parcel_id: int,
+    days: int = Query(7, ge=1, le=16),
+    session: Session = Depends(get_session),
+    user=Depends(reader),
+):
+    """Previsión diaria del tiempo en la posición de la parcela (Open-Meteo)."""
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
+    parcel = session.get(Parcel, parcel_id)
+    if parcel is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    if parcel.lat is None or parcel.lon is None:
+        raise HTTPException(409, "La parcela no tiene posición en el mapa")
+    dias = tiempo.semana(parcel.lat, parcel.lon, days)
+    if dias is None:
+        raise HTTPException(503, "No se pudo consultar el tiempo")
+    return dias
+
+
 @router.get("/parcels/{parcel_id}/sensors", response_model=list[SensorOut], tags=["parcelas"])
 def parcel_sensors(parcel_id: int, session: Session = Depends(get_session), user=Depends(reader)):
     if session.get(Parcel, parcel_id) is None:
         raise HTTPException(404, "Parcela no encontrada")
     require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     return session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id).order_by(Sensor.id)).all()
+
+
+@router.get("/parcels/{parcel_id}/irrigation", response_model=riego.RiegoOut, tags=["riego"])
+def parcel_irrigation(parcel_id: int, session: Session = Depends(get_session), user=Depends(reader)):
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
+    parcel = session.get(Parcel, parcel_id)
+    if parcel is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    return riego.recomendar(session, parcel)
 
 
 def _sensor_or_404(session: Session, sensor_id: str) -> Sensor:
@@ -163,15 +299,34 @@ def get_dashboard(session: Session = Depends(get_session), user=Depends(reader))
     return services.dashboard(session, visible_parcels(session, user, demo=config.PUBLIC_READ), user)
 
 
+
+@router.get("/map", response_model=MapOut, tags=["resumen"])
+def get_map(session: Session = Depends(get_session), user=Depends(reader)):
+    visible = visible_parcels(session, user, demo=config.PUBLIC_READ)
+    return mapa.mapa(session, visible, user)
+
+
 @router.get("/alerts", response_model=list[AlertOut], tags=["alertas"])
 def list_alerts(
     acknowledged: Optional[bool] = None,
+    parcel_id: int | None = None,
+    kind: str | None = None,
+    date_from: datetime | None = Query(None, alias="from"),
+    date_to: datetime | None = Query(None, alias="to"),
     limit: int = Query(100, ge=1, le=1000),
     session: Session = Depends(get_session),
     user=Depends(reader),
 ):
     visible = visible_parcels(session, user, demo=config.PUBLIC_READ)
     q = select(Alert, Sensor).join(Sensor, Sensor.id == Alert.sensor_id).where(Sensor.parcel_id.in_(visible))
+    if parcel_id is not None:
+        q = q.where(Sensor.parcel_id == parcel_id)
+    if kind is not None:
+        q = q.where(Alert.type == kind)
+    if date_from is not None:
+        q = q.where(Alert.timestamp >= services.to_utc(date_from))
+    if date_to is not None:
+        q = q.where(Alert.timestamp <= services.to_utc(date_to))
     seen = services.seen_condition(user)
     if acknowledged is not None:
         q = q.where(seen if acknowledged else ~seen)
@@ -179,8 +334,27 @@ def list_alerts(
     return [services.alert_out(a, sensor, services.has_seen(session, user, a)) for a, sensor in session.exec(q)]
 
 
+
+@router.post("/alerts/ack-all", tags=["alertas"])
+def ack_all_alerts(parcel_id: int | None = None, session: Session = Depends(get_session), user: User = Depends(writer)):
+    visible = visible_parcels(session, user)
+    if parcel_id is not None:
+        require_parcel(session, user, parcel_id)
+        visible = {parcel_id}
+    query = select(Alert.id).join(Sensor).where(Sensor.parcel_id.in_(visible), ~services.seen_condition(user))
+    ids = list(session.exec(query))
+    for alert_id in ids:
+        session.add(AlertSeen(alert_id=alert_id, user_id=user.id))
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(409, "Los avisos cambiaron. Actualiza e intentalo de nuevo.") from error
+    return {"acknowledged": len(ids)}
+
+
 @router.post("/alerts/{alert_id}/ack", response_model=AlertOut, tags=["alertas"])
-def ack_alert(alert_id: int, session: Session = Depends(get_session), _user: User = Depends(current_user)):
+def ack_alert(alert_id: int, session: Session = Depends(get_session), _user: User = Depends(writer)):
     alert = session.get(Alert, alert_id)
     if alert is None:
         raise HTTPException(404, "Alerta no encontrada")

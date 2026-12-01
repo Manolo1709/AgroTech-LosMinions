@@ -13,6 +13,8 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend import config, copias
+from backend.api.copias import router as backups_router
 from backend.api import gestion, mobile, routes, ws
 from backend.db import init_db
 from backend.notifications import worker
@@ -21,13 +23,17 @@ from backend.notifications import worker
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    task = asyncio.create_task(worker())
+    tasks = [asyncio.create_task(worker())]
+    if config.BACKUP_HOURS > 0:
+        tasks.append(asyncio.create_task(copias.vigilar()))
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 def create_api() -> FastAPI:
@@ -41,5 +47,6 @@ def create_api() -> FastAPI:
     app.include_router(routes.router)
     app.include_router(gestion.router)
     app.include_router(mobile.router)
+    app.include_router(backups_router)
     app.include_router(ws.router)
     return app
