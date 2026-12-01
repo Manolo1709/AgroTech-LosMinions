@@ -1135,7 +1135,7 @@ def test_google_solo_entra_quien_el_admin_dio_de_alta(client, monkeypatch):
     from backend.api import google
 
     h = _admin_h(client)
-    assert client.get("/api/auth/google/config").json() == {"client_id": ""}
+    assert client.get("/api/auth/google/config").json()["client_id"] == ""
     assert client.post("/api/auth/google", json={"credential": "x"}).status_code == 404  # sin configurar
     monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
     monkeypatch.setattr(google, "verificar", lambda c: {"email": "Ana@Ejemplo.es", "email_verified": "true"})
@@ -1192,3 +1192,40 @@ def test_exportar_csv_de_una_parcela(client, auth):
     assert next(f[4] for f in cuerpo if f[1] == "t001") == "21,5"  # coma decimal, para Excel en español
     assert client.get("/api/parcels/999/export.csv", headers=auth).status_code == 404
     assert client.get("/api/parcels/1/export.csv?days=90", headers=auth).status_code == 422
+
+
+def test_registrarse_con_google_crea_usuario_de_solo_consulta(client, monkeypatch):
+    from backend import config
+    from backend.api import google
+
+    assert client.get("/api/auth/google/config").json() == {"client_id": "", "registro": False}
+    assert client.post("/api/auth/google/registro", json={"credential": "x"}).status_code == 404
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    assert client.get("/api/auth/google/config").json()["registro"] is True
+    monkeypatch.setattr(google, "verificar", lambda c: {"email": "Nuevo.Agri@Ejemplo.es", "email_verified": "true"})
+    r = client.post("/api/auth/google/registro", json={"credential": "x"})
+    assert r.status_code == 200 and r.json()["nuevo"] is True and r.json()["role"] == "agricultor"
+    h = {"Authorization": "Bearer " + r.json()["access_token"]}
+    # solo consulta y sin parcelas: no ve nada y no puede escribir
+    assert client.get("/api/parcels", headers=h).json() == []
+    assert client.post("/api/sensors/t001/data", json={"value": 20}, headers=h).status_code == 403
+    # la segunda vez es el mismo usuario, no uno nuevo
+    again = client.post("/api/auth/google/registro", json={"credential": "x"})
+    assert again.status_code == 200 and again.json()["nuevo"] is False
+    usuarios = client.get("/api/users", headers=_admin_h(client)).json()
+    assert [u["username"] for u in usuarios].count("nuevo.agri") == 1
+
+
+def test_registro_con_google_se_puede_apagar_y_tiene_tope(client, monkeypatch):
+    from backend import config
+    from backend.api import google
+
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    monkeypatch.setattr(google, "verificar", lambda c: {"email": "otra@ejemplo.es", "email_verified": "true"})
+    monkeypatch.setattr(config, "GOOGLE_REGISTRO", False)
+    assert client.post("/api/auth/google/registro", json={"credential": "x"}).status_code == 404
+    monkeypatch.setattr(config, "GOOGLE_REGISTRO", True)
+    monkeypatch.setattr(config, "GOOGLE_REGISTRO_MAX", 1)
+    assert client.post("/api/auth/google/registro", json={"credential": "x"}).status_code == 403
+    # el inicio de sesion normal con Google sigue sin crear cuentas
+    assert client.post("/api/auth/google", json={"credential": "x"}).status_code == 403
