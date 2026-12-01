@@ -6,48 +6,38 @@
 import reflex as rx
 
 from agrotech.rutas import ruta
-from agrotech.vistas import MARGEN, cabecera, etiqueta, titulo_pantalla
-from marca.tokens import COLOR, RADIUS
+from agrotech import ui
 
 
-def _pagina(titulo: str, texto: str, iframe: str, enlace_texto: str, enlace: str) -> rx.Component:
-    return rx.box(
-        cabecera(),
-        rx.vstack(
-            rx.link(rx.text("← Volver a las parcelas", style=etiqueta), href="/", underline="always"),
-            rx.heading(titulo, style=titulo_pantalla),
-            rx.text(texto, style={"color": COLOR["bruma_muted"], "max_width": "46rem"}),
-            rx.link(rx.text(enlace_texto, style=etiqueta), href=enlace, underline="always"),
-            rx.box(
-                rx.el.iframe(
-                    src=ruta(iframe),
-                    title=titulo,
-                    style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
-                ),
-                height="min(46rem, 80vh)",
-                width="100%",
-                border=f"1px solid {COLOR['linea']}",
-                border_radius=RADIUS["base"],
-            ),
-            spacing="4",
-            align="start",
-            margin_top="2.5rem",
-            padding_x=MARGEN,
-            padding_bottom="4rem",
-            max_width="96rem",
-            margin_x="auto",
+def _cambio(actual: str) -> rx.Component:
+    return rx.el.nav(
+        rx.link("Mapa", href="/mapa", underline="none", class_name="segmento", aria_current="page" if actual == "2d" else None),
+        rx.link(ui.icono("capas"), "\u00a03D", href="/mapa-3d", underline="none", class_name="segmento", aria_current="page" if actual == "3d" else None),
+        class_name="segmentos",
+        aria_label="Tipo de mapa",
+    )
+
+
+def _pagina(titulo: str, texto: str, iframe: str, actual: str) -> rx.Component:
+    # El mapa ocupa toda la pantalla; los controles flotan encima (los del panel, dentro del iframe,
+    # y el cambio Mapa / 3D, aquí).
+    return ui.pagina(
+        "mapa",
+        rx.el.div(
+            rx.el.iframe(src=ruta(iframe), title=titulo + ". " + texto),
+            rx.el.div(rx.el.h1(titulo, class_name="sr-only"), _cambio(actual), class_name="mapa-flotante"),
+            class_name="mapa-pantalla",
         ),
-        min_height="100vh",
+        pantalla_completa=True,
     )
 
 
 def pagina() -> rx.Component:
     return _pagina(
-        "Mapa de las parcelas",
+        "Mapa",
         "Cada parcela se colorea según su estado. Activa la humedad para ver dónde está más seco el suelo.",
         "/mapa-general.html",
-        "Ver en 3D →",
-        "/mapa-3d",
+        "2d",
     )
 
 
@@ -56,6 +46,5 @@ def pagina_3d() -> rx.Component:
         "Mapa 3D",
         "Cada parcela es un volumen: cuanto más alta, más húmedo está el suelo. El color es su estado.",
         "/vista-3d.html",
-        "← Mapa normal",
-        "/mapa",
+        "3d",
     )

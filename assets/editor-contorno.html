@@ -17,6 +17,7 @@
   .estado { height: 52px; padding: 8px 10px; font: 12px "JetBrains Mono", monospace; color: var(--muted); background: var(--panel); border-top: 1px solid var(--linea); overflow: auto; }
   .vertice { width: 14px; height: 14px; border-radius: 50%; background: var(--verde); border: 2px solid #13140e; box-shadow: 0 0 0 1px var(--cal); }
 </style>
+<link rel="stylesheet" href="campo-panel.css">
 </head>
 <body>
 <form class="barra" id="buscador" role="search">
@@ -28,6 +29,7 @@
 <div id="mapa"></div>
 <div class="estado" id="estado" role="status">Pincha en el mapa para marcar la parcela. Con 3 o más puntos se dibuja el contorno y se calculan las hectáreas.</div>
 <script src="leaflet/leaflet.js"></script>
+<script src="mapa-gestos.js"></script>
 <script>
 (function () {
   var params = new URLSearchParams(location.search);
@@ -46,6 +48,7 @@
   var lat0 = parseFloat(params.get("lat")), lon0 = parseFloat(params.get("lon"));
   var tieneCentro = isFinite(lat0) && isFinite(lon0);
   var mapa = L.map("mapa", { zoomControl: true }).setView(tieneCentro ? [lat0, lon0] : [36.74, -3.65], tieneCentro ? 16 : 11);
+  TilthGestos.leaflet(mapa);
   var satelite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     { maxZoom: 19, attribution: "Imágenes © Esri, Maxar, Earthstar Geographics" });
   var calles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",

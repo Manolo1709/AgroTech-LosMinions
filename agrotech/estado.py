@@ -71,6 +71,22 @@ class Panel(rx.State):
         return f"{n} de {total} fincas" if self.filtrando else f"{total} fincas"
 
     @rx.var
+    def hay_parcelas(self) -> bool:
+        return len(self.parcelas) > 0
+
+    @rx.var
+    def destacada(self) -> datos.TarjetaParcela:
+        """La parcela que más atención necesita: la tarjeta grande de la portada."""
+        if not self.parcelas:
+            return datos.PARCELA_VACIA
+        return max(self.parcelas, key=lambda p: datos.GRAVEDAD.get(p["estado"], 0))
+
+    @rx.var
+    def hoy(self) -> str:
+        """'martes, 1 de diciembre' (hora de la península)."""
+        return datos.fecha_larga()
+
+    @rx.var
     def usuario(self) -> str:
         payload = decode_token(self.token) if self.token else None
         return payload["sub"] if payload else ""

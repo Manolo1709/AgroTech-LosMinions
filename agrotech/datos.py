@@ -17,7 +17,7 @@ from sqlmodel import Session, col, select
 
 from agrotech.graficas import historico_svg, surco_sin_rango_svg
 from agrotech.rutas import ruta
-from backend import riego, services, texto, tiempo
+from backend import fotos, riego, services, texto, tiempo
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import User, Alert, Parcel, Sensor
 from marca.tokens import COLOR, ESTADO, surco_svg
@@ -38,6 +38,7 @@ GRAVEDAD = {"sin_datos": 0, "ok": 1, "vigilar": 2, "alerta": 3}
 class TarjetaSensor(TypedDict):
     id: str
     nombre: str
+    corto: str  # nombre corto para las tarjetas pequeñas ("Suelo", "Luz"...)
     etiqueta: str
     valor: str
     unidad: str
@@ -54,6 +55,7 @@ class TarjetaSensor(TypedDict):
 class TarjetaParcela(TypedDict):
     id: str
     nombre: str
+    ilustracion: str  # dibujo del cultivo (data: URI) por si la foto no se puede cargar
     meta: str
     zona: str  # "" si no tiene
     busqueda: str  # texto en minúsculas y sin tildes para el buscador
@@ -65,6 +67,7 @@ class TarjetaParcela(TypedDict):
     riego_titulo: str
     riego_detalle: str
     riego_color: str
+    riego_clase: str  # "r-regar", "r-no" o "r-neutro" (colores de la interfaz clara)
 
 
 class Aviso(TypedDict):
@@ -115,6 +118,7 @@ def tarjeta_sensor(
     base: TarjetaSensor = {
         "id": sensor.id,
         "nombre": texto.label(sensor.type),
+        "corto": NOMBRE_CORTO.get(sensor.type, texto.label(sensor.type)),
         "etiqueta": etiqueta,
         "valor": "-",
         "unidad": "",
@@ -175,6 +179,32 @@ def tarjeta_sensor(
     return base
 
 
+PARCELA_VACIA: TarjetaParcela = {
+    "id": "", "nombre": "", "ilustracion": "", "meta": "", "zona": "", "busqueda": "", "estado": "sin_datos", "estado_texto": "",
+    "color": "", "sensores": [], "riego_titulo": "", "riego_detalle": "", "riego_color": "", "riego_clase": "r-neutro",
+}
+
+_DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+
+def fecha_larga(ahora: Optional[datetime] = None) -> str:
+    d = (ahora or datetime.now(timezone.utc)).astimezone(ZoneInfo("Europe/Madrid"))
+    return f"{_DIAS[d.weekday()]}, {d.day} de {_MESES[d.month - 1]}"
+
+
+NOMBRE_CORTO = {"humedad_suelo": "Suelo", "temperatura": "Temperatura", "luminosidad": "Luz", "humedad_ambiente": "Aire"}
+
+
+def ilustracion(cultivo: str, nombre: str) -> str:
+    """El dibujo del cultivo de backend/fotos.py como data: URI (no necesita sesión, a diferencia de la foto)."""
+    return "data:image/svg+xml;charset=utf-8," + quote(fotos.ilustracion(cultivo, nombre))
+
+
+def clase_riego(decision: str) -> str:
+    return "r-regar" if decision == "regar" else "r-no" if decision in ("no_regar", "esperar_lluvia") else "r-neutro"
+
+
 def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool = False, *,
             visible: set[int] | None = None, user: User | None = None) -> Tablero:
     ahora = ahora or datetime.now(timezone.utc)
@@ -201,6 +231,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
         cultivo = CULTIVOS.get(p.crop, (p.crop.capitalize(), 0))[0]
         r_titulo = r_detalle = ""
         r_color = COLOR["bruma_muted"]
+        r_clase = "r-neutro"
         if con_riego:
             try:
                 rec = riego.recomendar(session, p)
@@ -208,12 +239,14 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
                 if rec.mm:
                     r_titulo += f" · {texto.fmt(rec.mm)} mm"
                 r_color = COLOR["warn"] if rec.decision == "regar" else COLOR["ok"] if rec.decision in ("no_regar", "esperar_lluvia") else COLOR["bruma_muted"]
+                r_clase = clase_riego(rec.decision)
             except Exception:
                 pass  # el riego es un extra: si falla no se tumba el tablero
         parcelas.append(
             {
                 "id": str(p.id),
                 "nombre": p.name,
+                "ilustracion": ilustracion(p.crop, p.name),
                 "meta": f"{area}{p.location}",
                 "zona": p.zone,
                 "busqueda": normalizar(f"{p.name} {p.location} {p.zone} {cultivo}"),
@@ -224,6 +257,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
                 "riego_titulo": r_titulo,
                 "riego_detalle": r_detalle,
                 "riego_color": r_color,
+                "riego_clase": r_clase,
             }
         )
 
@@ -474,9 +508,13 @@ class Ficha(TypedDict):
     riego_titulo: str
     riego_detalle: str
     riego_color: str
+    riego_clase: str
     hay_tiempo: bool
     dias: list[DiaFicha]
     sensores: list[SensorFicha]
+    tarjetas: list[TarjetaSensor]  # las tarjetas completas (con gráfica y tendencia)
+    estado: str  # el peor estado de sus sensores
+    estado_texto: str
     grafica: str  # dirección del iframe con la gráfica
     foto: str  # dirección del iframe con la foto de la finca
     diario: str  # dirección del iframe con el diario de la parcela
@@ -486,8 +524,8 @@ class Ficha(TypedDict):
 
 FICHA_VACIA: Ficha = {
     "existe": False, "id": "", "nombre": "", "zona": "", "meta": "", "cultivo": "", "tiene_posicion": False,
-    "riego_titulo": "", "riego_detalle": "", "riego_color": COLOR["bruma_muted"], "hay_tiempo": False,
-    "dias": [], "sensores": [], "grafica": "", "foto": "", "diario": "", "riegos": "", "exportar": "",
+    "riego_titulo": "", "riego_detalle": "", "riego_color": COLOR["bruma_muted"], "riego_clase": "r-neutro", "hay_tiempo": False,
+    "dias": [], "sensores": [], "tarjetas": [], "estado": "sin_datos", "estado_texto": "", "grafica": "", "foto": "", "diario": "", "riegos": "", "exportar": "",
 }
 
 
@@ -531,6 +569,9 @@ def ficha(session: Session, parcel_id: int, con_tiempo: bool = True) -> Ficha:
              "estado_texto": t["estado_texto"], "color": t["color"]}
             for t in tarjetas
         ],
+        tarjetas=tarjetas,
+        estado=(peor := max((t["estado"] for t in tarjetas), key=lambda e: GRAVEDAD[e], default="sin_datos")),
+        estado_texto=texto.estado_texto(peor, "", None) if peor != "alerta" else "En alerta",
         grafica=ruta(f"/grafica.html?parcel={p.id}"),
         foto=ruta(f"/foto-parcela.html?parcel={p.id}"),
         diario=ruta(f"/diario-parcela.html?parcel={p.id}"),
@@ -542,6 +583,7 @@ def ficha(session: Session, parcel_id: int, con_tiempo: bool = True) -> Ficha:
             rec = riego.recomendar(session, p)
             out["riego_titulo"] = rec.titulo + (f" · {texto.fmt(rec.mm)} mm" if rec.mm else "")
             out["riego_detalle"] = rec.detalle
+            out["riego_clase"] = clase_riego(rec.decision)
             out["riego_color"] = (
                 COLOR["warn"] if rec.decision == "regar"
                 else COLOR["ok"] if rec.decision in ("no_regar", "esperar_lluvia") else COLOR["bruma_muted"]

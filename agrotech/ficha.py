@@ -6,11 +6,10 @@
 import reflex as rx
 from sqlmodel import Session
 
-from agrotech import datos
+from agrotech import datos, ui
 from agrotech.estado import Panel
 from backend import config, db
 from backend.access import token_user, visible_parcels
-from marca.tokens import COLOR, FONT, RADIUS, tarjeta_surco
 
 
 class FichaParcela(Panel):
@@ -36,172 +35,134 @@ class FichaParcela(Panel):
 
 
 def _dia(d: datos.DiaFicha) -> rx.Component:
-    from agrotech.vistas import etiqueta
-
-    return rx.vstack(
-        rx.text(d["dia"], style=etiqueta),
-        rx.hstack(
-            rx.text(d["maxima"], style={"font_family": FONT["display"], "font_size": "1.6rem", "letter_spacing": "-0.03em", "line_height": "1"}),
-            rx.text(d["minima"], style={"color": COLOR["tinta_muted"], "font_size": "1rem"}),
-            align="baseline",
-            spacing="2",
-        ),
-        rx.text(d["descripcion"], style={"font_size": "0.875rem"}),
-        rx.text(
-            d["lluvia"],
-            rx.cond(d["prob"] != "", " · " + d["prob"], ""),
-            style={"font_size": "0.8125rem", "color": COLOR["tinta_muted"]},
-        ),
-        spacing="1",
-        align="start",
-        style={**tarjeta_surco, "max_width": "none", "padding": "1rem", "min_width": "9.5rem", "flex": "1 1 9.5rem"},
+    return rx.el.li(
+        rx.el.span(d["dia"], class_name="dia-nombre"),
+        rx.el.span(rx.el.span(d["maxima"], class_name="dia-max"), " ", rx.el.span(d["minima"], class_name="dia-min")),
+        rx.el.span(d["descripcion"], class_name="dia-desc"),
+        rx.el.span(d["lluvia"], rx.cond(d["prob"] != "", " · " + d["prob"], ""), class_name="dia-lluvia"),
+        class_name="dia",
     )
 
 
-def _sensor(s: datos.SensorFicha) -> rx.Component:
-    from agrotech.vistas import etiqueta
-
-    return rx.link(
-        rx.vstack(
-            rx.text(s["nombre"], style=etiqueta),
-            rx.hstack(
-                rx.text(s["valor"], style={"font_family": FONT["display"], "font_size": "1.6rem", "letter_spacing": "-0.03em", "line_height": "1"}),
-                rx.text(s["unidad"], style={"color": COLOR["tinta_muted"]}),
-                align="baseline",
-                spacing="1",
-            ),
-            rx.text(s["estado_texto"], style={"font_size": "0.8125rem", "color": s["color"]}),
-            spacing="1",
-            align="start",
-            style={**tarjeta_surco, "max_width": "none", "padding": "1rem", "min_width": "11rem"},
+def _sensor(t: datos.TarjetaSensor) -> rx.Component:
+    return rx.el.article(
+        rx.el.div(
+            rx.el.div(rx.el.h3(t["nombre"], class_name="sensor-nombre"), rx.el.p("Sensor ", t["id"], class_name="sensor-id")),
+            ui.etiqueta_estado(t["estado"], t["estado_texto"]),
+            class_name="sensor-cab",
         ),
-        href="/sensor/" + s["id"],
-        underline="none",
+        rx.el.p(t["valor"], rx.el.small(t["unidad"]), class_name="cifra"),
+        rx.el.p(t["tendencia"], class_name="tenue", style={"font_size": "15px", "line_height": "21px"}),
+        rx.cond(
+            t["svg"] != "",
+            rx.el.div(
+                rx.html(t["svg"]),
+                rx.el.div(rx.el.span("Hace 6 h"), rx.el.span(t["eje_rango"], style={"color": "var(--ok-tinta)"}), rx.el.span("Ahora"),
+                          class_name="pequeno", style={"display": "flex", "justify_content": "space-between", "gap": "8px", "margin_top": "4px"}),
+            ),
+            rx.fragment(),
+        ),
+        ui.enlace("Ver historial", "/sensor/" + t["id"]),
+        class_name="sensor",
+    )
+
+
+def _marco(src, titulo: str, alto: str, perezoso: bool = True) -> rx.Component:
+    return rx.el.div(
+        rx.el.iframe(src=src, title=titulo, loading="lazy" if perezoso else None),
+        class_name="marco",
+        style={"height": alto},
+    )
+
+
+def _seccion(titulo: str, *hijos, extra=None) -> rx.Component:
+    return rx.el.section(
+        rx.el.div(rx.el.h2(titulo, class_name="h2"), extra if extra is not None else rx.fragment(), class_name="seccion-cab"),
+        *hijos,
+        class_name="seccion",
     )
 
 
 def pagina() -> rx.Component:
-    from agrotech.vistas import MARGEN, cabecera, etiqueta, titulo_pantalla
+    from agrotech.vistas import texto_parcela
 
     f = FichaParcela.f
-    return rx.box(
-        cabecera(),
+    return ui.pagina(
+        "inicio",
         rx.moment(interval=30000, on_change=FichaParcela.refrescar_ficha, display="none"),
-        rx.vstack(
-            rx.link(rx.text("← Volver a las parcelas", style=etiqueta), href="/", underline="always"),
-            rx.cond(
-                f["existe"],
-                rx.vstack(
-                    rx.cond(f["zona"] != "", rx.text(f["zona"], style=etiqueta), rx.fragment()),
-                    rx.heading(f["nombre"], style=titulo_pantalla),
-                    rx.text(f["meta"], style=etiqueta),
-                    rx.text(f["cultivo"], style={"color": COLOR["bruma_muted"], "font_size": "0.9375rem"}),
-                    rx.box(
-                        rx.el.iframe(
-                            src=f["foto"],
-                            title="Foto de la finca",
-                            style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
-                        ),
-                        height="clamp(14rem, 32vw, 22rem)",
-                        width="100%",
-                        max_width="52rem",
-                        margin_top="1rem",
-                        border=f"1px solid {COLOR['linea']}",
-                        border_radius=RADIUS["base"],
+        rx.link(ui.icono("flecha"), "Todas las parcelas", href="/", underline="none", class_name="enlace atras"),
+        rx.cond(
+            f["existe"],
+            rx.fragment(
+                # Cabecera con la foto de la finca (el iframe deja al admin cambiarla o quitarla)
+                rx.el.section(
+                    rx.el.iframe(src=f["foto"], title="Foto de la finca"),
+                    rx.el.div(
+                        rx.cond(f["zona"] != "", rx.el.p(f["zona"], class_name="antetitulo"), rx.fragment()),
+                        rx.el.h1(f["nombre"], class_name="h1"),
+                        rx.el.p(f["meta"], class_name="tenue"),
+                        class_name="ficha-hero-txt",
                     ),
-                    rx.cond(
-                        f["riego_titulo"] != "",
-                        rx.box(
-                            rx.text("Riego", style=etiqueta),
-                            rx.text(f["riego_titulo"], style={"color": f["riego_color"], "font_size": "1.25rem", "font_weight": "500", "margin_top": "0.25rem"}),
-                            rx.text(f["riego_detalle"], style={"color": COLOR["bruma_muted"], "max_width": "46rem", "margin_top": "0.25rem"}),
-                            style={"padding": "1rem 1.25rem", "border": f"1px solid {COLOR['linea']}", "border_radius": RADIUS["base"], "background": COLOR["panel_2"], "margin_top": "1.5rem", "width": "100%", "max_width": "52rem"},
-                        ),
-                        rx.fragment(),
-                    ),
-                    rx.text("El tiempo", style={**etiqueta, "margin_top": "2.5rem"}),
-                    rx.cond(
-                        f["hay_tiempo"],
-                        rx.flex(rx.foreach(f["dias"], _dia), wrap="wrap", gap="12px", width="100%"),
-                        rx.text(
-                            rx.cond(
-                                f["tiene_posicion"],
-                                "No se pudo consultar el tiempo ahora. Se volverá a intentar en unos minutos.",
-                                "Marca la parcela en el mapa (Gestión) para ver el tiempo de su zona.",
-                            ),
-                            style={"color": COLOR["bruma_muted"]},
-                        ),
-                    ),
-                    rx.text("Riegos programados", style={**etiqueta, "margin_top": "2.5rem"}),
-                    rx.box(
-                        rx.el.iframe(
-                            src=f["riegos"],
-                            title="Riegos programados",
-                            loading="lazy",
-                            style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
-                        ),
-                        height="min(20rem, 80vh)",
-                        width="100%",
-                        max_width="52rem",
-                        border=f"1px solid {COLOR['linea']}",
-                        border_radius=RADIUS["base"],
-                    ),
-                    rx.text("Sensores", style={**etiqueta, "margin_top": "2.5rem"}),
-                    rx.flex(rx.foreach(f["sensores"], _sensor), wrap="wrap", gap="12px", width="100%"),
-                    rx.text("Todos los datos en una gráfica", style={**etiqueta, "margin_top": "2.5rem"}),
-                    rx.box(
-                        rx.el.iframe(
-                            src=f["grafica"],
-                            title="Gráfica con los datos de la parcela",
-                            loading="lazy",
-                            style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
-                        ),
-                        height="min(42rem, 85vh)",
-                        width="100%",
-                        border=f"1px solid {COLOR['linea']}",
-                        border_radius=RADIUS["base"],
-                    ),
-                    rx.text("Diario de la parcela", style={**etiqueta, "margin_top": "2.5rem"}),
-                    rx.box(
-                        rx.el.iframe(
-                            src=f["diario"],
-                            title="Diario de la parcela",
-                            loading="lazy",
-                            style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
-                        ),
-                        height="min(28rem, 80vh)",
-                        width="100%",
-                        max_width="52rem",
-                        border=f"1px solid {COLOR['linea']}",
-                        border_radius=RADIUS["base"],
-                    ),
-                    rx.text("Descargar datos e informe", style={**etiqueta, "margin_top": "2.5rem"}),
-                    rx.box(
-                        rx.el.iframe(
-                            src=f["exportar"],
-                            title="Descargar datos e informe de la parcela",
-                            loading="lazy",
-                            style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
-                        ),
-                        height="min(13rem, 80vh)",
-                        width="100%",
-                        max_width="52rem",
-                        border=f"1px solid {COLOR['linea']}",
-                        border_radius=RADIUS["base"],
-                    ),
-                    spacing="2",
-                    align="start",
-                    width="100%",
+                    class_name="ficha-hero",
                 ),
-                rx.heading("No encontramos esa parcela.", style=titulo_pantalla),
+                rx.el.div(
+                    ui.etiqueta_estado(f["estado"], texto_parcela(f["estado"])),
+                    rx.el.span(f["cultivo"], class_name="pequeno"),
+                    class_name="ficha-datos",
+                ),
+                rx.el.div(
+                    rx.el.div(
+                        rx.cond(
+                            f["riego_titulo"] != "",
+                            rx.el.section(
+                                rx.el.p(ui.icono("gota"), "Riego", class_name="riego-cab"),
+                                rx.el.p(f["riego_titulo"], class_name="riego-titulo"),
+                                rx.el.p(f["riego_detalle"], class_name="riego-detalle"),
+                                class_name="riego " + f["riego_clase"],
+                                aria_label="Recomendación de riego",
+                            ),
+                            rx.fragment(),
+                        ),
+                        _seccion(
+                            "Sensores",
+                            rx.cond(
+                                f["tarjetas"].length() > 0,
+                                rx.el.div(rx.foreach(f["tarjetas"], _sensor), class_name="sensores"),
+                                rx.el.div("Esta parcela todavía no tiene sensores.", class_name="vacio"),
+                            ),
+                        ),
+                    ),
+                    rx.el.div(
+                        rx.el.section(
+                            rx.el.h2("El tiempo esta semana", class_name="h2"),
+                            rx.cond(
+                                f["hay_tiempo"],
+                                rx.el.ol(rx.foreach(f["dias"], _dia), class_name="tiempo"),
+                                rx.el.p(
+                                    rx.cond(
+                                        f["tiene_posicion"],
+                                        "No se pudo consultar el tiempo ahora. Se volverá a intentar en unos minutos.",
+                                        "Marca la parcela en el mapa (Gestión) para ver el tiempo de su zona.",
+                                    ),
+                                    class_name="vacio",
+                                ),
+                            ),
+                            class_name="seccion",
+                            style={"margin_top": "0"},
+                        ),
+                        _seccion("Riegos programados", _marco(f["riegos"], "Riegos programados", "min(22rem, 80vh)")),
+                    ),
+                    class_name="ficha-rejilla",
+                ),
+                _seccion("Todos los datos en una gráfica", _marco(f["grafica"], "Gráfica con los datos de la parcela", "min(42rem, 85vh)")),
+                _seccion("Diario de la parcela", _marco(f["diario"], "Diario de la parcela", "min(30rem, 80vh)")),
+                _seccion("Descargar datos e informe", _marco(f["exportar"], "Descargar datos e informe de la parcela", "min(14rem, 80vh)")),
             ),
-            spacing="4",
-            align="start",
-            margin_top="2.5rem",
-            padding_x=MARGEN,
-            padding_bottom="4rem",
-            max_width="96rem",
-            margin_x="auto",
+            rx.el.div(
+                rx.el.h1("No encontramos esa parcela", class_name="h2"),
+                rx.el.p("Puede que se haya borrado o que no tengas acceso a ella."),
+                rx.link("Volver a las parcelas", href="/", class_name="btn btn-lleno"),
+                class_name="vacio",
+            ),
         ),
-        min_height="100vh",
     )
