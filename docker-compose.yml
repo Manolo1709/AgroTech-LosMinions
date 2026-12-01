@@ -7,8 +7,10 @@ services:
       AGRO_SECRET_KEY: ${AGRO_SECRET_KEY:?Define AGRO_SECRET_KEY en .env}
       REFLEX_API_URL: ${REFLEX_API_URL:-http://localhost:3000}
       AGRO_DATABASE_URL: sqlite:////data/agrotech.db
+      AGRO_PUBLIC_READ: ${AGRO_PUBLIC_READ:-0}
       AGRO_FOTOS_DIR: /data/fotos
       AGRO_BACKUP_DIR: /data/copias
+      AGRO_BACKUP_HOURS: ${AGRO_BACKUP_HOURS:-24}
       AGRO_GOOGLE_CLIENT_ID: ${AGRO_GOOGLE_CLIENT_ID:-}
       AGRO_SMTP_HOST: ${AGRO_SMTP_HOST:-}
       AGRO_SMTP_PORT: ${AGRO_SMTP_PORT:-587}

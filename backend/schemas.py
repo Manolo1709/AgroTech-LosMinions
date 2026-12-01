@@ -6,9 +6,11 @@
 import re
 from datetime import datetime, timezone
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, model_validator
 
+from backend.tiempo import HoraTiempo
 from backend.cultivos import SUELOS
 from backend.tiempo import HoraTiempo
 
@@ -41,6 +43,7 @@ class ParcelOut(BaseModel):
     lon: Optional[float] = None
     # Contorno de la parcela: lista de [latitud, longitud].
     polygon: Optional[list[list[float]]] = None
+    photo_url: Optional[str] = None
     crop: str = "aguacate"
     soil_type: str = "franco_arenoso"
     kc: float = 0.85
@@ -54,6 +57,8 @@ class SensorOut(BaseModel):
     type: str
     unit: str
     description: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
     threshold_low: Optional[float]
     threshold_high: Optional[float]
     range_low: Optional[float] = None
@@ -67,6 +72,14 @@ def _check_agronomia(crop, soil_type):
         raise ValueError("cultivo: minúsculas, números o guion bajo (por ejemplo aguacate)")
     if soil_type is not None and soil_type not in SUELOS:
         raise ValueError("tipo de suelo no válido: " + ", ".join(SUELOS))
+
+
+def _check_photo_url(value: str | None) -> None:
+    if value is None:
+        return
+    parsed = urlsplit(value)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None or any(c.isspace() for c in value):
+        raise ValueError("La foto necesita un enlace HTTPS sin credenciales")
 
 
 def _check_polygon(polygon):
@@ -90,6 +103,7 @@ class ParcelIn(BaseModel):
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
     polygon: Optional[list[list[float]]] = None
+    photo_url: Optional[str] = Field(None, max_length=2048)
     crop: str = "aguacate"
     soil_type: str = "franco_arenoso"
     # Si no se envía, se usa el kc típico del cultivo (backend/cultivos.py).
@@ -100,6 +114,7 @@ class ParcelIn(BaseModel):
     def _posicion(self):
         _check_polygon(self.polygon)
         _check_agronomia(self.crop, self.soil_type)
+        _check_photo_url(self.photo_url)
         if (self.lat is None) != (self.lon is None):
             raise ValueError("la posición necesita latitud y longitud")
         return self
@@ -115,6 +130,7 @@ class ParcelUpdate(BaseModel):
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
     polygon: Optional[list[list[float]]] = None
+    photo_url: Optional[str] = Field(None, max_length=2048)
     crop: Optional[str] = None
     soil_type: Optional[str] = None
     kc: Optional[float] = Field(None, ge=0.1, le=1.6)
@@ -124,6 +140,7 @@ class ParcelUpdate(BaseModel):
     def _posicion(self):
         _check_polygon(self.polygon)
         _check_agronomia(self.crop, self.soil_type)
+        _check_photo_url(self.photo_url)
         enviados = self.model_fields_set
         if ("lat" in enviados) != ("lon" in enviados) or (self.lat is None) != (self.lon is None):
             raise ValueError("la posición necesita latitud y longitud")
@@ -142,6 +159,8 @@ class SensorUpdate(BaseModel):
     type: Optional[str] = Field(None, min_length=1, max_length=40)
     unit: Optional[str] = Field(None, min_length=1, max_length=12)
     description: Optional[str] = Field(None, max_length=200)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
     threshold_low: Optional[float] = None
     threshold_high: Optional[float] = None
     range_low: Optional[float] = None
@@ -152,8 +171,9 @@ class SensorUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _orden(self):
-        if "lat" in self.model_fields_set and "lon" in self.model_fields_set and (self.lat is None) != (self.lon is None):
-            raise ValueError("posición: indica latitud y longitud, o ninguna")
+        changed = self.model_fields_set
+        if ("lat" in changed) != ("lon" in changed) or (self.lat is None) != (self.lon is None):
+            raise ValueError("La posicion necesita latitud y longitud")
         _check_orden(self.threshold_low, self.threshold_high, "umbrales")
         _check_orden(self.range_low, self.range_high, "rango bueno")
         return self
@@ -197,6 +217,7 @@ class AlertOut(BaseModel):
     message: str
     value: Optional[float]
     acknowledged: bool
+    resolved: bool = False
 
 
 class DataPostOut(BaseModel):
@@ -252,6 +273,12 @@ class TrendOut(BaseModel):
 
 
 class SensorSummary(BaseModel):
+    battery_pct: Optional[float] = None
+    signal_dbm: Optional[float] = None
+    threshold_low: Optional[float] = None
+    threshold_high: Optional[float] = None
+    limit_override: bool = False
+    stale: bool = False
     id: str
     type: str
     unit: str
@@ -270,6 +297,8 @@ class SensorSummary(BaseModel):
 
 
 class ParcelSummary(BaseModel):
+    photo_revision: Optional[str] = None
+    permissions: dict[str, bool] = Field(default_factory=dict)
     id: int
     name: str
     location: str
@@ -277,6 +306,8 @@ class ParcelSummary(BaseModel):
     area_ha: Optional[float] = None
     lat: Optional[float] = None
     lon: Optional[float] = None
+    polygon: Optional[list[list[float]]] = None
+    photo_url: Optional[str] = None
     crop: str = "aguacate"
     soil_type: str = "franco_arenoso"
     kc: float = 0.85

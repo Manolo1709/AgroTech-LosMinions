@@ -93,7 +93,8 @@ def test_alertas_low_high_y_reconocer(client, auth):
     aid = open_alerts[0]["id"]
     assert client.post(f"/api/alerts/{aid}/ack").status_code == 401
     assert client.post(f"/api/alerts/{aid}/ack", headers=auth).json()["acknowledged"] is True
-    assert len(client.get("/api/alerts", params={"acknowledged": False}).json()) == 1
+    assert len(client.get("/api/alerts", params={"acknowledged": False}, headers=auth).json()) == 1
+    assert len(client.get("/api/alerts", params={"acknowledged": False}).json()) == 2
 
 
 def test_estado_ok_vigilar_alerta(client, auth):
@@ -233,10 +234,11 @@ def _admin(client):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
-def test_gestion_exige_admin(client, auth):
+def test_alta_propia_y_gestion_reservada(client, auth):
     assert client.post("/api/parcels", json={"name": "Nueva"}).status_code == 401
     # El técnico está autenticado pero no es admin.
-    assert client.post("/api/parcels", json={"name": "Nueva"}, headers=auth).status_code == 403
+    assert client.post("/api/parcels", json={"name": "Nueva"}, headers=auth).status_code == 201
+    assert client.patch("/api/parcels/1", json={"name": "Sin permiso"}, headers=auth).status_code == 403
     assert client.patch("/api/sensors/t001", json={"description": "x"}, headers=auth).status_code == 403
     assert client.delete("/api/parcels/1", headers=auth).status_code == 403
 
@@ -446,7 +448,7 @@ def test_sensor_caido_reconocido_no_se_repite(client, engine, auth):
     _lectura_antigua(engine, "hs001", 120)
     aviso = next(a for a in client.get("/api/alerts").json() if a["type"] == "CAIDO")
     client.post(f"/api/alerts/{aviso['id']}/ack", headers=auth)
-    assert not [a for a in client.get("/api/alerts?acknowledged=false").json() if a["type"] == "CAIDO"]
+    assert not [a for a in client.get("/api/alerts?acknowledged=false", headers=auth).json() if a["type"] == "CAIDO"]
 
 
 # --- Recomendación de riego -----------------------------------------------------
@@ -525,7 +527,7 @@ def test_riego_sin_internet_usa_solo_los_sensores(client, auth, previsiones):
     _humedad(client, auth, 12)
     r = client.get("/api/parcels/1/irrigation").json()
     assert r["decision"] == "regar" and r["fuente"] == "sensores"
-    assert r["mm"] == r["dosis_maxima_mm"]
+    assert r["mm"] == 0  # Sin previsión, Tilth orienta sin calcular una dosis.
 
 
 def test_riego_sin_ubicacion_ni_datos(client, engine, previsiones):
@@ -952,12 +954,13 @@ def test_un_fallo_de_telegram_no_rompe_la_lectura(client, auth, monkeypatch):
 def test_marcar_todos_los_avisos(client, auth):
     client.post("/api/sensors/hs001/data", json={"value": 3}, headers=auth)
     client.post("/api/sensors/hs002/data", json={"value": 3}, headers=auth)
-    assert len(client.get("/api/alerts?acknowledged=false").json()) == 2
+    assert len(client.get("/api/alerts?acknowledged=false", headers=auth).json()) == 2
     # Solo los de una parcela
     assert client.post("/api/alerts/ack-all?parcel_id=1", headers=auth).json() == {"acknowledged": 1}
-    assert len(client.get("/api/alerts?acknowledged=false").json()) == 1
+    assert len(client.get("/api/alerts?acknowledged=false", headers=auth).json()) == 1
     assert client.post("/api/alerts/ack-all", headers=auth).json() == {"acknowledged": 1}
-    assert client.get("/api/alerts?acknowledged=false").json() == []
+    assert client.get("/api/alerts?acknowledged=false", headers=auth).json() == []
+    assert len(client.get("/api/alerts?acknowledged=false").json()) == 2
     assert client.post("/api/alerts/ack-all").status_code == 401
 
 

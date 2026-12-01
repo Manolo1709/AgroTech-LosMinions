@@ -115,7 +115,7 @@
 
   // ---- Dibujo ---------------------------------------------------------------------
   function popup(p) {
-    var h = '<img src="' + API + "/parcels/" + p.id + '/photo" alt="" width="200" style="display:block;width:200px;height:110px;object-fit:cover;border-radius:3px;margin-bottom:6px">' + "<strong>" + esc(p.name) + "</strong><br>";
+    var h = '<img data-foto="' + p.id + '" alt="" width="200" style="display:block;width:200px;height:110px;object-fit:cover;border-radius:3px;margin-bottom:6px">' + "<strong>" + esc(p.name) + "</strong><br>";
     if (p.zone) h += esc(p.zone) + (p.crop ? " · " + esc(p.crop) : "") + "<br>";
     else if (p.crop) h += esc(p.crop) + "<br>";
     h += TEXTOS[p.state] + (p.area_ha ? " · " + num(p.area_ha, 2) + " ha" : "");
@@ -137,6 +137,19 @@
       }
       if (capa) {
         capa.bindPopup(popup(p)).bindTooltip(esc(p.name), { sticky: true });
+        capa.on("popupopen", function (event) {
+          var img = event.popup.getElement().querySelector("img[data-foto]");
+          if (!img) return;
+          fetch(API + "/parcels/" + p.id + "/photo?format=image", { headers: cabeceras() })
+            .then(function (r) { return r.ok ? r.blob() : null; })
+            .then(function (blob) {
+              if (!blob || !img.isConnected) return;
+              var url = URL.createObjectURL(blob);
+              img.onload = img.onerror = function () { URL.revokeObjectURL(url); };
+              img.src = url;
+            })
+            .catch(function () {});
+        });
         capa.addTo(capaParcelas);
       }
       p.sensors.forEach(function (s) {

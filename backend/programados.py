@@ -11,6 +11,7 @@ o su controlador) pregunta por los riegos que ya tocan (GET .../irrigations/due)
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from sqlalchemy import update
 from sqlmodel import Session, col, select
 
 from backend import services
@@ -80,10 +81,11 @@ def _de_la_parcela(session: Session, riego_id: int) -> ScheduledIrrigation:
 
 def cancelar(session: Session, riego_id: int) -> None:
     r = _de_la_parcela(session, riego_id)
-    if r.status != "pendiente":
+    result = session.exec(update(ScheduledIrrigation).where(
+        ScheduledIrrigation.id == r.id, ScheduledIrrigation.status == "pendiente",
+    ).values(status="cancelado"))
+    if not result.rowcount:
         raise ErrorRiego(409, "Solo se puede cancelar un riego pendiente")
-    r.status = "cancelado"
-    session.add(r)
     session.commit()
 
 
@@ -91,14 +93,15 @@ def hecho(session: Session, riego_id: int, body: IrrigationDone, user: User, aho
     """El dispositivo avisa de que ha regado: se cierra y queda apuntado en el diario."""
     ahora = ahora or datetime.now(timezone.utc)
     r = _de_la_parcela(session, riego_id)
-    if r.status != "pendiente":
+    applied = body.mm if body.mm is not None else r.mm
+    result = session.exec(update(ScheduledIrrigation).where(
+        ScheduledIrrigation.id == r.id, ScheduledIrrigation.status == "pendiente",
+    ).values(status="hecho", done_at=ahora, done_mm=applied))
+    if not result.rowcount:
         raise ErrorRiego(409, "Ese riego ya estaba cerrado")
-    r.status, r.done_at = "hecho", ahora
-    r.done_mm = body.mm if body.mm is not None else r.mm
-    session.add(r)
     session.add(
         ParcelEvent(
-            parcel_id=r.parcel_id, kind="riego", mm=r.done_mm, author=user.username,
+            parcel_id=r.parcel_id, kind="riego", mm=applied, author=user.username,
             text="Riego programado" + (f": {r.note}" if r.note else ""), timestamp=ahora,
         )
     )

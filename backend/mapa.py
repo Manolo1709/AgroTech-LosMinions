@@ -24,10 +24,10 @@ def estado_parcela(sensores: list[MapSensor]) -> str:
     return "sin_datos"
 
 
-def mapa(session: Session) -> MapOut:
-    resumen = services.dashboard(session)
-    posiciones = {s.id: (s.lat, s.lon) for s in session.exec(select(Sensor)).all()}
-    parcelas = {p.id: p for p in session.exec(select(Parcel)).all()}
+def mapa(session: Session, visible: set[int], user=None) -> MapOut:
+    resumen = services.dashboard(session, visible, user)
+    posiciones = {s.id: (s.lat, s.lon) for s in session.exec(select(Sensor).where(Sensor.parcel_id.in_(visible))).all()}
+    parcelas = {p.id: p for p in session.exec(select(Parcel).where(Parcel.id.in_(visible))).all()}
     out = []
     for r in resumen.parcels:
         p = parcelas[r.id]

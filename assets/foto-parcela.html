@@ -32,7 +32,20 @@
   var foto = document.getElementById("foto"), msg = document.getElementById("msg");
   function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
   function aviso(t) { msg.textContent = t; msg.style.display = t ? "block" : "none"; }
-  function recargar() { foto.src = API + "/parcels/" + encodeURIComponent(id) + "/photo?v=" + Date.now(); }
+  var imagenUrl;
+  function recargar() {
+    fetch(API + "/parcels/" + encodeURIComponent(id) + "/photo?format=image", { headers: cab() })
+      .then(function (r) {
+        if (!r.ok) throw new Error("No se pudo cargar la foto.");
+        return r.blob();
+      })
+      .then(function (blob) {
+        if (imagenUrl) URL.revokeObjectURL(imagenUrl);
+        imagenUrl = URL.createObjectURL(blob);
+        foto.src = imagenUrl;
+      })
+      .catch(function () { foto.removeAttribute("src"); });
+  }
   function cab(extra) { var h = extra || {}; if (token()) h.Authorization = "Bearer " + token(); return h; }
   function fallo(r) {
     if (r.status === 401 || r.status === 403) throw new Error("Solo un administrador puede cambiar la foto.");

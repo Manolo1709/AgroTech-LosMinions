@@ -28,6 +28,7 @@ def sin_copias_automaticas(monkeypatch, tmp_path):
 
 @pytest.fixture()
 def engine(monkeypatch):
+    monkeypatch.setattr(config, "PUBLIC_READ", True)
     # Base de datos en memoria, nueva para cada test.
     eng = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool

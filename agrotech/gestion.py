@@ -16,6 +16,7 @@ from sqlmodel import Session
 from agrotech import datos
 from agrotech.estado import Panel
 from backend import db, mantenimiento as m
+from backend.access import token_user
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import Sensor
 from backend.schemas import ParcelIn, ParcelUpdate, SensorIn, SensorUpdate
@@ -70,7 +71,8 @@ class Gestion(Panel):
 
     def _recargar_filas(self):
         with Session(db.engine) as session:
-            self.filas = datos.gestion(session)
+            user = token_user(session, self.token)
+            self.filas = datos.gestion(session) if user and user.role == "admin" else []
 
     def _ejecutar(self, hacer, ok: str):
         """Lanza una operación de mantenimiento y deja el aviso con el resultado."""

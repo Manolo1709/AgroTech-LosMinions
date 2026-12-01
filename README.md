@@ -116,10 +116,12 @@ python -m venv .venv
 # Windows:      .venv\Scripts\activate
 pip install -r requirements.txt
 python -m backend.seed --history   # crea la BD con datos de ejemplo (6 parcelas, 18 sensores)
-# Si ya tenías un agrotech.db de una versión anterior, bórralo antes: han cambiado las tablas.
+# Para probar con una base nueva, define AGRO_DATABASE_URL antes de cargar la demo.
 ```
 
 ### Ejecución
+
+Para usar las cuentas y el simulador de ejemplo, configura `AGRO_PUBLIC_READ=1` en el proceso de la demo. Para Android y un servidor con datos reales, consulta [la guía de la APK](android/README.md).
 
 ![Tablero de Tilth en el ordenador](docs/capturas/tablero-escritorio.png)
 
@@ -147,7 +149,7 @@ Tests: `pytest`
 |-----------|--------------|---------|
 | admin     | admin123     | admin   |
 | tecnico   | tecnico123   | tecnico |
-| simulador | simulador123 | tecnico |
+| simulador | simulador123 | simulator |
 
 #### Configuración (variables de entorno)
 
@@ -156,13 +158,14 @@ Tests: `pytest`
 | `AGRO_DATABASE_URL` | `sqlite:///agrotech.db`     | Base de datos (p. ej. `postgresql+psycopg://user:pass@host/agrotech`) |
 | `AGRO_SECRET_KEY`   | clave de desarrollo         | Firma de los tokens. **Cámbiala en producción** |
 | `AGRO_TOKEN_MINUTES`| `720`                       | Duración del token |
-| `AGRO_PUBLIC_READ`  | `1`                         | Si es `1`, las rutas GET no piden token |
+| `AGRO_PUBLIC_READ`  | `0`                         | Usa `1` solo en una demo con datos ficticios |
 | `AGRO_STALE_MINUTES`| `30`                        | Minutos sin lecturas para dar un sensor por caído |
 
 ### API
 
-Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). Las rutas que escriben
-(`POST`) piden `Authorization: Bearer <token>`.
+Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). En una instalación privada,
+las rutas de parcelas, lecturas y alertas exigen `Authorization: Bearer <token>`
+y aplican los permisos de la cuenta. Los ejemplos siguientes usan el modo de demostración.
 
 | Método | Ruta | Descripción |
 |---|---|---|
@@ -178,8 +181,8 @@ Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). Las rutas que escriben
 | GET | `/api/parcels/{id}/irrigations/due` | Para la válvula: los riegos pendientes que ya tocan (`due: true`) |
 | POST | `/api/irrigations/{id}/done` | La válvula avisa de que ha regado (`{"mm": 7.5}` opcional); queda apuntado en el diario |
 | DELETE | `/api/irrigations/{id}` | Cancela un riego pendiente |
-| POST | `/api/parcels` | **Admin.** Crea una parcela (`name`, `location`, `area_ha`, y opcionalmente `lat`, `lon`, `polygon` (el contorno, lista de `[lat, lon]`), `crop`, `soil_type`, `kc` e `indoor_cover`) |
-| PATCH | `/api/parcels/{id}` | **Admin.** Cambia solo los campos enviados |
+| POST | `/api/parcels` | Crea una parcela propia (`name`, `location`, `area_ha`, y opcionalmente `lat`, `lon`, `polygon` (el contorno, lista de `[lat, lon]`), `crop`, `soil_type`, `kc` e `indoor_cover`) |
+| PATCH | `/api/parcels/{id}` | Cambia los campos enviados si la cuenta tiene permiso de edición |
 | DELETE | `/api/parcels/{id}` | **Admin.** Borra la parcela; 409 si aún tiene sensores |
 | POST | `/api/sensors` | **Admin.** Crea un sensor (`id`, `parcel_id`, `type`, `unit`, umbrales y rango bueno) |
 | PATCH | `/api/sensors/{id}` | **Admin.** Cambia datos o umbrales; `null` quita un umbral |
@@ -188,7 +191,7 @@ Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). Las rutas que escriben
 | GET | `/api/sensors/{sensor_id}/trend?hours=6` | Tarjeta de sensor: 12 puntos de las últimas horas, cambio, frase de tendencia y rango bueno |
 | GET | `/api/dashboard` | Resumen: último valor, estado (`ok`, `vigilar`, `alerta`) y tendencia de cada sensor, y alertas abiertas |
 | GET | `/api/alerts?acknowledged=false` | Listar alertas |
-| POST | `/api/alerts/{id}/ack` | Marcar una alerta como reconocida |
+| POST | `/api/alerts/{id}/ack` | Marca el aviso como visto para la cuenta actual |
 | WS | `/ws/parcels/{id}` | Lecturas y alertas de una parcela en tiempo real |
 | GET | `/api/health` | Comprobar que el servidor está vivo |
 
@@ -252,6 +255,8 @@ Ejemplo, humedad del suelo: rango bueno 30–60 %, alerta por debajo de 20 % o p
 Cada alerta trae un título corto (`title`, p. ej. "Riego recomendado" o "Suelo encharcado") y un texto (`message`) con el formato *parcela · medida y valor · tendencia*: `Finca del sur · Humedad del suelo al 19 % y bajando 12 puntos en 6 h.`
 
 #### Tiempo real (WebSocket)
+
+El ejemplo del navegador funciona en modo demo. En una instalación privada, el cliente WebSocket debe enviar el token Bearer en la cabecera `Authorization`.
 
 ```js
 const ws = new WebSocket("ws://localhost:8000/ws/parcels/1");

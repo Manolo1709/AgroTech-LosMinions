@@ -39,7 +39,7 @@ def borrar(session: Session, parcel_id: int, event_id: int) -> bool:
 def historial(session: Session, parcel_id: int, limite: int = 100) -> list[LogEntry]:
     """Lo más reciente primero: apuntes de la parcela y avisos de sus sensores."""
     eventos = session.exec(
-        select(ParcelEvent).where(ParcelEvent.parcel_id == parcel_id).order_by(col(ParcelEvent.timestamp).desc()).limit(limite)
+        select(ParcelEvent).where(ParcelEvent.parcel_id == parcel_id).order_by(col(ParcelEvent.timestamp).desc(), col(ParcelEvent.id).desc()).limit(limite)
     ).all()
     sensores = {s.id: s for s in session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id)).all()}
     avisos = []
@@ -47,10 +47,11 @@ def historial(session: Session, parcel_id: int, limite: int = 100) -> list[LogEn
         avisos = session.exec(
             select(Alert).where(col(Alert.sensor_id).in_(list(sensores))).order_by(col(Alert.timestamp).desc()).limit(limite)
         ).all()
-    out = [_entrada(e) for e in eventos]
+    out = [(services.to_utc(e.timestamp), e.id, _entrada(e)) for e in eventos]
     for a in avisos:
         out.append(
-            LogEntry(t=services.iso(a.timestamp), kind="alerta", title=texto.alert_title(a.type, sensores[a.sensor_id].type), text=a.message)
+            (services.to_utc(a.timestamp), a.id,
+             LogEntry(t=services.iso(a.timestamp), kind="alerta", title=texto.alert_title(a.type, sensores[a.sensor_id].type), text=a.message))
         )
-    out.sort(key=lambda x: x.t, reverse=True)
-    return out[:limite]
+    out.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [entry for _, _, entry in out[:limite]]

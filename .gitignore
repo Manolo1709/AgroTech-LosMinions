@@ -26,3 +26,8 @@ venv/
 .vscode/
 .idea/
 *.swp
+
+.local-cache/
+
+# Copias SQLite generadas por Tilth.
+/backups/
