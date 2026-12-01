@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func
 from sqlmodel import Session, select
 
+from backend import notificar
 from backend.api.deps import admin_only
 from backend.api.mobile import commit_unique
 from backend.db import get_session
@@ -19,10 +20,26 @@ from backend.security import hash_password
 router = APIRouter(prefix="/api/users", tags=["usuarios (admin)"])
 
 
+def _correo(value):
+    """Cuenta de Google opcional: vacia la quita; si no, en minusculas y con forma de correo."""
+    if value is None:
+        return value
+    value = value.strip().lower()
+    if value and not notificar.email_valido(value):
+        raise ValueError("el correo de Google no parece valido")
+    return value
+
+
 class AccountIn(BaseModel):
     username: str = Field(pattern=r"^[a-z0-9_.-]{3,64}$")
     password: str = Field(min_length=10, max_length=72)
     role: Literal["admin", "tecnico", "agricultor"] = "agricultor"
+    email_google: str = ""
+
+    @field_validator("email_google")
+    @classmethod
+    def _google(cls, value):
+        return _correo(value)
 
     @field_validator("username", mode="before")
     @classmethod
@@ -33,10 +50,25 @@ class AccountIn(BaseModel):
 class AccountUpdate(BaseModel):
     role: Literal["admin", "tecnico", "agricultor"] | None = None
     password: str | None = Field(default=None, min_length=10, max_length=72)
+    email_google: str | None = None
+
+    @field_validator("email_google")
+    @classmethod
+    def _google(cls, value):
+        return _correo(value)
 
 
 def _account_out(user: User) -> dict:
-    return {"id": user.id, "username": user.username, "role": user.role}
+    return {"id": user.id, "username": user.username, "role": user.role, "email_google": user.email_google}
+
+
+def _libre(session: Session, email: str, salvo: int | None = None) -> None:
+    """Una cuenta de Google solo puede pertenecer a un usuario."""
+    if not email:
+        return
+    otro = session.exec(select(User).where(func.lower(User.email_google) == email)).first()
+    if otro is not None and otro.id != salvo:
+        raise HTTPException(409, "Esa cuenta de Google ya esta en otro usuario")
 
 
 def _account(session: Session, user_id: int) -> User:
@@ -66,7 +98,8 @@ def list_users(session: Session = Depends(get_session), _=Depends(admin_only)):
 def create_user(body: AccountIn, session: Session = Depends(get_session), _=Depends(admin_only)):
     if len(body.password.encode()) > 72:
         raise HTTPException(422, "La contraseña admite hasta 72 bytes")
-    user = User(username=body.username, password_hash=hash_password(body.password), role=body.role)
+    _libre(session, body.email_google)
+    user = User(username=body.username, password_hash=hash_password(body.password), role=body.role, email_google=body.email_google)
     session.add(user)
     commit_unique(session, "Ese nombre de usuario ya existe")
     return _account_out(user)
@@ -82,6 +115,9 @@ def update_user(user_id: int, body: AccountUpdate, session: Session = Depends(ge
         if len(body.password.encode()) > 72:
             raise HTTPException(422, "La contraseña admite hasta 72 bytes")
         user.password_hash = hash_password(body.password)
+    if body.email_google is not None:
+        _libre(session, body.email_google, salvo=user.id)
+        user.email_google = body.email_google
     session.add(user)
     session.commit()
     return _account_out(user)

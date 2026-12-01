@@ -1055,3 +1055,120 @@ def test_lectura_con_fecha_en_el_futuro_se_rechaza(client, auth):
     assert r.status_code == 422
     assert client.post("/api/sensors/t001/data", json={"value": 20}, headers=auth).status_code == 201
     assert client.post("/api/sensors/t001/data", json={"value": 69.9}, headers=auth).status_code == 201
+
+
+class _SmtpFalso:
+    enviados = []
+
+    def __init__(self, host, port, timeout=None):
+        self.pasos = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def starttls(self):
+        self.pasos.append("tls")
+
+    def login(self, u, p):
+        self.pasos.append("login")
+
+    def send_message(self, msg):
+        _SmtpFalso.enviados.append((msg["To"], msg["Subject"], msg.get_content()))
+
+
+def test_correo_cada_usuario_decide_y_valida(client, auth):
+    assert client.get("/api/me/correo").status_code == 401
+    r = client.get("/api/me/correo", headers=auth).json()
+    assert r == {"email": "", "avisos_email": False, "servidor_configurado": False}
+    assert client.put("/api/me/correo", json={"email": "esto no", "avisos_email": True}, headers=auth).status_code == 422
+    assert client.put("/api/me/correo", json={"email": "", "avisos_email": True}, headers=auth).status_code == 422
+    ok = client.put("/api/me/correo", json={"email": " ana@ejemplo.es ", "avisos_email": True}, headers=auth).json()
+    assert ok["email"] == "ana@ejemplo.es" and ok["avisos_email"] is True
+    # sin servidor configurado, la prueba lo dice claro
+    assert client.post("/api/me/correo/prueba", headers=auth).status_code == 409
+
+
+def test_alerta_nueva_va_por_correo_solo_a_quien_lo_pidio(client, auth, engine, monkeypatch):
+    from backend import config, notificar
+    from sqlmodel import Session
+
+    from backend.models import Alert, Sensor, User
+
+    monkeypatch.setattr(config, "SMTP_HOST", "smtp.prueba")
+    monkeypatch.setattr(config, "SMTP_FROM", "tilth@prueba")
+    _SmtpFalso.enviados.clear()
+    client.put("/api/me/correo", json={"email": "tec@ejemplo.es", "avisos_email": True}, headers=auth)
+    with Session(engine) as s:
+        s.add(User(username="otro", password_hash="x", role="agricultor", email="no@ejemplo.es", avisos_email=False))
+        s.commit()
+        sensor = s.get(Sensor, "t001")
+        alerta = Alert(sensor_id="t001", type="HIGH", message="Temperatura alta en Olivar: 41 ºC", value=41)
+        s.add(alerta)
+        s.commit()
+        s.refresh(alerta)
+        notificar.avisar([alerta], {"t001": sensor}, session=s, esperar=True, smtp_clase=_SmtpFalso)
+    assert [e[0] for e in _SmtpFalso.enviados] == ["tec@ejemplo.es"]
+    assert "Temperatura alta" in _SmtpFalso.enviados[0][2]
+    assert _SmtpFalso.enviados[0][1].startswith("Tilth: ")
+
+
+def test_correo_caido_no_rompe_la_lectura(client, auth, monkeypatch):
+    from backend import config, notificar
+
+    monkeypatch.setattr(config, "SMTP_HOST", "no-existe.invalid")
+    monkeypatch.setattr(config, "SMTP_FROM", "tilth@prueba")
+    client.put("/api/me/correo", json={"email": "tec@ejemplo.es", "avisos_email": True}, headers=auth)
+    assert client.post("/api/sensors/t001/data", json={"value": 60}, headers=auth).status_code == 201
+    assert client.post("/api/me/correo/prueba", headers=auth).status_code == 502
+
+
+def _admin_h(client):
+    r = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    return {"Authorization": "Bearer " + r.json()["access_token"]}
+
+
+def test_google_solo_entra_quien_el_admin_dio_de_alta(client, monkeypatch):
+    from backend import config
+    from backend.api import google
+
+    h = _admin_h(client)
+    assert client.get("/api/auth/google/config").json() == {"client_id": ""}
+    assert client.post("/api/auth/google", json={"credential": "x"}).status_code == 404  # sin configurar
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    monkeypatch.setattr(google, "verificar", lambda c: {"email": "Ana@Ejemplo.es", "email_verified": "true"})
+    # nadie tiene esa cuenta todavía
+    assert client.post("/api/auth/google", json={"credential": "x"}).status_code == 403
+    # el admin da de alta la cuenta (en minúsculas) y una segunda persona no puede repetirla
+    u = client.post("/api/users", json={"username": "ana", "password": "claveclave1", "role": "tecnico", "email_google": " ANA@ejemplo.es "}, headers=h)
+    assert u.status_code == 201 and u.json()["email_google"] == "ana@ejemplo.es"
+    r = client.post("/api/users", json={"username": "otra", "password": "claveclave1", "email_google": "ana@ejemplo.es"}, headers=h)
+    assert r.status_code == 409
+    ok = client.post("/api/auth/google", json={"credential": "x"})
+    assert ok.status_code == 200 and ok.json()["role"] == "tecnico"
+    # con el token entra y su correo de avisos queda puesto (un técnico no lo recibe hasta que lo pida)
+    me = client.get("/api/me/correo", headers={"Authorization": "Bearer " + ok.json()["access_token"]}).json()
+    assert me["email"] == "ana@ejemplo.es" and me["avisos_email"] is False
+
+
+def test_google_credencial_falsa_y_admin_recibe_avisos(client, monkeypatch):
+    from backend import config
+    from backend.api import google
+
+    h = _admin_h(client)
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    uid = next(u["id"] for u in client.get("/api/users", headers=h).json() if u["username"] == "admin")
+    assert client.patch(f"/api/users/{uid}", json={"email_google": "jefe@ejemplo.es"}, headers=h).status_code == 200
+
+    def falso(c):
+        raise ValueError("no vale")
+
+    monkeypatch.setattr(google, "verificar", falso)
+    assert client.post("/api/auth/google", json={"credential": "mala"}).status_code == 401
+    monkeypatch.setattr(google, "verificar", lambda c: {"email": "jefe@ejemplo.es", "email_verified": "true"})
+    tok = client.post("/api/auth/google", json={"credential": "buena"}).json()["access_token"]
+    me = client.get("/api/me/correo", headers={"Authorization": "Bearer " + tok}).json()
+    assert me["email"] == "jefe@ejemplo.es" and me["avisos_email"] is True  # al administrador le llegan los fallos
+    assert client.patch(f"/api/users/{uid}", json={"email_google": "esto no"}, headers=h).status_code == 422
