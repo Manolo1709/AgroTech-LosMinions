@@ -544,7 +544,7 @@ def _lectura(t: datos.TarjetaSensor) -> rx.Component:
     return rx.el.div(
         rx.el.span(t["corto"], class_name="lectura-nombre"),
         rx.el.span(t["valor"], rx.el.small(t["unidad"]), rx.el.span(class_name="lectura-punto", title=t["estado_texto"]), class_name="lectura-valor"),
-        class_name="lectura e-" + t["estado"],
+        class_name="lectura e-" + rx.cond(t["estado_texto"] == "Sin señal", "sin_datos", t["estado"]),
         title=t["nombre"] + ": " + t["estado_texto"],
     )
 

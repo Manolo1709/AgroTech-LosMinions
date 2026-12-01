@@ -242,9 +242,9 @@ addEventListener('pageswap',function(e){
   // Dónde vive la app Reflex (deploy/nginx.conf: AGRO_FRONTEND_PATH=/app) y dónde guarda el token
   var APP='/app/',API='/api/auth/login',CLAVE_TOKEN='tilth_token';
   // Si la app nos manda aquí desde una página concreta (?siguiente=/app/gestion), volvemos a ella al entrar.
-  // Solo se aceptan rutas de la propia app, nunca otra web.
+  // Solo se aceptan rutas de la propia app (que empiecen por APP), nunca otra web.
   var sig=new URLSearchParams(location.search).get('siguiente');
-  if(sig&&/^\/app(\/|$)/.test(sig)&&sig.indexOf('//')<0)APP=sig;
+  if(sig&&sig.indexOf(APP)===0&&!/\/\/|\\/.test(sig))APP=sig;
   var raiz=document.getElementById('tema'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---- Tema: sigue al sistema; el botón lo fija y se recuerda ---- */

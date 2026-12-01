@@ -76,6 +76,14 @@ ICONOS = {
     "buscar": f'<svg viewBox="0 0 24 24" {_T}><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     "salir": f'<svg viewBox="0 0 24 24" {_T}><path d="M14 8V6a2 2 0 0 0 -2 -2H6a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h6a2 2 0 0 0 2 -2v-2"/><path d="M9 12h12l-3 -3"/><path d="M18 15l3 -3"/></svg>',
     "entrar": f'<svg viewBox="0 0 24 24" {_T}><path d="M14 8V6a2 2 0 0 0 -2 -2H6a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h6a2 2 0 0 0 2 -2v-2"/><path d="M21 12H9l3 -3"/><path d="M12 15l-3 -3"/></svg>',
+    # Tiempo
+    "sol": f'<svg viewBox="0 0 24 24" {_T}><circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1"/></svg>',
+    "sol_nube": f'<svg viewBox="0 0 24 24" {_T}><path d="M8.5 3.5v1M3.5 8.5h1M5 5l.7.7M12 5l-.7.7"/><path d="M5.4 11.1a3.5 3.5 0 1 1 6.1-3.4"/><path d="M7 19h10a3.5 3.5 0 0 0 .4-7a5 5 0 0 0-9.6 1.5A2.8 2.8 0 0 0 7 19z"/></svg>',
+    "nube": f'<svg viewBox="0 0 24 24" {_T}><path d="M6.5 18.5h11a4 4 0 0 0 .5-8a6 6 0 0 0-11.6 1.7a3.2 3.2 0 0 0 .1 6.3z"/></svg>',
+    "niebla": f'<svg viewBox="0 0 24 24" {_T}><path d="M6.5 13.5h11a3.8 3.8 0 0 0 .4-7.5a5.6 5.6 0 0 0-10.8 1.6a3 3 0 0 0 -.6 5.9"/><path d="M4 17h16M6 20.5h12"/></svg>',
+    "lluvia": f'<svg viewBox="0 0 24 24" {_T}><path d="M6.5 14.5h11a3.8 3.8 0 0 0 .4-7.5a5.6 5.6 0 0 0-10.8 1.6a3 3 0 0 0 -.6 5.9z"/><path d="M8 17.5l-1 2.5M12.5 17.5l-1 2.5M17 17.5l-1 2.5"/></svg>',
+    "nieve": f'<svg viewBox="0 0 24 24" {_T}><path d="M6.5 14.5h11a3.8 3.8 0 0 0 .4-7.5a5.6 5.6 0 0 0-10.8 1.6a3 3 0 0 0 -.6 5.9z"/><path d="M8 18.5h.01M12 20h.01M16 18.5h.01M10 21.5h.01M14 21.5h.01"/></svg>',
+    "tormenta": f'<svg viewBox="0 0 24 24" {_T}><path d="M6.5 14.5h11a3.8 3.8 0 0 0 .4-7.5a5.6 5.6 0 0 0-10.8 1.6a3 3 0 0 0 -.6 5.9z"/><path d="M12.5 14.5l-2 3.5h3l-2 3.5"/></svg>',
     "capas": f'<svg viewBox="0 0 24 24" {_T}><path d="M12 4l8 4l-8 4l-8 -4z"/><path d="M4 12l8 4l8 -4"/><path d="M4 16l8 4l8 -4"/></svg>',
 }
 

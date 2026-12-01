@@ -307,8 +307,9 @@
       }
       var pts = s.pts.filter(function (p) { return p.t >= vista.a - (vista.b - vista.a) * 0.05 && p.t <= vista.b + (vista.b - vista.a) * 0.05; });
       if (!pts.length) return;
-      if (s.tipo === "sensor" && pts.some(function (p) { return p.hi > p.lo; })) {
-        ctx.fillStyle = s.color + "22"; ctx.beginPath();
+      // Franja de mínimo a máximo: solo la del dato del eje izquierdo, que con varias a la vez no se lee nada
+      if (s.tipo === "sensor" && s.id === seleccionIzq && pts.some(function (p) { return p.hi > p.lo; })) {
+        ctx.fillStyle = s.color + "1a"; ctx.beginPath();
         pts.forEach(function (p, k) { var xx = xDe(p.t), yy = yDe(s, p.hi); k ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); });
         for (var k = pts.length - 1; k >= 0; k--) ctx.lineTo(xDe(pts[k].t), yDe(s, pts[k].lo));
         ctx.closePath(); ctx.fill();
