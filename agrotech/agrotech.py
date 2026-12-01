@@ -33,7 +33,7 @@ preparar_base_de_datos()
 
 app = rx.App(
     api_transformer=create_api(),
-    stylesheets=[FONT_URL, "/app.css"],
+    stylesheets=[FONT_URL, "/app.css", "/campo.css"],
     head_components=[rx.el.link(rel="icon", type="image/svg+xml", href=ruta("/tilth-simbolo.svg"))],
     style={"font_family": FONT["sans"]},
 )
