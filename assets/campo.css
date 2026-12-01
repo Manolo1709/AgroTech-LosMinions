@@ -169,16 +169,19 @@
 }
 
 /* --- Avisos en tarjetas (inicio) ------------------------------------------------------------------- */
-.avisos-fila { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(270px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 4px;
-  scroll-snap-type: x mandatory; scrollbar-width: thin; }
-.aviso { scroll-snap-align: start; display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: var(--radio); background: var(--tono); color: var(--texto); }
+.avisos-fila { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(280px, 340px); gap: 14px; overflow-x: auto; padding: 2px 2px 6px;
+  scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+.avisos-fila::-webkit-scrollbar { display: none; }
+.aviso { scroll-snap-align: start; display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: 18px; background: var(--tono); color: var(--texto);
+  box-shadow: 0 1px 2px #0000000d, 0 4px 14px #0000000a; }
 .aviso-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .aviso-titulo { display: flex; align-items: center; gap: 8px; font: 500 18px/24px Inter, sans-serif; letter-spacing: -0.01em; color: var(--tinta); }
 .aviso-titulo .ico { width: 20px; height: 20px; }
 .aviso-cuando { font: 500 13px/18px var(--etiqueta); color: var(--tinta); white-space: nowrap; opacity: .85; }
 .aviso-parcela { font: 500 15px/20px var(--etiqueta); color: var(--bosque); }
-.aviso-msg { font-size: 15px; line-height: 21px; color: #2f362b; }
-.aviso .btn { align-self: flex-start; margin-top: 4px; background: #ffffffb3; color: var(--tinta) !important; }
+.aviso-msg { font-size: 15px; line-height: 21px; color: #2f362b; margin-bottom: 6px; }
+.aviso .btn { align-self: flex-start; margin-top: auto; background: #ffffffb3; color: var(--tinta) !important; }
 @media (hover: hover) and (pointer: fine) { .aviso .btn:hover { background: #fff; } }
 .todo-ok { display: flex; align-items: center; gap: 12px; padding: 18px; border-radius: var(--radio); background: var(--ok-fondo); color: var(--ok-tinta); font: 500 16px/22px var(--etiqueta); }
 
