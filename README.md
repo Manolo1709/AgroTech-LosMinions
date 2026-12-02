@@ -139,6 +139,12 @@ En otra terminal, el simulador de sensores (envía una lectura de cada sensor ca
 python -m simulator.simulate                # --interval 2 --spike 0.1 para ver más alertas
 ```
 
+La ingesta meteorológica de Open-Meteo e IFAPA RIA se ejecuta una vez con
+`python -m backend.weather.ingestion`. Para activar rondas automáticas cada
+seis horas, define `AGRO_WEATHER_INGEST_ENABLED=1`. Guarda las respuestas
+originales y observaciones normalizadas; detalles de fuentes, unidades y
+resolución en [docs/INGESTA_METEOROLOGICA.md](docs/INGESTA_METEOROLOGICA.md).
+
 Solo la API, sin la interfaz: `uvicorn backend.main:app --reload --port 8000`.
 
 Tests: `pytest`
