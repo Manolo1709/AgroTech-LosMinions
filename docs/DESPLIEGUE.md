@@ -22,7 +22,9 @@ Edita `.env`:
 docker compose up -d --build
 ```
 
-Abre `REFLEX_API_URL`. La primera vez se crean usuarios y las 6 parcelas.
+Abre `REFLEX_API_URL`. Para un servidor privado, crea la primera cuenta:
+`docker compose exec app python -m backend.create_admin nombre`.
+El administrador puede asignar las parcelas existentes desde la APK.
 Si cambias `REFLEX_API_URL`, vuelve a ejecutar con `--build`.
 
 ## 2. Datos en vivo para la demo
@@ -31,7 +33,8 @@ Si cambias `REFLEX_API_URL`, vuelve a ejecutar con `--build`.
 docker compose --profile demo up -d
 ```
 
-Arranca el simulador, que envía lecturas cada 5 s (con algún pico para ver avisos).
+Activa `AGRO_PUBLIC_READ=1` en la instancia de demostración, con un volumen independiente de los datos reales.
+El simulador envía lecturas cada 5 s, con algún pico para ver avisos.
 Para historial previo: `docker compose exec app python -m backend.seed --history`.
 
 ## 3. HTTPS
@@ -50,7 +53,7 @@ puerto 3000 `/app`, `/_event` (websocket), `/api`, `/ws`, `/_upload`, `/ping` y 
 ## 4. Antes de la entrega
 
 - Cambia las contraseñas de ejemplo (`admin123`, `tecnico123`, `simulador123`) o no expongas el login.
-- Pon `AGRO_PUBLIC_READ=0` si quieres que las lecturas pidan token.
+- Usa `AGRO_PUBLIC_READ=0` para datos reales. Consulta [la guía de Android](../android/README.md) para los permisos y avisos.
 - Copia de seguridad: `docker compose cp app:/data/agrotech.db .`
 - Registro: `docker compose logs -f app`.
 

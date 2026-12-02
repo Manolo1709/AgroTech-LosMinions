@@ -5,9 +5,9 @@
 
 import reflex as rx
 
-from agrotech import datos
+from agrotech import datos, ui
 from agrotech.estado import Panel
-from agrotech.rutas import ruta
+from agrotech.rutas import enlace_entrar, ruta
 from marca.tokens import (
     COLOR,
     EASE_OUT,
@@ -81,6 +81,16 @@ def cabecera() -> rx.Component:
         rx.cond(
             Panel.con_sesion,
             rx.hstack(
+                rx.link(
+                    rx.text(
+                        "Avisos",
+                        rx.cond(Panel.hay_avisos, " (" + Panel.avisos.length().to_string() + ")", ""),
+                        style=etiqueta,
+                    ),
+                    href="/avisos",
+                    underline="always",
+                ),
+                rx.link(rx.text("Mapa", style=etiqueta), href="/mapa", underline="always"),
                 rx.cond(
                     Panel.es_admin,
                     rx.link(rx.text("Gestión", style=etiqueta), href="/gestion", underline="always"),
@@ -91,7 +101,7 @@ def cabecera() -> rx.Component:
                 align="center",
                 spacing="3",
             ),
-            rx.link(rx.button("Entrar", style=boton_pequeno), href="/entrar", underline="none"),
+            enlace_entrar(rx.button("Entrar", style=boton_pequeno)),
         ),
         align="center",
         spacing="5",
@@ -151,8 +161,29 @@ def seccion_parcela(p: datos.TarjetaParcela) -> rx.Component:
     return rx.box(
         rx.flex(
             rx.vstack(
-                rx.heading(p["nombre"], style=titulo_seccion),
+                rx.cond(p["zona"] != "", rx.text(p["zona"], style=etiqueta), rx.fragment()),
+                rx.link(
+                    rx.heading(p["nombre"], style=titulo_seccion),
+                    href="/parcela/" + p["id"],
+                    underline="none",
+                    title="Ver la parcela: tiempo y gráfica con todos sus datos",
+                ),
                 rx.text(p["meta"], style=etiqueta),
+                rx.cond(
+                    p["riego_titulo"] != "",
+                    rx.hstack(
+                        rx.box(width="6px", height="6px", border_radius="50%", background=p["riego_color"]),
+                        rx.text(
+                            "Riego: ",
+                            rx.text.strong(p["riego_titulo"], style={"color": p["riego_color"]}),
+                            " " + p["riego_detalle"],
+                            style={"color": COLOR["bruma_muted"], "font_size": "0.875rem", "max_width": "46rem"},
+                        ),
+                        align="start",
+                        spacing="2",
+                    ),
+                    rx.fragment(),
+                ),
                 spacing="2",
                 align="start",
             ),
@@ -215,10 +246,10 @@ def resumen() -> rx.Component:
     )
 
 
-def chip(texto, valor, activo) -> rx.Component:
+def chip(texto, valor, activo, al_pulsar=None) -> rx.Component:
     return rx.button(
         texto,
-        on_click=Panel.elegir_parcela(valor),
+        on_click=al_pulsar if al_pulsar is not None else Panel.elegir_parcela(valor),
         style={
             **boton_secundario,
             "min_height": "36px",
@@ -230,12 +261,61 @@ def chip(texto, valor, activo) -> rx.Component:
     )
 
 
+def buscador() -> rx.Component:
+    return rx.el.input(
+        value=Panel.busqueda,
+        on_change=Panel.buscar,
+        placeholder="Buscar finca, cultivo o zona…",
+        aria_label="Buscar finca",
+        type="search",
+        style={
+            "width": "100%",
+            "max_width": "28rem",
+            "box_sizing": "border-box",
+            "min_height": "44px",
+            "padding": "0 1rem",
+            "background": COLOR["panel"],
+            "color": COLOR["bruma"],
+            "border": f"1px solid {COLOR['linea']}",
+            "border_radius": RADIUS["base"],
+            "font_size": "1rem",
+            "_focus": {"border_color": COLOR["bruma"]},
+        },
+    )
+
+
 def filtros() -> rx.Component:
-    return rx.flex(
-        chip("Todas", "todas", Panel.seleccion == "todas"),
-        rx.foreach(Panel.parcelas, lambda p: chip(p["nombre"], p["id"], Panel.seleccion == p["id"])),
-        wrap="wrap",
-        gap="8px",
+    return rx.vstack(
+        rx.flex(
+            buscador(),
+            rx.text(Panel.resumen_busqueda, style=etiqueta),
+            rx.cond(
+                Panel.filtrando,
+                rx.button("Quitar filtros", on_click=Panel.limpiar_filtros, style=boton_pequeno),
+                rx.fragment(),
+            ),
+            align="center",
+            wrap="wrap",
+            gap="16px",
+        ),
+        rx.cond(
+            Panel.hay_zonas,
+            rx.flex(
+                chip("Todas las zonas", "todas", Panel.zona == "todas", Panel.elegir_zona("todas")),
+                rx.foreach(Panel.zonas, lambda z: chip(z, z, Panel.zona == z, Panel.elegir_zona(z))),
+                wrap="wrap",
+                gap="8px",
+            ),
+            rx.fragment(),
+        ),
+        rx.cond(
+            Panel.sin_resultados,
+            rx.text("Ninguna finca coincide con la búsqueda.", style={"color": COLOR["bruma_muted"]}),
+            rx.fragment(),
+        ),
+        spacing="4",
+        align="start",
+        width="100%",
     )
 
 
@@ -268,7 +348,7 @@ def aviso(a: datos.Aviso) -> rx.Component:
         ),
         rx.text(a["mensaje"], style={"color": COLOR["bruma_muted"], "font_size": "0.9375rem", "margin_top": "0.5rem"}),
         rx.cond(
-            Panel.con_sesion,
+            Panel.puede_editar,
             rx.button(
                 "Marcar como vista",
                 on_click=Panel.reconocer(a["id"]),
@@ -297,9 +377,8 @@ def panel_avisos() -> rx.Component:
         rx.cond(
             Panel.con_sesion,
             rx.fragment(),
-            rx.link(
+            enlace_entrar(
                 rx.text("Entra para marcar los avisos como vistos", style={**etiqueta, "text_decoration": "underline"}),
-                href="/entrar",
                 style={"display": "inline-block", "margin_bottom": "1rem"},
             ),
         ),
@@ -330,29 +409,210 @@ def panel_avisos() -> rx.Component:
 # --- Pantallas -----------------------------------------------------------------
 
 
-def tablero() -> rx.Component:
-    return rx.box(
-        # Reloj: refresca los datos cada 5 s sin tocar nada
-        rx.moment(interval=5000, on_change=Panel.refrescar, display="none"),
-        cabecera(),
-        rx.box(
-            rx.vstack(
-                rx.text("01 · Tus parcelas", style=etiqueta),
-                rx.heading("La tierra, en su punto.", style=titulo_pantalla),
-                spacing="3",
-                align="start",
-                margin_top="3rem",
+def texto_parcela(estado) -> rx.Var:
+    """El estado de una parcela en palabras, como en la app Android."""
+    return rx.match(estado, ("alerta", "Necesita atención"), ("vigilar", "Conviene vigilar"), ("ok", "En su punto"), "Sin datos")
+
+
+def foto_parcela(p, respaldo=None) -> rx.Var:
+    """Fondo de una parcela: su foto (o la ilustración del cultivo que da la API) y, debajo, por si la
+    foto no se puede cargar (sin sesión cuando la lectura no es pública), `respaldo` o el dibujo del cultivo."""
+    abajo = f"url('{respaldo}')" if respaldo else rx.Var.create("url('") + p["ilustracion"] + "')"
+    return rx.Var.create(f"url('{ui.API}/api/parcels/") + p["id"] + "/photo?format=image'), " + abajo
+
+
+def _destacada() -> rx.Component:
+    p = Panel.destacada
+    return rx.link(
+        rx.el.div(class_name="destacada-foto", style={"background_image": foto_parcela(p, ruta("/campo.jpg"))}),
+        rx.el.div(
+            rx.el.p(
+                rx.match(p["estado"], ("alerta", "La que más atención necesita"), ("vigilar", "Para vigilar hoy"), "Todo en su punto"),
+                class_name="destacada-sobre",
             ),
-            rx.box(resumen(), margin_top="2.5rem"),
-            rx.box(filtros(), margin_top="2.5rem", margin_bottom="2rem"),
-            rx.box(panel_avisos(), margin_bottom="3.5rem"),
-            rx.box(rx.foreach(Panel.visibles, seccion_parcela)),
-            padding_x=MARGEN,
-            padding_bottom="4rem",
-            max_width="96rem",
-            margin_x="auto",
+            ui.etiqueta_estado(p["estado"], texto_parcela(p["estado"])),
+            rx.el.h2(p["nombre"], class_name="destacada-nombre"),
+            rx.el.p(p["meta"], class_name="destacada-meta"),
+            rx.cond(
+                p["riego_titulo"] != "",
+                rx.el.div(
+                    ui.icono("gota"),
+                    rx.el.div(rx.el.strong(p["riego_titulo"]), rx.el.br(), rx.el.span(p["riego_detalle"], style={"opacity": ".9"})),
+                    class_name="destacada-riego",
+                ),
+                rx.fragment(),
+            ),
+            rx.el.span("Ver la parcela", ui.icono("flecha"), class_name="destacada-ir"),
+            class_name="destacada-txt",
         ),
-        min_height="100vh",
+        href="/parcela/" + p["id"],
+        underline="none",
+        class_name="destacada",
+    )
+
+
+def _cifra(numero, texto: str, estado: str) -> rx.Component:
+    return rx.el.div(
+        rx.el.span(numero, class_name="cifra-num"),
+        rx.el.span(ui.icono_estado(estado), texto, class_name="cifra-txt"),
+        class_name="cifra-caja e-" + estado,
+    )
+
+
+def _resumen() -> rx.Component:
+    return rx.el.section(
+        _cifra(Panel.n_ok, "sensores en su punto", "ok"),
+        _cifra(Panel.n_vigilar, "para vigilar", "vigilar"),
+        _cifra(Panel.n_alerta, "en alerta", "alerta"),
+        class_name="resumen",
+        aria_label="Resumen de los sensores",
+    )
+
+
+def _tono_aviso(tipo) -> rx.Var:
+    # Como en Android: sensor caído en azul, valor alto en ámbar, el resto en rojo
+    return rx.match(tipo, ("CAIDO", "aviso e-sin_datos"), ("OFFLINE", "aviso e-sin_datos"), ("HIGH", "aviso e-vigilar"), "aviso e-alerta")
+
+
+def _aviso(a: datos.Aviso) -> rx.Component:
+    return rx.el.article(
+        rx.el.div(
+            rx.el.h3(ui.icono("alerta"), a["titulo"], class_name="aviso-titulo"),
+            rx.el.span(a["hace"], class_name="aviso-cuando"),
+            class_name="aviso-cab",
+        ),
+        rx.el.p(a["parcela"], class_name="aviso-parcela"),
+        rx.el.p(a["mensaje"], class_name="aviso-msg"),
+        rx.cond(
+            Panel.puede_editar,
+            rx.el.button("Marcar como visto", on_click=Panel.reconocer(a["id"]), type="button", class_name="btn btn-peq"),
+            rx.fragment(),
+        ),
+        class_name=_tono_aviso(a["tipo"]),
+    )
+
+
+def _avisos() -> rx.Component:
+    return rx.el.section(
+        rx.el.div(
+            rx.el.h2("Avisos sin ver", class_name="h2"),
+            rx.cond(Panel.hay_avisos, ui.enlace(rx.cond(Panel.avisos_ocultos > 0, "Ver los " + Panel.avisos.length().to_string(), "Ver todos"), "/avisos"), rx.fragment()),
+            class_name="seccion-cab",
+        ),
+        rx.cond(
+            Panel.con_sesion,
+            rx.fragment(),
+            enlace_entrar(rx.el.span("Entra para marcar los avisos como vistos", ui.icono("flecha"), class_name="enlace")),
+        ),
+        rx.cond(
+            Panel.hay_avisos,
+            rx.el.div(rx.foreach(Panel.avisos_visibles, _aviso), class_name="avisos-fila"),
+            rx.el.div(ui.icono("ok"), "Todo en su punto: no hay avisos sin ver.", class_name="todo-ok"),
+        ),
+        class_name="seccion",
+    )
+
+
+def _chip(texto, activo, al_pulsar) -> rx.Component:
+    return rx.el.button(texto, on_click=al_pulsar, type="button", class_name="chip", aria_pressed=activo)
+
+
+def _filtros() -> rx.Component:
+    return rx.el.div(
+        rx.el.div(
+            ui.icono("buscar"),
+            rx.el.input(value=Panel.busqueda, on_change=Panel.buscar, placeholder="Buscar finca, cultivo o zona",
+                        aria_label="Buscar finca", type="search"),
+            class_name="buscar",
+        ),
+        rx.cond(
+            Panel.hay_zonas,
+            rx.el.div(
+                _chip("Todas las zonas", Panel.zona == "todas", Panel.elegir_zona("todas")),
+                rx.foreach(Panel.zonas, lambda z: _chip(z, Panel.zona == z, Panel.elegir_zona(z))),
+                class_name="chips",
+                role="group",
+                aria_label="Zonas",
+            ),
+            rx.fragment(),
+        ),
+        class_name="filtros",
+    )
+
+
+def _lectura(t: datos.TarjetaSensor) -> rx.Component:
+    return rx.el.div(
+        rx.el.span(t["corto"], class_name="lectura-nombre"),
+        rx.el.span(t["valor"], rx.el.small(t["unidad"]), rx.el.span(class_name="lectura-punto", title=t["estado_texto"]), class_name="lectura-valor"),
+        class_name="lectura e-" + rx.cond(t["estado_texto"] == "Sin señal", "sin_datos", t["estado"]),
+        title=t["nombre"] + ": " + t["estado_texto"],
+    )
+
+
+def _tarjeta_parcela(p: datos.TarjetaParcela) -> rx.Component:
+    return rx.link(
+        rx.el.div(ui.etiqueta_estado(p["estado"], texto_parcela(p["estado"])), class_name="parcela-foto",
+                  style={"background_image": foto_parcela(p)}),
+        rx.el.div(
+            rx.el.div(
+                rx.el.h3(p["nombre"], class_name="parcela-nombre"),
+                rx.el.p(p["meta"], class_name="pequeno"),
+            ),
+            rx.cond(p["sensores"].length() > 0, rx.el.div(rx.foreach(p["sensores"], _lectura), class_name="lecturas"), rx.fragment()),
+            rx.cond(
+                p["riego_titulo"] != "",
+                rx.el.p(ui.icono("gota"), rx.el.span(rx.el.strong(p["riego_titulo"])), class_name="parcela-riego"),
+                rx.fragment(),
+            ),
+            rx.el.span("Ver parcela", ui.icono("flecha"), class_name="parcela-pie"),
+            class_name="parcela-cuerpo",
+        ),
+        href="/parcela/" + p["id"],
+        underline="none",
+        class_name="parcela",
+    )
+
+
+def tablero() -> rx.Component:
+    return ui.pagina(
+        "inicio",
+        ui.cabecera_pagina("Tus parcelas", Panel.hoy),
+        rx.cond(
+            Panel.hay_parcelas,
+            rx.fragment(
+                _destacada(),
+                rx.el.div(_resumen(), style={"margin_top": "16px"}),
+                _avisos(),
+                rx.el.section(
+                    rx.el.div(rx.el.h2("Todas las parcelas", class_name="h2"), rx.el.span(Panel.resumen_busqueda, class_name="pequeno"),
+                              class_name="seccion-cab"),
+                    _filtros(),
+                    rx.cond(
+                        Panel.sin_resultados,
+                        rx.el.div(
+                            "Ninguna finca coincide con la búsqueda.",
+                            rx.el.button("Quitar filtros", on_click=Panel.limpiar_filtros, type="button", class_name="btn btn-borde btn-peq"),
+                            class_name="vacio",
+                        ),
+                        rx.el.div(rx.foreach(Panel.visibles, _tarjeta_parcela), class_name="parcelas"),
+                    ),
+                    class_name="seccion",
+                ),
+            ),
+            rx.cond(
+                Panel.con_sesion,
+                rx.el.div(
+                    "Todavía no hay parcelas para mostrar.",
+                    rx.cond(Panel.es_admin, rx.link("Añadir la primera parcela", href="/gestion", class_name="btn btn-lleno"), rx.fragment()),
+                    class_name="vacio",
+                ),
+                rx.el.div(
+                    rx.el.p("Entra con tu cuenta para ver tus parcelas.", class_name="h3", style={"color": "var(--texto)"}),
+                    enlace_entrar(rx.el.span(ui.icono("entrar"), "Entrar", class_name="btn btn-lleno"), siguiente="/"),
+                    class_name="vacio",
+                ),
+            ),
+        ),
     )
 
 
@@ -407,6 +667,11 @@ def entrar() -> rx.Component:
                         rx.fragment(),
                     ),
                     rx.button("Entrar", type="submit", style={**boton_primario, "width": "100%"}),
+                    rx.el.iframe(
+                        src=ruta("/google-entrar.html"),
+                        title="Continuar con Google",
+                        style={"width": "100%", "height": "4.5rem", "border": "0", "color_scheme": "dark"},
+                    ),
                     rx.link(rx.text("Volver a las parcelas", style=etiqueta), href="/", underline="always"),
                     spacing="4",
                     align="stretch",

@@ -2,6 +2,8 @@
 .web
 .states
 assets/external/
+# Copia local del login de la landing (la genera agrotech/agrotech.py al arrancar en local)
+assets/entrar.html
 reflex.lock
 
 # Python
@@ -26,3 +28,8 @@ venv/
 .vscode/
 .idea/
 *.swp
+
+.local-cache/
+
+# Copias SQLite generadas por Tilth.
+/backups/

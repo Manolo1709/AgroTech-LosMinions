@@ -6,13 +6,29 @@ from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine
 
-from backend import db
+from backend import config, db, limite
 from backend.api import create_api
 from backend.seed import seed
 
 
+@pytest.fixture(autouse=True)
+def limite_limpio():
+    # El contador de intentos fallidos vive en memoria: cada test empieza de cero.
+    limite._fallos.clear()
+    yield
+    limite._fallos.clear()
+
+
+@pytest.fixture(autouse=True)
+def sin_copias_automaticas(monkeypatch, tmp_path):
+    # Los tests no deben hacer copias de la base de datos real ni dejar carpetas sueltas.
+    monkeypatch.setattr(config, "BACKUP_HOURS", 0)
+    monkeypatch.setattr(config, "BACKUP_DIR", str(tmp_path / "copias"))
+
+
 @pytest.fixture()
 def engine(monkeypatch):
+    monkeypatch.setattr(config, "PUBLIC_READ", True)
     # Base de datos en memoria, nueva para cada test.
     eng = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool

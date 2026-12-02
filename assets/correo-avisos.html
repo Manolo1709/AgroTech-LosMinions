@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avisos por correo</title>
+<style>
+  :root { --noche:#13140e; --linea:#33342b; --cal:#f4f3e8; --muted:#a3a297; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--noche); color: var(--cal); font: 14px Inter, system-ui, sans-serif; }
+  body { padding: 12px; }
+  button { min-height: 36px; padding: 0 12px; margin-right: 8px; background: transparent; color: var(--cal); border: 1px solid #f4f3e866; border-radius: 3px; cursor: pointer; font: 500 12px "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; }
+  button:hover { border-color: var(--cal); }
+  button[disabled] { opacity: .5; cursor: wait; }
+  input[type=email] { width: 100%; max-width: 24rem; min-height: 36px; padding: 0 10px; background: #1c1d15; color: var(--cal); border: 1px solid var(--linea); border-radius: 3px; font: inherit; }
+  label.check { display: flex; gap: 8px; align-items: center; margin: 12px 0; cursor: pointer; }
+  .ayuda { color: var(--muted); margin: 0 0 12px; line-height: 1.45; max-width: 46rem; }
+  #msg { min-height: 28px; padding: 8px 0; color: #e0b341; }
+</style>
+<link rel="stylesheet" href="campo-panel.css">
+</head>
+<body>
+<p class="ayuda">Si quieres, Tilth te escribe cuando un sensor se salga de rango o deje de dar señal. Es opcional y solo te llega a ti.</p>
+<div id="panel" hidden>
+  <input id="email" type="email" placeholder="tucorreo@ejemplo.com" autocomplete="email" maxlength="120">
+  <label class="check"><input id="activo" type="checkbox"> Avisarme por correo</label>
+  <button id="guardar" type="button">Guardar</button><button id="prueba" type="button">Enviar correo de prueba</button>
+  <p class="ayuda" id="servidor" hidden>El servidor de correo aún no está configurado, así que de momento no se enviará nada. Díselo al administrador.</p>
+</div>
+<div id="msg" role="status"></div>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
+  var $ = function (id) { return document.getElementById(id); };
+  var msg = $("msg"), panel = $("panel");
+  function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
+  function llamar(metodo, ruta, cuerpo) {
+    var h = { Authorization: "Bearer " + token() };
+    if (cuerpo) h["Content-Type"] = "application/json";
+    return fetch(API + "/me/correo" + ruta, { method: metodo, headers: h, body: cuerpo ? JSON.stringify(cuerpo) : undefined }).then(function (r) {
+      if (r.status === 401) throw new Error("Entra con tu usuario para activar los avisos por correo.");
+      if (!r.ok) return r.json().then(function (e) { throw new Error(typeof e.detail === "string" ? e.detail : "No se pudo hacer."); });
+      return r.json();
+    });
+  }
+  function aviso(texto, color) { msg.style.color = color || "#a3a297"; msg.textContent = texto; }
+  function pintar(d) { $("email").value = d.email; $("activo").checked = d.avisos_email; $("servidor").hidden = d.servidor_configurado; }
+  function cargar() { llamar("GET", "").then(function (d) { panel.hidden = false; pintar(d); }).catch(function (e) { aviso(e.message); }); }
+  function guardar() {
+    return llamar("PUT", "", { email: $("email").value, avisos_email: $("activo").checked }).then(function (d) { pintar(d); return d; });
+  }
+  $("guardar").addEventListener("click", function () {
+    aviso("Guardando…"); guardar().then(function (d) { aviso(d.avisos_email ? "Listo: te avisaremos en " + d.email + "." : "Guardado. No recibirás avisos por correo.", "#6cc24a"); })
+      .catch(function (e) { aviso(e.message, "#e0553c"); });
+  });
+  $("prueba").addEventListener("click", function () {
+    var b = $("prueba"); b.disabled = true; aviso("Enviando…");
+    guardar().then(function () { return llamar("POST", "/prueba"); }).then(function () { aviso("Enviado. Mira tu bandeja (y la de spam).", "#6cc24a"); })
+      .catch(function (e) { aviso(e.message, "#e0553c"); }).then(function () { b.disabled = false; });
+  });
+  cargar();
+})();
+</script>
+</body>
+</html>

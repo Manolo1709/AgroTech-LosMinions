@@ -8,13 +8,15 @@ La API REST de backend/ se monta dentro de Reflex con `api_transformer`, así
 Las pantallas leen la base de datos con las funciones de backend/services.py.
 """
 
+from pathlib import Path
+
 import reflex as rx
 from sqlmodel import Session, select
 
-from agrotech import gestion, historial, vistas
+from agrotech import avisos, ficha, gestion, historial, mapa_general, vistas
 from agrotech.estado import Panel
-from agrotech.rutas import ruta
-from backend import db
+from agrotech.rutas import LOGIN_EN_LANDING, PREFIJO, ir_a_entrar, ruta
+from backend import config, db
 from backend.api import create_api
 from backend.models import Parcel
 from backend.seed import seed
@@ -25,19 +27,51 @@ def preparar_base_de_datos() -> None:
     """Crea las tablas y, si la base está vacía, los usuarios, parcelas y sensores."""
     db.init_db()
     with Session(db.engine) as session:
-        if session.exec(select(Parcel)).first() is None:
+        if config.PUBLIC_READ and session.exec(select(Parcel)).first() is None:
             seed(session)
 
 
 preparar_base_de_datos()
 
+
+def preparar_login_local() -> None:
+    """En local no hay landing delante, así que la app sirve su propia copia de landing/entrar.html
+    (assets/entrar.html, fuera de git). Solo cambia a dónde va: a la API de `reflex run` (api_url de
+    rxconfig.py) y, después, a la portada de la app. En producción no hace nada: la sirve nginx."""
+    if PREFIJO:
+        return
+    raiz = Path(__file__).resolve().parent.parent
+    original = (raiz / "landing" / "entrar.html").read_text(encoding="utf-8")
+    api = rx.config.get_config().api_url.rstrip("/")  # donde escucha la API en local
+    viejo = "var APP='/app/',API='/api/auth/login'"
+    if viejo not in original:
+        print("Aviso: landing/entrar.html ha cambiado; revisa preparar_login_local() en agrotech/agrotech.py")
+        return
+    copia = original.replace(viejo, f"var APP='/',API='{api}/api/auth/login'")
+    destino = raiz / "assets" / "entrar.html"
+    if not destino.exists() or destino.read_text(encoding="utf-8") != copia:
+        destino.write_text(copia, encoding="utf-8")
+
+
+preparar_login_local()
+
 app = rx.App(
     api_transformer=create_api(),
-    stylesheets=[FONT_URL, "/app.css"],
+    stylesheets=[FONT_URL, "/app.css", "/campo.css"],
     head_components=[rx.el.link(rel="icon", type="image/svg+xml", href=ruta("/tilth-simbolo.svg"))],
     style={"font_family": FONT["sans"]},
 )
 app.add_page(vistas.tablero, route="/", title="Tilth · Tus parcelas", on_load=Panel.cargar)
-app.add_page(vistas.entrar, route="/entrar", title="Tilth · Entrar")
+# En producción el login es el de la landing; /app/entrar (enlaces viejos, marcadores) lleva allí
+app.add_page(
+    vistas.entrar,
+    route="/entrar",
+    title="Tilth · Entrar",
+    on_load=ir_a_entrar() if LOGIN_EN_LANDING else None,
+)
 app.add_page(gestion.pagina, route="/gestion", title="Tilth · Gestión", on_load=gestion.Gestion.cargar_gestion)
+app.add_page(ficha.pagina, route="/parcela/[parcela_id]", title="Tilth · Parcela", on_load=ficha.FichaParcela.cargar_ficha)
+app.add_page(avisos.pagina, route="/avisos", title="Tilth · Avisos", on_load=Panel.cargar)
+app.add_page(mapa_general.pagina, route="/mapa", title="Tilth · Mapa", on_load=Panel.cargar)
+app.add_page(mapa_general.pagina_3d, route="/mapa-3d", title="Tilth · Mapa 3D", on_load=Panel.cargar)
 app.add_page(historial.pagina, route="/sensor/[sensor_id]", title="Tilth · Historial", on_load=historial.Historia.cargar_historial)

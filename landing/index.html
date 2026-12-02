@@ -8,7 +8,9 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>document.documentElement.classList.add('cargando');if('scrollRestoration' in history)history.scrollRestoration='manual';</script>
+<script>/* Al volver desde la pantalla de entrar (./#hero) no hay pantalla de carga: se va directo al titular.
+   La página no se pinta hasta que el script principal la ha dejado en su sitio (#fin-vuelta) */
+if(location.hash==='#hero'){document.documentElement.classList.add('vuelta');document.write('<link rel="expect" href="#fin-vuelta" blocking="render">');}else document.documentElement.classList.add('cargando');requestAnimationFrame(function(){requestAnimationFrame(function(){document.documentElement.classList.add('logo-anda');});});if('scrollRestoration' in history)history.scrollRestoration='manual';</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&display=swap" rel="stylesheet">
@@ -335,7 +337,23 @@ html.cargando,html.cargando body{overflow:hidden}
 html:not(.cargando) .carga{opacity:0}
 html.cargando .scrollcue{visibility:hidden;pointer-events:none}
 html.cargando #solid,html.revelando #solid{opacity:1}
-html.cargando #solid path+path,html.revelando #solid path+path{fill:#13140e}
+html.cargando #solid .palabra,html.revelando #solid .palabra{fill:#13140e}
+/* Al abrir la página el logo se dibuja como en la pantalla de entrar: los surcos bajan en diagonal,
+   brota la hoja y sube la palabra. Mientras carga, un fondo liso tapa el recorte del logo para que
+   no asome el vídeo por las piezas que aún no han llegado */
+#tapaCarga{opacity:0}
+html.cargando #tapaCarga{opacity:1}
+#solid .surco{animation:logoSurco .7s cubic-bezier(.23,1,.32,1) both}
+#solid .brota{animation:logoBrota .55s cubic-bezier(.23,1,.32,1) .65s both;transform-origin:70% 70%;transform-box:fill-box}
+#solid .palabra{animation:logoSube .6s cubic-bezier(.23,1,.32,1) .5s both}
+@keyframes logoSurco{from{opacity:0;transform:translate(-9px,-9px)}}
+@keyframes logoBrota{from{opacity:0;transform:scale(.9)}}
+@keyframes logoSube{from{opacity:0;transform:translateY(14px)}}
+/* Las animaciones esperan en pausa al primer fotograma pintado; si no, en una carga lenta
+   correrían antes de que se vea nada */
+#solid .surco,#solid .brota,#solid .palabra{animation-play-state:paused}
+html.logo-anda #solid .surco,html.logo-anda #solid .brota,html.logo-anda #solid .palabra{animation-play-state:running}
+@media (prefers-reduced-motion:reduce){#solid .surco,#solid .brota,#solid .palabra{animation:none}}
 html.revelando #solid{opacity:0;transition:opacity 900ms cubic-bezier(.65,0,.35,1)}
 html.cargado .scrollcue>*{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 150ms both}
 html.cargado .scrollcue svg{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 230ms both,cue 1.6s cubic-bezier(.45,0,.55,1) 850ms infinite}
@@ -487,7 +505,37 @@ html.cargando .barra-scroll{display:none}
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
 .lenis.lenis-stopped{overflow:hidden}
+
+/* Transición entre la landing y la pantalla de entrar (View Transitions entre documentos).
+   La página nueva entra con un corte en diagonal, en el mismo ángulo que los surcos del logo,
+   y si el logo de la barra se ve, vuela hasta el logo de la página de entrar.
+   Navegadores sin soporte: cambian de página sin animación, como siempre */
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:vtQueda .6s cubic-bezier(.77,0,.175,1) both}
+::view-transition-new(root){animation:vtAra .6s cubic-bezier(.77,0,.175,1) both}
+::view-transition-group(logo-tilth){animation-duration:.6s;animation-timing-function:cubic-bezier(.77,0,.175,1)}
+@keyframes vtAra{from{clip-path:polygon(0 0,0 0,0 0)}to{clip-path:polygon(0 0,200% 0,0 200%)}}
+@keyframes vtQueda{to{opacity:.5;transform:scale(.98)}}
+@media (prefers-reduced-motion:no-preference){html:active-view-transition-type(vuelta)::view-transition-new(root){animation-name:vtAraVuelta}}
+@keyframes vtAraVuelta{from{clip-path:polygon(100% 100%,100% 100%,100% 100%)}to{clip-path:polygon(100% 100%,-100% 100%,100% -100%)}}
+@media (prefers-reduced-motion:reduce){
+  ::view-transition-old(root){animation:vtFuera .2s ease both}
+  ::view-transition-new(root){animation:vtDentro .2s ease both}
+  ::view-transition-group(logo-tilth){animation-duration:0s}
+}
+@keyframes vtFuera{to{opacity:0}}
+@keyframes vtDentro{from{opacity:0}}
 </style>
+<script>
+/* Al llegar desde la pantalla de entrar, el logo de la barra recoge el que viene volando */
+addEventListener('pagereveal',function(e){
+  if(!e.viewTransition||!document.documentElement.classList.contains('vuelta'))return;
+  e.viewTransition.types.add('vuelta');   // el barrido va al revés: de abajo a la derecha hacia arriba a la izquierda
+  var l=document.getElementById('hdrLogo');if(!l||l.classList.contains('pre'))return;
+  l.style.viewTransitionName='logo-tilth';
+  e.viewTransition.finished.finally(function(){l.style.viewTransitionName='';});
+});
+</script>
 </head>
 <body>
 <header class="hdr" id="hdr">
@@ -496,8 +544,7 @@ html.lenis,html.lenis body{height:auto}
         <a class="l" href="#nombre">El nombre</a>
         <a class="l" href="#parcela">Tu parcela en 3D</a>
         <a class="l" href="#como">Cómo funciona</a>
-    <a class="btn btn-line" href="entrar.html">Entrar<svg class="btn-i btn-i--der" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
-    <a class="btn btn-agua" href="#cierre">Ver demo<svg class="btn-i btn-i--abajo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a>
+    <a class="btn btn-agua" href="entrar.html">Entrar<svg class="btn-i btn-i--der" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
   </nav>
   <span class="prog" id="prog" aria-hidden="true"></span>
 </header>
@@ -512,7 +559,7 @@ html.lenis,html.lenis body{height:auto}
       </div>
       <div class="hv-end" id="hvEnd" aria-hidden="true"><img id="hvEndImg" src="media/hero-end.jpg" alt="" decoding="async"></div>
       <svg class="ov" id="ov" aria-hidden="true"><defs><mask id="logoMask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect x="0" y="0" width="100%" height="100%" fill="#fff"/><g id="cut" fill="#000"><path d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></g></mask></defs><rect id="dark" x="0" y="0" width="100%" height="100%" fill="#f4f3e8" mask="url(#logoMask)"/></svg>
-      <svg class="ov" id="ovSolid" aria-hidden="true"><g id="solid" opacity="0"><path fill="#6cc24a" d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path fill="#f4f3e8" d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></g></svg>
+      <svg class="ov" id="ovSolid" aria-hidden="true"><rect id="tapaCarga" x="0" y="0" width="100%" height="100%" fill="#f4f3e8"/><g id="solid" opacity="0"><path class="surco" style="animation-delay:.15s" fill="#6cc24a" d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z"/><path class="surco" style="animation-delay:.25s" fill="#6cc24a" d="M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z"/><path class="surco" style="animation-delay:.35s" fill="#6cc24a" d="M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z"/><path class="surco" style="animation-delay:.45s" fill="#6cc24a" d="M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z"/><path class="brota" fill="#6cc24a" d="M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path class="palabra" fill="#f4f3e8" d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></g></svg>
       <div class="intro-cap" id="introCap"><div class="carga" id="carga" role="progressbar" aria-label="Cargando la página" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="cargaBarra"></i></div><a class="scrollcue" id="scrollCue" href="#hero" aria-label="Baja para seguir" aria-disabled="true" tabindex="-1"><span>Desliza</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15"/><path d="M6 13l6 6 6-6"/></svg></a></div>
       <div class="shade" id="shade"></div>
       <div class="headline" id="headline">
@@ -520,7 +567,7 @@ html.lenis,html.lenis body{height:auto}
         <h1 class="giant"><span class="ln"><span>La tierra,<i class="bl" aria-hidden="true"></i></span></span><span class="ln"><span>en su punto.</span></span></h1>
         <div class="hl-row">
           <p>Sensores de suelo, clima y luz en tu parcela. Tilth te dice en tiempo real cuándo regar, cuándo esperar y cuándo algo se sale de su punto.</p>
-          <div class="ctas"><a class="btn btn-agua" href="#cierre">Ver demo<svg class="btn-i btn-i--abajo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a><a class="btn btn-line" href="#como">Cómo funciona<svg class="btn-i btn-i--abajo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a></div>
+          <div class="ctas"><a class="btn btn-agua" href="#como">Cómo funciona<svg class="btn-i btn-i--abajo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a></div>
         </div>
       </div>
     </div>
@@ -610,7 +657,7 @@ html.lenis,html.lenis body{height:auto}
   <section class="fin" id="cierre" aria-labelledby="t4">
     <div class="fin-in">
       <h2 id="t4">Tu tierra,<br>en su punto.</h2>
-      <div class="ctas"><a class="btn btn-agua" href="#top">Probar la demo<svg class="btn-i btn-i--der" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a><a class="btn btn-line" href="https://github.com/Manolo1709/AgroTech-LosMinions">Ver el código<svg class="btn-i btn-i--fuera" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg></a></div>
+      <div class="ctas"><a class="btn btn-agua" href="entrar.html">Entrar<svg class="btn-i btn-i--der" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a><a class="btn btn-line" href="https://github.com/Manolo1709/AgroTech-LosMinions">Ver el código<svg class="btn-i btn-i--fuera" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg></a></div>
     </div>
     <svg class="grabado" id="grabado" viewBox="0 0 1600 520" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Grabado de la Vega de Granada con Sierra Nevada al fondo"></svg>
     <footer><span>Equipo Los Minions · II Reto Agrotech 2026 · Granada</span><span>Código abierto · GPL v3</span></footer>
@@ -631,7 +678,9 @@ html.lenis,html.lenis body{height:auto}
   var carga={listo:false,real:0,visto:0,parte:{video:0,web:0,tierras:0,fuentes:0,tresd:0},peso:{video:.6,web:.15,tierras:.05,fuentes:.05,tresd:.15}};
   var CARGA_MIN=3000;   // la pantalla de carga dura como mínimo 3 s (contados desde que se abre la página)
   if('scrollRestoration' in history)history.scrollRestoration='manual';
-  scrollTo(0,0);raiz.classList.add('cargando');
+  var vuelta=raiz.classList.contains('vuelta');
+  if(vuelta)history.replaceState(null,'',location.pathname+location.search);   // si luego recarga, ve la carga normal
+  scrollTo(0,0);if(!vuelta)raiz.classList.add('cargando');
   function bloquear(e){if(!carga.listo)e.preventDefault();}
   addEventListener('wheel',bloquear,{passive:false});
   addEventListener('touchmove',bloquear,{passive:false});
@@ -653,6 +702,7 @@ html.lenis,html.lenis body{height:auto}
     carga.real=t;
   }
   // La barra enseña lo que va más lento: la carga real o el reloj de 3 s
+  if(vuelta)terminarCarga();
   (function pintar(){
     if(carga.listo)return;
     var obj=Math.min(carga.real>0.999?1:carga.real,Math.min(performance.now()/CARGA_MIN,1));
@@ -1645,8 +1695,14 @@ html.lenis,html.lenis body{height:auto}
 
   // barra de progreso bajo el header
   gsap.to('#prog',{scaleX:1,ease:'none',scrollTrigger:{trigger:document.body,start:'top top',end:'bottom bottom',scrub:.3}});
+
+  // Vuelta desde la pantalla de entrar: aparece ya en "La tierra, en su punto.", sin carga ni barrido
+  if(vuelta){var hv0=document.getElementById('hero');ScrollTrigger.refresh();salta(hv0.offsetTop+(hv0.offsetHeight-2*innerHeight)*0.6);
+    // las animaciones con scrub llegan ya a su sitio, sin ponerse al día delante del usuario
+    ScrollTrigger.getAll().forEach(function(st){var tw=st.getTween&&st.getTween();if(tw)tw.progress(1);});}
 })();
 </script>
+<i id="fin-vuelta" hidden></i><!-- al volver desde entrar, la página no se pinta hasta aquí: ya está en el titular -->
 <script>
 /* ================= Tilth · extras de la landing =================
    1) «Cómo funciona»: mide, compara y avisa, con una tarjeta Surco de verdad.
@@ -1841,6 +1897,14 @@ html.lenis,html.lenis body{height:auto}
     bar.addEventListener('pointerenter',despierta);bar.addEventListener('pointerleave',despierta);
   })();
 })();
+</script>
+<script>
+/* Al salir hacia la pantalla de entrar, el logo de la barra (si se ve) se lleva el nombre de la transición */
+addEventListener('pageswap',function(e){
+  if(!e.viewTransition)return;
+  var l=document.getElementById('hdrLogo');
+  if(l&&!l.classList.contains('pre'))l.style.viewTransitionName='logo-tilth';
+});
 </script>
 </body>
 </html>

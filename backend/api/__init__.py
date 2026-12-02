@@ -7,19 +7,33 @@ Se puede ejecutar sola (`uvicorn backend.main:app`) o montada dentro de
 Reflex con `rx.App(api_transformer=create_api())`.
 """
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.api import gestion, routes, ws
+from backend import config, copias as copias_bd, datos_reales
+from backend.api.copias import router as backups_router
+from backend.api import correo, datos, exportar, gestion, google, mobile, routes, usuarios, ws
 from backend.db import init_db
+from backend.notifications import worker
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    yield
+    tasks = [asyncio.create_task(worker()), asyncio.create_task(datos_reales.vigilar())]
+    if config.BACKUP_HOURS > 0:
+        tasks.append(asyncio.create_task(copias_bd.vigilar()))
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 def create_api() -> FastAPI:
@@ -32,5 +46,12 @@ def create_api() -> FastAPI:
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     app.include_router(routes.router)
     app.include_router(gestion.router)
+    app.include_router(mobile.router)
+    app.include_router(usuarios.router)
+    app.include_router(backups_router)
+    app.include_router(datos.router)
+    app.include_router(exportar.router)
+    app.include_router(correo.router)
+    app.include_router(google.router)
     app.include_router(ws.router)
     return app

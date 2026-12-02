@@ -1,0 +1,178 @@
+# AgroTech - Monitorización de parcelas
+# Copyright (C) 2026 Los Minions
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Parcelas e invernadero de ejemplo con datos reales de Open-Meteo.
+
+Open-Meteo da por hora, para cualquier punto, la temperatura y la humedad del aire
+y la humedad del suelo. Son valores de modelo (estimados), no de un sensor puesto
+en la finca; por eso la ficha lo dice en el nombre de la parcela y en la descripción
+de cada sensor. Los ids empiezan en 101 para no mezclarse con las parcelas de la maqueta.
+No se crean solas: el administrador las crea y las borra desde Gestión (o la API). Si no existen,
+la tarea de fondo no hace nada.
+"""
+
+import asyncio
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Callable, Optional
+
+import httpx
+from sqlalchemy import func
+from sqlmodel import Session, select
+
+from backend import db, mantenimiento
+from backend.cultivos import kc_de
+from backend.models import Parcel, Sensor, SensorData
+from backend.seed import posicion_sensor, rectangulo
+from backend.services import add_reading
+from simulator.model import SENSOR_PROFILES
+
+URL = "https://api.open-meteo.com/v1/forecast"
+ETIQUETA = "datos reales (Open-Meteo, estimados)"
+
+# id, nombre, superficie (ha), latitud, longitud, zona, cultivo, suelo, invernadero
+PARCELAS = [
+    (101, "Olivar de Jaén (datos reales)", 4.0, 37.7796, -3.7849, "Jaén", "olivo", "franco_arcilloso", False),
+    (102, "Regadío de la Vega (datos reales)", 2.5, 37.1500, -3.6500, "Granada", "maiz", "franco", False),
+    (103, "Subtropicales de Motril (datos reales)", 1.8, 36.7500, -3.5200, "Costa Tropical", "aguacate", "franco_arenoso", False),
+    (104, "Invernadero de El Ejido (datos reales)", 1.2, 36.7750, -2.8140, "Almería", "tomate", "arenoso", True),
+]
+
+# tipo de sensor -> (prefijo del id, variable de Open-Meteo, factor para pasar a la unidad del sensor)
+SENSORES = {
+    "temperatura": ("t", "temperature_2m", 1.0),
+    "humedad_ambiente": ("h", "relative_humidity_2m", 1.0),
+    "humedad_suelo": ("s", "soil_moisture_3_to_9cm", 100.0),  # m³/m³ -> %
+}
+
+Descarga = Callable[[float, float], dict]
+
+
+def id_sensor(pid: int, tipo: str) -> str:
+    return f"r{pid}{SENSORES[tipo][0]}"
+
+
+def crear(session: Session) -> None:
+    """Crea lo que falte de las parcelas y sensores de ejemplo (no toca lo que ya existe)."""
+    for pid, nombre, ha, lat, lon, zona, cultivo, suelo, invernadero in PARCELAS:
+        if session.get(Parcel, pid) is None:
+            session.add(
+                Parcel(
+                    id=pid, name=nombre, location=f"Datos reales de ejemplo · {zona}", zone=zona, area_ha=ha,
+                    lat=lat, lon=lon, polygon=json.dumps(rectangulo(lat, lon, ha)),
+                    crop=cultivo, soil_type=suelo, kc=kc_de(cultivo), indoor_cover=invernadero,
+                )
+            )
+    session.commit()
+    for pid, *_ in PARCELAS:
+        parcela = session.get(Parcel, pid)
+        poligono = json.loads(parcela.polygon)
+        for tipo in SENSORES:
+            sid = id_sensor(pid, tipo)
+            if session.get(Sensor, sid) is not None:
+                continue
+            perfil = SENSOR_PROFILES[tipo]
+            lat_s, lon_s = posicion_sensor(poligono, tipo)
+            session.add(
+                Sensor(
+                    id=sid, parcel_id=pid, type=tipo, unit=perfil["unit"], lat=lat_s, lon=lon_s,
+                    description=f"{perfil['description']} — {ETIQUETA}",
+                    threshold_low=perfil["low"], threshold_high=perfil["high"],
+                    range_low=perfil["range_low"], range_high=perfil["range_high"],
+                )
+            )
+    session.commit()
+
+
+def descargar(lat: float, lon: float) -> dict:
+    """Pide a Open-Meteo las últimas 48 h por hora, en UTC."""
+    r = httpx.get(
+        URL,
+        params={
+            "latitude": lat, "longitude": lon, "timezone": "UTC", "past_days": 2, "forecast_days": 1,
+            "hourly": ",".join(v for _, v, _ in SENSORES.values()),
+        },
+        timeout=15,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
+def _ultima(session: Session, sid: str) -> Optional[datetime]:
+    t = session.exec(select(SensorData.timestamp).where(SensorData.sensor_id == sid).order_by(SensorData.timestamp.desc()).limit(1)).first()
+    if t is not None and t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return t
+
+
+def actualizar(session: Session, bajar: Optional[Descarga] = None, ahora: Optional[datetime] = None) -> int:
+    """Guarda las horas nuevas de cada parcela. Devuelve cuántas lecturas se añadieron.
+
+    Si Open-Meteo falla para una parcela, se salta y se reintenta en la siguiente vuelta.
+    """
+    bajar = bajar or descargar
+    ahora = ahora or datetime.now(timezone.utc)
+    n = 0
+    for pid, _n, _ha, lat, lon, *_ in PARCELAS:
+        try:
+            horas = bajar(lat, lon)["hourly"]
+            tiempos = [datetime.fromisoformat(t).replace(tzinfo=timezone.utc) for t in horas["time"]]
+        except Exception:
+            continue
+        for tipo, (_p, variable, factor) in SENSORES.items():
+            sensor = session.get(Sensor, id_sensor(pid, tipo))
+            if sensor is None:
+                continue
+            ultima = _ultima(session, sensor.id)
+            for t, v in zip(tiempos, horas.get(variable, [])):
+                if v is None or t > ahora or (ultima is not None and t <= ultima):
+                    continue
+                add_reading(session, sensor, round(v * factor, 2), timestamp=t)
+                n += 1
+    session.commit()
+    return n
+
+
+def estado(session: Session) -> dict:
+    ids = [p[0] for p in PARCELAS]
+    existentes = [pid for pid in ids if session.get(Parcel, pid) is not None]
+    sids = [id_sensor(pid, t) for pid in existentes for t in SENSORES]
+    lecturas = session.exec(select(func.count(SensorData.id)).where(SensorData.sensor_id.in_(sids))).one() if sids else 0
+    ultima = session.exec(select(func.max(SensorData.timestamp)).where(SensorData.sensor_id.in_(sids))).one() if sids else None
+    return {
+        "creadas": bool(existentes),
+        "parcelas": [{"id": p[0], "nombre": p[1], "zona": p[5], "existe": p[0] in existentes} for p in PARCELAS],
+        "lecturas": lecturas,
+        "ultima_lectura": ultima.replace(tzinfo=timezone.utc).isoformat() if ultima else None,
+    }
+
+
+def borrar(session: Session) -> int:
+    """Quita del todo las parcelas de ejemplo: lecturas, avisos, sensores, diario, riegos y fotos."""
+    n = 0
+    for pid, *_ in PARCELAS:
+        if session.get(Parcel, pid) is None:
+            continue
+        sensors = session.exec(select(Sensor.id).where(Sensor.parcel_id == pid)).all()
+        for sensor_id in sensors:
+            mantenimiento.delete_sensor(session, sensor_id)
+        mantenimiento.delete_parcel(session, pid)
+        n += 1
+    return n
+
+
+def _vuelta() -> int:
+    with Session(db.engine) as session:
+        if session.get(Parcel, PARCELAS[0][0]) is None:
+            return 0
+        return actualizar(session)
+
+
+async def vigilar(cada_segundos: int = 3600) -> None:
+    """Tarea de fondo: cada hora trae las lecturas nuevas."""
+    while True:
+        try:
+            await asyncio.to_thread(_vuelta)
+        except Exception:
+            pass  # sin red o base ocupada: se reintenta en una hora
+        await asyncio.sleep(cada_segundos)

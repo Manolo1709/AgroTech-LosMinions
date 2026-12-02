@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa 3D de las parcelas</title>
+<link rel="stylesheet" href="maplibre/maplibre-gl.css">
+<style>
+  :root { --noche:#13140e; --panel:#1b1c15; --linea:#33342b; --cal:#f4f3e8; --muted:#a3a297; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--noche); color: var(--cal); font-family: Inter, system-ui, sans-serif; }
+  .app { display: flex; flex-direction: column; height: 100%; }
+  .barra { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; background: var(--panel); border-bottom: 1px solid var(--linea); align-items: center; }
+  button { min-height: 32px; padding: 0 12px; background: transparent; color: var(--cal); border: 1px solid #f4f3e866; border-radius: 3px; font: 500 12px "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+  button:hover { border-color: var(--cal); }
+  button[aria-pressed=true] { background: var(--cal); color: var(--noche); border-color: var(--cal); }
+  .ayuda { color: var(--muted); font-size: 12px; margin-left: auto; }
+  #mapa { flex: 1 1 auto; min-height: 240px; }
+  .pie { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 10px; background: var(--panel); border-top: 1px solid var(--linea); font: 12px "JetBrains Mono", monospace; color: var(--muted); }
+  .pie i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .aviso { position: absolute; z-index: 5; left: 50%; top: 56px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--linea); padding: 8px 14px; border-radius: 3px; font-size: 13px; display: none; }
+  .maplibregl-popup-content { color: #1c1d16; font: 13px Inter, system-ui, sans-serif; line-height: 1.45; }
+  .maplibregl-popup-content a { color: #2d6a14; font-weight: 600; }
+</style>
+<link rel="stylesheet" href="campo-panel.css">
+</head>
+<body>
+<div class="app">
+  <div class="barra">
+    <button type="button" id="satelite" aria-pressed="true">Satélite</button>
+    <button type="button" id="inclinar" aria-pressed="true">Inclinado</button>
+    <button type="button" id="girar">Girar</button>
+    <span class="ayuda">Altura = humedad del suelo · Color = estado · Dos dedos para mover, pellizca para el zoom, Mayúsculas + dos dedos para girar e inclinar</span>
+  </div>
+  <div style="position:relative;flex:1 1 auto;display:flex"><div id="mapa" style="flex:1"></div><div class="aviso" id="aviso" role="status"></div></div>
+  <div class="pie" id="pie" role="status"></div>
+</div>
+<script src="maplibre/maplibre-gl.js"></script>
+<script src="mapa-gestos.js"></script>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
+  var BASE = location.port === "3000" ? "/" : location.pathname.replace(/[^\/]*$/, "");
+  var COLORES = { ok: "#6cc24a", vigilar: "#e0b341", alerta: "#e0553c", sin_senal: "#9a8ad6", sin_datos: "#8b8a80" };
+  var TEXTOS = { ok: "Todo bien", vigilar: "A vigilar", alerta: "Alerta", sin_senal: "Sensor sin señal", sin_datos: "Sin datos" };
+  var M_POR_PUNTO = 2.5, ALTURA_SIN_DATO = 15;   // metros de altura por punto de humedad
+  var el = function (i) { return document.getElementById(i); };
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function num(v, d) { return v == null ? "—" : (+v).toLocaleString("es-ES", { maximumFractionDigits: d == null ? 1 : d }); }
+  function cab() { var h = {}; try { var t = localStorage.getItem("tilth_token"); if (t) { var v = t; try { var j = JSON.parse(t); if (typeof j === "string") v = j; } catch (e2) {} h.Authorization = "Bearer " + v; } } catch (e) {} return h; }
+  function avisa(t) { var a = el("aviso"); a.textContent = t; a.style.display = t ? "block" : "none"; }
+
+  var RASTER = {
+    sat: { type: "raster", tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, attribution: "Imágenes © Esri, Maxar, Earthstar Geographics" },
+    calles: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, maxzoom: 19, attribution: "© colaboradores de OpenStreetMap" }
+  };
+  var mapa = new maplibregl.Map({
+    container: "mapa", center: [-3.65, 36.74], zoom: 12, pitch: 60, bearing: -20, maxPitch: 80,
+    style: { version: 8, sources: { sat: RASTER.sat, calles: RASTER.calles },
+      layers: [{ id: "fondo-calles", type: "raster", source: "calles", layout: { visibility: "none" } }, { id: "fondo-sat", type: "raster", source: "sat" }] }
+  });
+  mapa.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+  TilthGestos.maplibre(mapa);
+  var cargado = false, datos = [], primera = true;
+
+  function geojson() {
+    var parcelas = [], sensores = [];
+    datos.forEach(function (p) {
+      var anillo = null;
+      if (p.polygon && p.polygon.length >= 3) anillo = p.polygon.map(function (q) { return [q[1], q[0]]; });
+      else if (p.lat != null && p.lon != null) {   // sin contorno: un cuadrado de ~60 m centrado en la posición
+        var d = 0.0003, c = [p.lon, p.lat];
+        anillo = [[c[0] - d, c[1] + d], [c[0] + d, c[1] + d], [c[0] + d, c[1] - d], [c[0] - d, c[1] - d]];
+      }
+      if (anillo) {
+        anillo = anillo.concat([anillo[0]]);
+        parcelas.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [anillo] }, properties: {
+          id: p.id, nombre: p.name, zona: p.zone, cultivo: p.crop, estado: p.state, color: COLORES[p.state] || COLORES.sin_datos,
+          humedad: p.soil_moisture, altura: p.soil_moisture != null ? Math.max(4, p.soil_moisture * M_POR_PUNTO) : ALTURA_SIN_DATO } });
+      }
+      p.sensors.forEach(function (s) {
+        if (s.lat != null && s.lon != null) sensores.push({ type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] }, properties: { id: s.id, color: s.stale ? COLORES.sin_senal : (COLORES[s.state] || COLORES.sin_datos) } });
+      });
+    });
+    return [{ type: "FeatureCollection", features: parcelas }, { type: "FeatureCollection", features: sensores }];
+  }
+
+  function pinta() {
+    var g = geojson();
+    if (!cargado) {
+      mapa.addSource("parcelas", { type: "geojson", data: g[0] });
+      mapa.addSource("sensores", { type: "geojson", data: g[1] });
+      mapa.addLayer({ id: "volumen", type: "fill-extrusion", source: "parcelas",
+        paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "altura"], "fill-extrusion-base": 0, "fill-extrusion-opacity": 0.82 } });
+      mapa.addLayer({ id: "sensores", type: "circle", source: "sensores", minzoom: 14,
+        paint: { "circle-radius": 5, "circle-color": ["get", "color"], "circle-stroke-width": 2, "circle-stroke-color": "#13140e", "circle-pitch-alignment": "map" } });
+      mapa.on("click", "volumen", function (e) {
+        var p = e.features[0].properties;
+        new maplibregl.Popup({ maxWidth: "240px" }).setLngLat(e.lngLat).setHTML(
+          "<strong>" + esc(p.nombre) + "</strong><br>" + (p.zona ? esc(p.zona) + " · " : "") + esc(p.cultivo) + "<br>" + (TEXTOS[p.estado] || "") +
+          (p.humedad != null && p.humedad !== "null" ? "<br>Humedad del suelo: " + num(p.humedad, 0) + " %" : "") +
+          '<br><a href="' + BASE + "parcela/" + p.id + '" target="_top">Ver la parcela →</a>').addTo(mapa);
+      });
+      mapa.on("mouseenter", "volumen", function () { mapa.getCanvas().style.cursor = "pointer"; });
+      mapa.on("mouseleave", "volumen", function () { mapa.getCanvas().style.cursor = ""; });
+      cargado = true;
+    } else {
+      mapa.getSource("parcelas").setData(g[0]); mapa.getSource("sensores").setData(g[1]);
+    }
+    if (primera && g[0].features.length) {
+      var b = new maplibregl.LngLatBounds();
+      g[0].features.forEach(function (f) { f.geometry.coordinates[0].forEach(function (c) { b.extend(c); }); });
+      mapa.fitBounds(b, { padding: 60, maxZoom: 16, duration: 0, pitch: 60, bearing: -20 });
+      primera = false;
+    }
+    var cuenta = {}; datos.forEach(function (p) { cuenta[p.state] = (cuenta[p.state] || 0) + 1; });
+    var h = "<span>" + datos.length + " parcelas</span>";
+    ["alerta", "sin_senal", "vigilar", "ok", "sin_datos"].forEach(function (k) { if (cuenta[k]) h += '<span><i style="background:' + COLORES[k] + '"></i>' + TEXTOS[k] + " " + cuenta[k] + "</span>"; });
+    el("pie").innerHTML = h;
+  }
+
+  function cargar() {
+    fetch(API + "/map", { headers: cab() }).then(function (r) {
+      if (r.status === 401) throw new Error("Entra con tu usuario para ver el mapa.");
+      if (!r.ok) throw new Error("No se pudo cargar el mapa (error " + r.status + ").");
+      return r.json();
+    }).then(function (d) { datos = d.parcels; avisa(""); if (cargado || mapa.loaded() || mapa.isStyleLoaded()) pinta(); else mapa.once("load", pinta); })
+      .catch(function (e) { avisa(e.message); });
+  }
+  mapa.on("error", function (e) { if (e && e.error && /WebGL|webgl/.test(String(e.error.message))) avisa("Tu navegador no puede dibujar el mapa 3D. Usa el mapa normal."); });
+
+  el("satelite").addEventListener("click", function () {
+    var on = this.getAttribute("aria-pressed") !== "true";
+    this.setAttribute("aria-pressed", on ? "true" : "false");
+    mapa.setLayoutProperty("fondo-sat", "visibility", on ? "visible" : "none");
+    mapa.setLayoutProperty("fondo-calles", "visibility", on ? "none" : "visible");
+  });
+  el("inclinar").addEventListener("click", function () {
+    var on = this.getAttribute("aria-pressed") !== "true";
+    this.setAttribute("aria-pressed", on ? "true" : "false");
+    mapa.easeTo({ pitch: on ? 60 : 0, duration: 600 });
+  });
+  el("girar").addEventListener("click", function () { mapa.easeTo({ bearing: mapa.getBearing() + 45, duration: 700 }); });
+  mapa.on("load", cargar);
+  setInterval(function () { if (cargado) cargar(); }, 60000);
+})();
+</script>
+</body>
+</html>

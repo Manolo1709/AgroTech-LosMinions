@@ -12,8 +12,9 @@ import json
 
 from sqlmodel import Session, delete, func, select
 
+from backend import fotos, limits
 from backend.cultivos import kc_de
-from backend.models import Alert, Parcel, Sensor, SensorData
+from backend.models import Alert, AlertSeen, Parcel, ParcelAccess, ParcelEvent, ParcelImage, ParcelLimit, PushDelivery, ScheduledIrrigation, Sensor, SensorData
 from backend.schemas import ParcelIn, ParcelOut, ParcelUpdate, SensorIn, SensorUpdate
 
 
@@ -36,7 +37,7 @@ def polygon_of(p: Parcel):
 
 def parcel_to_out(p: Parcel, sensor_count: int) -> ParcelOut:
     return ParcelOut(
-        id=p.id, name=p.name, location=p.location, area_ha=p.area_ha,
+        id=p.id, name=p.name, location=p.location, zone=p.zone, area_ha=p.area_ha, photo_url=p.photo_url,
         lat=p.lat, lon=p.lon, polygon=polygon_of(p), sensor_count=sensor_count,
         crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover,
     )
@@ -70,15 +71,19 @@ def _nombre_libre(session: Session, name: str, except_id: int | None = None) -> 
 # --- Parcelas ---------------------------------------------------------------
 
 
-def create_parcel(session: Session, body: ParcelIn) -> ParcelOut:
+def create_parcel(session: Session, body: ParcelIn, owner_id: int | None = None) -> ParcelOut:
     _nombre_libre(session, body.name)
     p = Parcel(
-        name=body.name.strip(), location=body.location.strip(), area_ha=body.area_ha,
+        name=body.name.strip(), location=body.location.strip(), zone=body.zone.strip(), area_ha=body.area_ha, photo_url=body.photo_url,
         lat=body.lat, lon=body.lon, polygon=json.dumps(body.polygon) if body.polygon else None,
         crop=body.crop, soil_type=body.soil_type, indoor_cover=body.indoor_cover,
         kc=body.kc if body.kc is not None else kc_de(body.crop),
     )
     session.add(p)
+    if owner_id is not None:
+        session.flush()
+        session.add(ParcelAccess(user_id=owner_id, parcel_id=p.id,
+                                 edit_parcel=True, edit_limits=True, link_sensors=True))
     session.commit()
     session.refresh(p)
     return parcel_out(session, p)
@@ -87,7 +92,7 @@ def create_parcel(session: Session, body: ParcelIn) -> ParcelOut:
 def update_parcel(session: Session, parcel_id: int, body: ParcelUpdate) -> ParcelOut:
     p = parcel_or_404(session, parcel_id)
     cambios = body.model_dump(exclude_unset=True)
-    for campo in ("name", "location"):  # no admiten null
+    for campo in ("name", "location", "zone"):  # no admiten null
         if cambios.get(campo, "") is None:
             del cambios[campo]
     for campo in ("crop", "soil_type", "kc", "indoor_cover"):  # no admiten null
@@ -97,6 +102,8 @@ def update_parcel(session: Session, parcel_id: int, body: ParcelUpdate) -> Parce
         cambios["kc"] = kc_de(cambios["crop"])  # al cambiar de cultivo, su kc típico
     if "polygon" in cambios:  # se guarda como texto JSON
         cambios["polygon"] = json.dumps(cambios["polygon"]) if cambios["polygon"] else None
+    if "zone" in cambios:
+        cambios["zone"] = cambios["zone"].strip()
     if "name" in cambios:
         _nombre_libre(session, cambios["name"], except_id=p.id)
         cambios["name"] = cambios["name"].strip()
@@ -113,8 +120,14 @@ def delete_parcel(session: Session, parcel_id: int) -> None:
     p = parcel_or_404(session, parcel_id)
     if session.exec(select(func.count(Sensor.id)).where(Sensor.parcel_id == p.id)).one():
         raise ErrorGestion(409, "La parcela tiene sensores: bórralos antes")
+    session.exec(delete(ParcelEvent).where(ParcelEvent.parcel_id == p.id))
+    session.exec(delete(ScheduledIrrigation).where(ScheduledIrrigation.parcel_id == p.id))
+    session.exec(delete(ParcelImage).where(ParcelImage.parcel_id == p.id))
+    session.exec(delete(ParcelAccess).where(ParcelAccess.parcel_id == p.id))
+    session.exec(delete(ParcelLimit).where(ParcelLimit.parcel_id == p.id))
     session.delete(p)
     session.commit()
+    fotos.borrar(parcel_id)
 
 
 # --- Sensores y umbrales -----------------------------------------------------
@@ -125,6 +138,14 @@ def create_sensor(session: Session, body: SensorIn) -> Sensor:
     if session.get(Sensor, body.id) is not None:
         raise ErrorGestion(409, "Ya existe un sensor con ese id")
     s = Sensor(**body.model_dump())
+    group = session.get(ParcelLimit, (s.parcel_id, s.type))
+    explicit = any(key in body.model_fields_set for key in limits.FIELDS)
+    if group is None:
+        group = ParcelLimit(parcel_id=s.parcel_id, sensor_type=s.type, **limits.values(s))
+        session.add(group)
+    elif not explicit:
+        limits.apply(s, limits.values(group))
+    s.limit_override = explicit and limits.values(s) != limits.values(group)
     session.add(s)
     session.commit()
     session.refresh(s)
@@ -145,8 +166,12 @@ def update_sensor(session: Session, sensor_id: str, body: SensorUpdate) -> Senso
     for lo, hi, nombre in (("threshold_low", "threshold_high", "umbrales"), ("range_low", "range_high", "rango bueno")):
         if final[lo] is not None and final[hi] is not None and final[lo] >= final[hi]:
             raise ErrorGestion(422, f"{nombre}: el mínimo debe ser menor que el máximo")
+    if ("lat" in cambios) != ("lon" in cambios):
+        raise ErrorGestion(422, "posición: envía latitud y longitud a la vez")
     for k, v in cambios.items():
         setattr(s, k, v)
+    if any(key in cambios for key in final) or "parcel_id" in cambios or "type" in cambios:
+        s.limit_override = True
     session.add(s)
     session.commit()
     session.refresh(s)
@@ -157,6 +182,9 @@ def delete_sensor(session: Session, sensor_id: str) -> None:
     """Borra el sensor con todas sus lecturas y avisos."""
     s = sensor_or_404(session, sensor_id)
     session.exec(delete(SensorData).where(SensorData.sensor_id == s.id))
+    alert_ids = select(Alert.id).where(Alert.sensor_id == s.id)
+    session.exec(delete(AlertSeen).where(AlertSeen.alert_id.in_(alert_ids)))
+    session.exec(delete(PushDelivery).where(PushDelivery.alert_id.in_(alert_ids)))
     session.exec(delete(Alert).where(Alert.sensor_id == s.id))
     session.delete(s)
     session.commit()

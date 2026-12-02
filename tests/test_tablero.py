@@ -36,7 +36,7 @@ def test_sin_lecturas_todo_sin_datos(session):
 
 
 def test_orden_y_textos_de_la_tarjeta(session):
-    for h, v in [(5.5, 40), (3, 37), (1, 34)]:
+    for h, v in [(5.5, 40), (3, 37), (0.2, 34)]:
         lectura(session, "hs001", v, h)
     lectura(session, "t001", 24.14, 0.1)
     p = datos.tablero(session)["parcelas"][0]
@@ -135,10 +135,112 @@ def test_historial_de_luz_en_klux(session):
 def test_gestion_lleva_la_posicion_al_mapa(session):
     fila = datos.gestion(session)[0]
     assert fila["tiene_posicion"] and fila["lat"] == "36.742"
-    assert fila["mapa_query"] == "lat=36.742&lon=-3.685"
+    assert fila["mapa_query"].startswith("lat=36.742&lon=-3.685&poly=")
 
 
 def test_gestion_resumen_de_cultivo(session):
     fila = datos.gestion(session)[0]
     assert fila["cultivo"] == "olivo" and fila["suelo"] == "franco_arcilloso" and fila["kc"] == "0.65"
     assert fila["resumen_cultivo"] == "Olivo · Franco arcilloso · kc 0,65"
+
+
+def test_tarjeta_sin_senal(session):
+    lectura(session, "hs001", 34, 2)
+    hs = datos.tablero(session)["parcelas"][0]["sensores"][0]
+    assert hs["estado_texto"] == "Sin señal"
+    assert hs["tendencia"] == "Sin señal hace 2 h"
+
+
+def test_tablero_con_riego(session, monkeypatch):
+    from backend import riego
+
+    riego._cache.clear()
+    riego._fallos.clear()
+    monkeypatch.setattr(
+        riego, "_descargar",
+        lambda lat, lon: [riego.DiaPrevision(fecha=f"2026-11-{25 + i}", et0_mm=3, lluvia_mm=0) for i in range(3)],
+    )
+    lectura(session, "hs001", 10, 0.1)
+    t = datos.tablero(session, con_riego=True)
+    olivar = t["parcelas"][0]
+    assert olivar["riego_titulo"].startswith("Regar hoy · ")
+    # Sin pedirlo, el tablero no consulta el tiempo.
+    assert datos.tablero(session)["parcelas"][0]["riego_titulo"] == ""
+
+
+def test_buscador_y_zonas(session):
+    from agrotech.estado import Panel
+
+    assert datos.normalizar("  Jaén  Olivar ") == "jaen  olivar"
+    t = datos.tablero(session)
+    por_nombre = {p["nombre"]: p for p in t["parcelas"]}
+    assert por_nombre["Olivar"]["zona"] == "Jaén"
+    assert "jaen" in por_nombre["Olivar"]["busqueda"] and "olivo" in por_nombre["Olivar"]["busqueda"]
+    assert "aguacate" in por_nombre["Aguacates"]["busqueda"]
+    # Lo que hace el buscador: todas las palabras deben estar.
+    def buscar(q, zona="todas"):
+        palabras = datos.normalizar(q).split()
+        return [
+            p["nombre"] for p in t["parcelas"]
+            if (zona == "todas" or p["zona"] == zona) and all(w in p["busqueda"] for w in palabras)
+        ]
+    assert buscar("jaén") == ["Olivar", "Tierra labrada"]
+    assert buscar("granada maiz") == ["Maíz"]
+    assert buscar("") == [p["nombre"] for p in t["parcelas"]]
+    assert buscar("olivo", zona="Granada") == []
+
+
+def test_ficha_de_la_parcela(session, monkeypatch):
+    from backend import riego, tiempo
+
+    riego._cache.clear(); riego._fallos.clear(); tiempo._cache.clear(); tiempo._fallos.clear()
+    monkeypatch.setattr(riego, "_descargar", lambda lat, lon: [riego.DiaPrevision(fecha="2026-12-01", et0_mm=3, lluvia_mm=0)] * 3)
+    monkeypatch.setattr(tiempo, "_pedir", lambda p: {"daily": {
+        "time": ["2026-12-01", "2026-12-02"], "weather_code": [0, 63],
+        "temperature_2m_max": [21.4, 18.0], "temperature_2m_min": [8.0, 9.6],
+        "precipitation_sum": [0.0, 6.5], "precipitation_probability_max": [3, 90],
+        "et0_fao_evapotranspiration": [3.0, 1.5]}})
+    lectura(session, "hs001", 20, 0.1)
+    f = datos.ficha(session, 1)
+    assert f["existe"] and f["nombre"] == "Olivar" and f["zona"] == "Jaén"
+    assert f["cultivo"].startswith("Olivo") and f["tiene_posicion"]
+    assert f["riego_titulo"].startswith("Regar hoy") and f["grafica"].endswith("/grafica.html?parcel=1")
+    assert [s["id"] for s in f["sensores"]] == ["hs001", "t001", "l001"]
+    assert f["hay_tiempo"] and len(f["dias"]) == 2
+    assert f["dias"][0] == {"dia": "mar 1", "icono": "sol", "descripcion": "Despejado", "maxima": "21°", "minima": "8°", "lluvia": "Sin lluvia", "prob": "3 %"}
+    assert f["dias"][1]["lluvia"] == "6,5 mm" and f["dias"][1]["descripcion"] == "Lluvia"
+
+
+def test_ficha_sin_tiempo_o_inexistente(session, monkeypatch):
+    from backend import riego, tiempo
+
+    riego._cache.clear(); riego._fallos.clear(); tiempo._cache.clear(); tiempo._fallos.clear()
+    def caido(*a, **k):
+        raise OSError("sin red")
+    monkeypatch.setattr(riego, "_descargar", caido)
+    monkeypatch.setattr(tiempo, "_pedir", caido)
+    f = datos.ficha(session, 2)
+    assert f["existe"] and not f["hay_tiempo"] and f["dias"] == []  # la ficha sale igual
+    assert datos.ficha(session, 99)["existe"] is False and datos.ficha(session, 0)["existe"] is False
+
+
+def test_los_recursos_estaticos_no_se_llaman_como_una_ruta():
+    """Reflex exporta cada ruta como <ruta>.html y pisaría un recurso con el mismo nombre (da 404 en el iframe)."""
+    import re
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent
+    rutas = set()
+    for f in (raiz / "agrotech" / "agrotech.py").read_text().splitlines():
+        m = re.search(r'route="/([^"/\[]*)', f)
+        if m and m.group(1):
+            rutas.add(m.group(1))
+    assert {"gestion", "mapa", "avisos"} <= rutas
+    # Las copias locales que genera la app (fuera de git, p. ej. assets/entrar.html) no se exportan
+    ignorados = {l.strip() for l in (raiz / ".gitignore").read_text().splitlines()}
+    choques = [
+        p.name
+        for p in (raiz / "assets").glob("*.html")
+        if p.stem in rutas and f"assets/{p.name}" not in ignorados
+    ]
+    assert choques == []

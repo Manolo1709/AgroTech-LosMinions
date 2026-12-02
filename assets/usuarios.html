@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usuarios</title>
+<style>
+  :root { --noche:#13140e; --panel:#1b1c15; --linea:#33342b; --cal:#f4f3e8; --muted:#a3a297; --ambar:#e0b341; --rojo:#e0553c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--noche); color: var(--cal); font: 14px Inter, system-ui, sans-serif; }
+  body { padding: 12px; }
+  select, input, button { min-height: 36px; background: var(--noche); color: var(--cal); border: 1px solid var(--linea); border-radius: 3px; padding: 0 10px; font: inherit; }
+  button { cursor: pointer; border-color: #f4f3e866; font: 500 12px "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; }
+  button:hover { border-color: var(--cal); }
+  form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  form input { flex: 1 1 150px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 8px 6px; border-bottom: 1px solid var(--linea); text-align: left; }
+  th { font: 500 12px "JetBrains Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  td.acc { text-align: right; white-space: nowrap; }
+  #msg { padding: 8px 0; min-height: 32px; color: var(--ambar); }
+  .ayuda { color: var(--muted); margin: 0 0 12px; line-height: 1.45; max-width: 46rem; }
+</style>
+<link rel="stylesheet" href="campo-panel.css">
+</head>
+<body>
+<p class="ayuda"><b>Administrador</b>: todo. <b>Técnico</b>: apunta datos, riegos y cierra avisos. <b>Agricultor</b>: solo consulta.</p>
+<form id="f" autocomplete="off">
+  <input name="username" placeholder="Usuario" aria-label="Usuario" required>
+  <input name="password" type="password" placeholder="Contraseña (mín. 8)" aria-label="Contraseña" minlength="8" autocomplete="new-password" required>
+  <input name="email_google" type="email" placeholder="Cuenta de Google (opcional)" aria-label="Cuenta de Google" autocomplete="off">
+  <select name="role" aria-label="Rol"><option value="agricultor">Agricultor</option><option value="tecnico">Técnico</option><option value="admin">Administrador</option></select>
+  <button type="submit">Crear usuario</button>
+</form>
+<div id="msg" role="status"></div>
+<table><thead><tr><th>Usuario</th><th>Rol</th><th>Google</th><th></th></tr></thead><tbody id="filas"></tbody></table>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
+  var ROLES = [["admin", "Administrador"], ["tecnico", "Técnico"], ["agricultor", "Agricultor"]];
+  var filas = document.getElementById("filas"), msg = document.getElementById("msg"), f = document.getElementById("f");
+  function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
+  function llamar(metodo, ruta, cuerpo) {
+    var h = { Authorization: "Bearer " + token() };
+    if (cuerpo) h["Content-Type"] = "application/json";
+    return fetch(API + ruta, { method: metodo, headers: h, body: cuerpo ? JSON.stringify(cuerpo) : undefined }).then(function (r) {
+      if (r.status === 401 || r.status === 403) throw new Error("Solo un administrador puede gestionar usuarios.");
+      if (r.ok) return r.status === 204 ? null : r.json();
+      return r.json().then(function (e) {
+        var d = e.detail; if (Array.isArray(d)) d = d.map(function (x) { return x.msg.replace(/^Value error, /, ""); }).join(" ");
+        throw new Error(d || "No se pudo hacer.");
+      });
+    });
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function cargar() {
+    llamar("GET", "/users").then(function (us) {
+      filas.innerHTML = us.map(function (u) {
+        return "<tr><td>" + esc(u.username) + '</td><td><select data-id="' + u.id + '" aria-label="Rol de ' + esc(u.username) + '">' +
+          ROLES.map(function (r) { return '<option value="' + r[0] + '"' + (r[0] === u.role ? " selected" : "") + ">" + r[1] + "</option>"; }).join("") +
+          '</select></td><td>' + (u.email_google ? esc(u.email_google) : '<span style="color:#a3a297">—</span>') + ' <button data-google="' + u.id + '" data-g="' + esc(u.email_google || "") + '" type="button">' + (u.email_google ? "Cambiar" : "Poner") + '</button></td><td class="acc"><button data-clave="' + u.id + '" type="button">Nueva clave</button> <button data-borrar="' + u.id + '" data-n="' + esc(u.username) + '" type="button">Borrar</button></td></tr>';
+      }).join("");
+    }).catch(function (e) { msg.textContent = e.message; });
+  }
+  function ok(t) { msg.style.color = "#6cc24a"; msg.textContent = t; }
+  function mal(e) { msg.style.color = "#e0553c"; msg.textContent = e.message; cargar(); }
+  f.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    llamar("POST", "/users", { username: f.username.value, password: f.password.value, role: f.role.value, email_google: f.email_google.value })
+      .then(function () { ok("Usuario creado."); f.reset(); cargar(); }).catch(mal);
+  });
+  filas.addEventListener("change", function (ev) {
+    var s = ev.target.closest("select"); if (!s) return;
+    llamar("PATCH", "/users/" + s.dataset.id, { role: s.value }).then(function () { ok("Rol cambiado."); }).catch(mal);
+  });
+  filas.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.borrar) {
+      if (!confirm("¿Borrar el usuario " + b.dataset.n + "?")) return;
+      llamar("DELETE", "/users/" + b.dataset.borrar).then(function () { ok("Usuario borrado."); cargar(); }).catch(mal);
+    } else if (b.dataset.google !== undefined) {
+      var g = prompt("Cuenta de Google con la que puede entrar (vacío para quitarla):", b.dataset.g);
+      if (g === null) return;
+      llamar("PATCH", "/users/" + b.dataset.google, { email_google: g }).then(function () { ok("Cuenta de Google guardada."); cargar(); }).catch(mal);
+    } else if (b.dataset.clave) {
+      var c = prompt("Nueva contraseña (mínimo 8 caracteres):");
+      if (!c) return;
+      llamar("PATCH", "/users/" + b.dataset.clave, { password: c }).then(function () { ok("Contraseña cambiada."); }).catch(mal);
+    }
+  });
+  cargar();
+})();
+</script>
+</body>
+</html>

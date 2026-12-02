@@ -40,8 +40,20 @@ def reader(
     return current_user(creds, session)
 
 
+def writer(user: User = Depends(current_user)) -> User:
+    """Quien puede apuntar datos o cerrar avisos: admin y técnico; el agricultor solo consulta."""
+    if user.role not in ("admin", "tecnico"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Tu usuario solo puede consultar")
+    return user
+
+
 def admin_only(user: User = Depends(current_user)) -> User:
     """Solo el rol admin puede gestionar parcelas, sensores y umbrales."""
     if user.role != "admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo el administrador puede hacer esto")
+    return user
+
+def writer(user: User = Depends(current_user)) -> User:
+    if user.role not in ("admin", "tecnico"):
+        raise HTTPException(403, "Esta cuenta es de solo lectura para esta accion")
     return user

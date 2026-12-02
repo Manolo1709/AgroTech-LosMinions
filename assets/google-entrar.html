@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuar con Google</title>
+<style>
+  html, body { margin: 0; background: transparent; color: #f4f3e8; font: 14px Inter, system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0; color-scheme: dark; }
+  #msg { min-height: 18px; color: #e0553c; text-align: center; }
+</style>
+</head>
+<body>
+<div id="boton"></div>
+<div id="msg" role="status"></div>
+<script>
+(function () {
+  var API = location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api";
+  var msg = document.getElementById("msg");
+  function entrar(resp) {
+    msg.style.color = "#a3a297"; msg.textContent = "Entrando…";
+    fetch(API + "/auth/google", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential: resp.credential }) })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo entrar."); return d; }); })
+      .then(function (d) {
+        localStorage.setItem("tilth_token", d.access_token);
+        window.top.location.href = location.pathname.replace(/[^/]*$/, "");
+      })
+      .catch(function (e) { msg.style.color = "#e0553c"; msg.textContent = e.message; });
+  }
+  fetch(API + "/auth/google/config").then(function (r) { return r.json(); }).then(function (c) {
+    if (!c.client_id) return; // sin configurar: no se muestra nada
+    var s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+    s.onload = function () {
+      google.accounts.id.initialize({ client_id: c.client_id, callback: entrar });
+      google.accounts.id.renderButton(document.getElementById("boton"), { theme: "filled_black", size: "large", text: "continue_with", locale: "es", width: 300 });
+    };
+    document.head.appendChild(s);
+  }).catch(function () {});
+})();
+</script>
+</body>
+</html>

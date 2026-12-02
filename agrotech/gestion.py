@@ -16,11 +16,23 @@ from sqlmodel import Session
 from agrotech import datos
 from agrotech.estado import Panel
 from backend import db, mantenimiento as m
+from backend.access import token_user
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import Sensor
+from simulator.model import SENSOR_PROFILES
+from sqlmodel import select
 from backend.schemas import ParcelIn, ParcelUpdate, SensorIn, SensorUpdate
-from agrotech.rutas import ruta
-from marca.tokens import COLOR, FONT, RADIUS, boton_primario, boton_secundario, tarjeta
+from agrotech.rutas import enlace_entrar, ir_a_entrar, ruta
+from agrotech import ui
+from agrotech.ui import COLOR, FONT, RADIUS, boton_primario, boton_secundario, tarjeta
+
+
+PREFIJOS = {"temperatura": "t", "humedad_suelo": "hs", "luminosidad": "l", "humedad_ambiente": "ha"}
+TIPOS = {"humedad_suelo": "Humedad del suelo", "temperatura": "Temperatura", "humedad_ambiente": "Humedad del aire", "luminosidad": "Luminosidad"}
+
+
+def _texto_num(v) -> str:
+    return "" if v is None else f"{v:g}"
 
 
 def _numero(texto: str, nombre: str):
@@ -59,10 +71,94 @@ def _mensaje(e: ValidationError) -> str:
     return f"{campo}: {texto}" if campo else texto
 
 
+FILA_VACIA: datos.FilaParcela = {
+    "id": 0, "nombre": "", "ilustracion": "", "ubicacion": "", "zona": "", "area": "", "lat": "", "lon": "", "polygon": "",
+    "mapa_query": "", "tiene_posicion": False, "cultivo": "", "suelo": "", "kc": "", "invernadero": False,
+    "resumen_cultivo": "", "n_sensores": 0, "sensores": [],
+}
+
+
 class Gestion(Panel):
     filas: list[datos.FilaParcela] = []
     mensaje: str = ""
     es_error: bool = False
+    # Qué se ve: la lista de parcelas, el asistente para añadir una o la edición de una
+    vista: str = "lista"  # "lista" | "nueva" | "editar"
+    pestana: str = "parcelas"  # "parcelas" | "sistema"
+    paso: int = 1
+    borrador: dict[str, str] = {}
+    editando: int = 0
+
+    @rx.var
+    def parcela_editada(self) -> datos.FilaParcela:
+        return next((f for f in self.filas if f["id"] == self.editando), FILA_VACIA)
+
+    @rx.event
+    def ver_pestana(self, pestana: str):
+        self.pestana = pestana
+        self.vista = "lista"
+
+    @rx.event
+    def ver_lista(self):
+        self.vista = "lista"
+        self._avisar("")
+
+    @rx.event
+    def nueva(self):
+        self.vista, self.paso, self.borrador = "nueva", 1, {}
+        self._avisar("")
+
+    @rx.event
+    def editar(self, parcela_id: int):
+        self.vista, self.editando = "editar", parcela_id
+        self._avisar("")
+
+    @rx.event
+    def paso_siguiente(self, f: dict):
+        self.borrador = {**self.borrador, **{k: str(v) for k, v in f.items()}}
+        if self.paso == 1 and not self.borrador.get("nombre", "").strip():
+            return self._avisar("Ponle un nombre a la parcela", True)
+        self._avisar("")
+        self.paso = min(3, self.paso + 1)
+
+    @rx.event
+    def paso_anterior(self):
+        self.paso = max(1, self.paso - 1)
+        self._avisar("")
+
+    @rx.event
+    def terminar_asistente(self, f: dict):
+        self.borrador = {**self.borrador, **{k: str(v) for k, v in f.items()}}
+        antes = len(self.filas)
+        resultado = self._crear_parcela(self.borrador)
+        if not self.es_error:
+            # Recién creada: se abre su edición, que es donde se le añaden los sensores
+            self.vista = "lista"
+            if len(self.filas) > antes:
+                self.vista, self.editando = "editar", max(f["id"] for f in self.filas)
+                self._avisar("Parcela creada. Ahora añádele sus sensores.")
+        return resultado
+
+    @rx.event
+    def anadir_sensor(self, f: dict):
+        """Añadir un sensor eligiendo solo el tipo: el id, la unidad y los límites salen solos."""
+        tipo = str(f.get("tipo", ""))
+        perfil = SENSOR_PROFILES.get(tipo)
+        if perfil is None:
+            return self._avisar("Elige qué mide el sensor", True)
+        prefijo = PREFIJOS.get(tipo, tipo[:2])
+        with Session(db.engine) as session:
+            usados = {s.id for s in session.exec(select(Sensor)).all()}
+        n = 1
+        while f"{prefijo}{n:03d}" in usados:
+            n += 1
+        bajo, alto = f.get("rango_bajo", ""), f.get("rango_alto", "")
+        return self._crear_sensor({
+            "id": f"{prefijo}{n:03d}", "parcela": str(self.editando), "tipo": tipo, "unidad": perfil["unit"],
+            "umbral_bajo": _texto_num(perfil["low"]), "umbral_alto": _texto_num(perfil["high"]),
+            "rango_bajo": bajo if str(bajo).strip() else _texto_num(perfil["range_low"]),
+            "rango_alto": alto if str(alto).strip() else _texto_num(perfil["range_high"]),
+        })
 
     def _avisar(self, texto: str, error: bool = False):
         self.mensaje = texto
@@ -70,12 +166,13 @@ class Gestion(Panel):
 
     def _recargar_filas(self):
         with Session(db.engine) as session:
-            self.filas = datos.gestion(session)
+            user = token_user(session, self.token)
+            self.filas = datos.gestion(session) if user and user.role == "admin" else []
 
     def _ejecutar(self, hacer, ok: str):
         """Lanza una operación de mantenimiento y deja el aviso con el resultado."""
         if not self.es_admin:
-            return rx.redirect("/entrar")
+            return ir_a_entrar("/gestion")
         try:
             with Session(db.engine) as session:
                 hacer(session)
@@ -92,16 +189,21 @@ class Gestion(Panel):
     @rx.event
     def cargar_gestion(self):
         self._avisar("")
+        self.vista, self.pestana = "lista", "parcelas"
         self._recargar_filas()
 
     @rx.event
     def crear_parcela(self, f: dict):
+        return self._crear_parcela(f)
+
+    def _crear_parcela(self, f: dict):
         def hacer(s):
             m.create_parcel(
                 s,
                 ParcelIn(
                     name=f.get("nombre", ""),
                     location=f.get("ubicacion", ""),
+                    zone=str(f.get("zona") or ""),
                     area_ha=_numero(f.get("area", ""), "Hectáreas"),
                     lat=_numero(f.get("lat", ""), "Latitud"),
                     lon=_numero(f.get("lon", ""), "Longitud"),
@@ -124,6 +226,7 @@ class Gestion(Panel):
                 s,
                 parcela_id,
                 ParcelUpdate(
+                    zone=str(f.get("zona") or ""),
                     crop=str(f.get("cultivo") or "") or None,
                     soil_type=str(f.get("suelo") or "") or None,
                     kc=_numero(f.get("kc", ""), "kc"),
@@ -153,10 +256,14 @@ class Gestion(Panel):
 
     @rx.event
     def borrar_parcela(self, parcela_id: int):
+        self.vista = "lista"
         return self._ejecutar(lambda s: m.delete_parcel(s, parcela_id), "Parcela borrada")
 
     @rx.event
     def crear_sensor(self, f: dict):
+        return self._crear_sensor(f)
+
+    def _crear_sensor(self, f: dict):
         def hacer(s):
             m.create_sensor(
                 s,
@@ -200,11 +307,9 @@ class Gestion(Panel):
 # --- Piezas -----------------------------------------------------------------
 
 _etiqueta = {
-    "font_family": FONT["mono"],
+    "font_family": FONT["acento"],
     "font_weight": "500",
-    "font_size": "0.75rem",
-    "letter_spacing": "0.08em",
-    "text_transform": "uppercase",
+    "font_size": "0.875rem",
     "color": COLOR["bruma_muted"],
 }
 _input = {
@@ -213,14 +318,14 @@ _input = {
     "padding": "0 0.75rem",
     "background": COLOR["noche"],
     "color": COLOR["bruma"],
-    "border": f"1px solid {COLOR['linea']}",
+    "border": "1px solid var(--linea-fuerte)",
     "border_radius": RADIUS["base"],
     "font_size": "1rem",
     "width": "100%",
-    "_focus": {"border_color": COLOR["bruma"]},
+    "_focus": {"border_color": "var(--bosque)", "outline": "none", "box_shadow": "0 0 0 3px #263b2c22"},
 }
-_boton_peligro = {**boton_secundario, "min_height": "36px", "padding": "0.6rem 0.9rem", "color": COLOR["alert"], "border": f"1px solid {COLOR['alert']}"}
-_boton_pequeno = {**boton_secundario, "min_height": "36px", "padding": "0.6rem 0.9rem", "font_size": "0.75rem"}
+_boton_peligro = {**boton_secundario, "min_height": "40px", "padding": "0 0.9rem", "color": COLOR["alert"], "border": f"1px solid {COLOR['alert']}"}
+_boton_pequeno = {**boton_secundario, "min_height": "40px", "padding": "0 0.9rem", "font_size": "0.9375rem"}
 
 
 def _campo(nombre: str, rotulo: str, valor="", ancho: str = "100%", requerido: bool = False) -> rx.Component:
@@ -342,7 +447,7 @@ def _mapa(consulta="") -> rx.Component:
     """Mapa para marcar la parcela. Escribe lat, lon, polygon y area en los campos de su formulario."""
     return rx.box(
         rx.el.iframe(
-            src=ruta("/mapa.html?") + consulta,
+            src=ruta("/editor-contorno.html?") + consulta,
             title="Mapa para marcar la parcela",
             loading="lazy",
             style={"width": "100%", "height": "100%", "border": "0", "border_radius": RADIUS["base"]},
@@ -386,10 +491,11 @@ _OPCIONES_CULTIVO = {k: v[0] for k, v in CULTIVOS.items()}
 
 def _cultivo_parcela(p: datos.FilaParcela) -> rx.Component:
     return rx.el.details(
-        rx.el.summary("Cultivo y suelo", style={**_etiqueta, "cursor": "pointer", "padding": "0.5rem 0"}),
+        rx.el.summary("Zona, cultivo y suelo", style={**_etiqueta, "cursor": "pointer", "padding": "0.5rem 0"}),
         rx.form(
             rx.el.input(name="id", type="hidden", value=p["id"].to_string()),
             rx.flex(
+                _campo("zona", "Zona (p. ej. Granada)", p["zona"], "12rem"),
                 _selector("cultivo", "Cultivo", _OPCIONES_CULTIVO, p["cultivo"]),
                 _selector("suelo", "Tipo de suelo", SUELOS, p["suelo"]),
                 _campo("kc", "kc (coef. de cultivo)", p["kc"], "9rem"),
@@ -448,6 +554,7 @@ def _nueva_parcela() -> rx.Component:
         rx.flex(
             _campo("nombre", "Nombre", requerido=True, ancho="14rem"),
             _campo("ubicacion", "Ubicación (texto)", ancho="16rem"),
+            _campo("zona", "Zona (p. ej. Granada)", ancho="12rem"),
             _campo("area", "Hectáreas", ancho="8rem"),
             _selector("cultivo", "Cultivo", _OPCIONES_CULTIVO, "aguacate"),
             _selector("suelo", "Tipo de suelo", SUELOS, "franco_arenoso"),
@@ -467,48 +574,269 @@ def _nueva_parcela() -> rx.Component:
     )
 
 
-def pagina() -> rx.Component:
-    from agrotech.vistas import MARGEN, cabecera, titulo_pantalla
+# --- Pantalla nueva: lista, asistente y edición -----------------------------------------------
 
-    return rx.box(
-        cabecera(),
-        rx.cond(
-            Gestion.es_admin,
-            rx.vstack(
-                rx.text("02 · Gestión", style=_etiqueta),
-                rx.heading("Parcelas y sensores.", style=titulo_pantalla),
-                rx.text(
-                    "«Alerta» es donde salta un aviso. «Tempero» es el rango bueno: fuera de él, pero sin pasar la alerta, la tarjeta pide vigilar. Deja un campo vacío para quitar ese límite.",
-                    style={"color": COLOR["bruma_muted"], "max_width": "44rem"},
-                ),
-                rx.cond(
-                    Gestion.mensaje != "",
-                    rx.text(
-                        Gestion.mensaje,
-                        role="status",
-                        style={"padding": "0.75rem 1rem", "border": f"1px solid {COLOR['linea']}", "border_radius": RADIUS["base"], "background": COLOR["panel_2"]},
-                        color=rx.cond(Gestion.es_error, COLOR["alert"], COLOR["ok"]),
-                    ),
-                    rx.fragment(),
-                ),
-                _nueva_parcela(),
-                rx.box(rx.foreach(Gestion.filas, _bloque_parcela), width="100%"),
-                spacing="4",
-                align="start",
-                margin_top="3rem",
-                padding_x=MARGEN,
-                padding_bottom="4rem",
-                max_width="96rem",
-                margin_x="auto",
+
+def _aviso() -> rx.Component:
+    return rx.cond(
+        Gestion.mensaje != "",
+        rx.el.p(rx.cond(Gestion.es_error, ui.icono("alerta"), ui.icono("ok")), Gestion.mensaje, role="status",
+                class_name=rx.cond(Gestion.es_error, "aviso-gestion e-alerta", "aviso-gestion e-ok")),
+        rx.fragment(),
+    )
+
+
+def _pestanas() -> rx.Component:
+    return rx.el.nav(
+        rx.el.button("Parcelas", on_click=Gestion.ver_pestana("parcelas"), type="button", class_name="segmento",
+                     aria_current=rx.cond(Gestion.pestana == "parcelas", "page", None)),
+        rx.el.button("Usuarios y sistema", on_click=Gestion.ver_pestana("sistema"), type="button", class_name="segmento",
+                     aria_current=rx.cond(Gestion.pestana == "sistema", "page", None)),
+        class_name="segmentos",
+        aria_label="Apartados de gestión",
+    )
+
+
+def _fila_gestion(p: datos.FilaParcela) -> rx.Component:
+    return rx.el.li(
+        rx.el.button(
+            rx.el.span(class_name="g-foto", style={"background_image": "url('" + p["ilustracion"] + "')"}),
+            rx.el.span(
+                rx.el.span(p["nombre"], class_name="g-nombre"),
+                rx.el.span(rx.cond(p["zona"] != "", p["zona"] + " · ", ""), p["resumen_cultivo"], class_name="pequeno"),
+                class_name="g-txt",
             ),
-            rx.vstack(
-                rx.heading("Solo para el administrador.", style=titulo_pantalla),
-                rx.link(rx.button("Entrar", style=boton_primario), href="/entrar", underline="none"),
-                spacing="5",
-                align="start",
-                margin_top="3rem",
-                padding_x=MARGEN,
+            rx.el.span(p["n_sensores"].to_string(), rx.cond(p["n_sensores"] == 1, " sensor", " sensores"), class_name="g-chip"),
+            rx.cond(p["tiene_posicion"], rx.fragment(), rx.el.span("Sin ubicar", class_name="g-chip g-chip-aviso")),
+            ui.icono("chevron"),
+            on_click=Gestion.editar(p["id"]),
+            type="button",
+            class_name="g-fila",
+        )
+    )
+
+
+def _lista() -> rx.Component:
+    return rx.fragment(
+        rx.el.div(
+            rx.el.h2("Tus parcelas", class_name="h2"),
+            rx.el.button(ui.icono("flecha"), "Añadir parcela", on_click=Gestion.nueva, type="button", class_name="btn btn-lleno"),
+            class_name="seccion-cab",
+            style={"align_items": "center"},
+        ),
+        rx.cond(
+            Gestion.filas.length() > 0,
+            rx.el.ul(rx.foreach(Gestion.filas, _fila_gestion), class_name="g-lista"),
+            rx.el.div("Todavía no hay parcelas. Empieza añadiendo la primera.", class_name="vacio"),
+        ),
+    )
+
+
+def _campo_g(nombre: str, rotulo: str, valor="", ayuda: str = "", requerido: bool = False, tipo: str = "text", modo: str = "text") -> rx.Component:
+    return rx.el.label(
+        rx.el.span(rotulo, class_name="g-rotulo"),
+        rx.el.input(name=nombre, default_value=valor, required=requerido, type=tipo, input_mode=modo, class_name="g-input"),
+        rx.el.span(ayuda, class_name="g-ayuda") if ayuda else rx.fragment(),
+        class_name="g-campo",
+    )
+
+
+def _select_g(nombre: str, rotulo: str, opciones: dict, valor="") -> rx.Component:
+    return rx.el.label(
+        rx.el.span(rotulo, class_name="g-rotulo"),
+        rx.el.select(*[rx.el.option(t, value=k) for k, t in opciones.items()], name=nombre, default_value=valor, class_name="g-input"),
+        class_name="g-campo",
+    )
+
+
+def _casilla_g(nombre: str, rotulo: str, marcada=False) -> rx.Component:
+    return rx.el.label(rx.el.input(type="checkbox", name=nombre, default_checked=marcada), rx.el.span(rotulo), class_name="g-casilla")
+
+
+def _pasos() -> rx.Component:
+    def punto(n: int, nombre: str):
+        return rx.el.li(rx.el.span(str(n), class_name="g-paso-num"), rx.el.span(nombre),
+                        class_name=rx.cond(Gestion.paso == n, "g-paso actual", rx.cond(Gestion.paso > n, "g-paso hecho", "g-paso")))
+    return rx.el.ol(punto(1, "Nombre"), punto(2, "En el mapa"), punto(3, "Cultivo"), class_name="g-pasos", aria_label="Pasos")
+
+
+def _asistente() -> rx.Component:
+    volver = rx.el.button(ui.icono("flecha"), "Volver", on_click=Gestion.paso_anterior, type="button", class_name="btn btn-texto atras-btn")
+    return rx.fragment(
+        rx.el.button(ui.icono("flecha"), "Todas las parcelas", on_click=Gestion.ver_lista, type="button", class_name="enlace atras"),
+        rx.el.h2("Añadir parcela", class_name="h1", style={"margin_bottom": "16px"}),
+        _pasos(),
+        _aviso(),
+        rx.match(
+            Gestion.paso,
+            (1, rx.form(
+                _campo_g("nombre", "¿Cómo se llama?", Gestion.borrador.get("nombre", ""), "Por ejemplo: Olivar de la cuesta", requerido=True),
+                _campo_g("ubicacion", "¿Dónde está?", Gestion.borrador.get("ubicacion", ""), "El pueblo o el paraje"),
+                _campo_g("zona", "Zona", Gestion.borrador.get("zona", ""), "Para agrupar parcelas (Costa Tropical, Granada…)"),
+                rx.el.div(rx.el.button("Siguiente", ui.icono("flecha"), type="submit", class_name="btn btn-lleno"), class_name="g-acciones"),
+                on_submit=Gestion.paso_siguiente, reset_on_submit=False, class_name="g-tarjeta",
+            )),
+            (2, rx.form(
+                rx.el.p("Pincha en el mapa para marcar las esquinas de la parcela: con tres o más se dibuja el contorno y se calculan las hectáreas. Puedes saltarte este paso.", class_name="tenue"),
+                _campos_mapa(),
+                rx.el.div(rx.el.iframe(src=ruta("/editor-contorno.html"), title="Mapa para marcar la parcela"), class_name="marco", style={"height": "26rem"}),
+                _campo_g("area", "Hectáreas", Gestion.borrador.get("area", ""), "Se rellena solo al dibujar el contorno", modo="decimal"),
+                rx.el.div(volver, rx.el.button("Siguiente", ui.icono("flecha"), type="submit", class_name="btn btn-lleno"), class_name="g-acciones"),
+                on_submit=Gestion.paso_siguiente, reset_on_submit=False, class_name="g-tarjeta",
+            )),
+            rx.form(
+                _select_g("cultivo", "¿Qué hay plantado?", _OPCIONES_CULTIVO, Gestion.borrador.get("cultivo", "aguacate")),
+                _select_g("suelo", "Tipo de suelo", SUELOS, Gestion.borrador.get("suelo", "franco_arenoso")),
+                _casilla_g("invernadero", "Está en invernadero"),
+                rx.el.details(rx.el.summary("Opciones avanzadas", class_name="g-avanzado"),
+                              _campo_g("kc", "Coeficiente de cultivo (kc)", "", "Déjalo vacío para usar el típico del cultivo", modo="decimal")),
+                rx.el.div(volver, rx.el.button(ui.icono("ok"), "Crear parcela", type="submit", class_name="btn btn-lleno"), class_name="g-acciones"),
+                on_submit=Gestion.terminar_asistente, reset_on_submit=False, class_name="g-tarjeta",
             ),
         ),
-        min_height="100vh",
+    )
+
+
+def _sensor_g(s: datos.FilaSensor) -> rx.Component:
+    return rx.form(
+        rx.el.input(name="id", type="hidden", value=s["id"]),
+        rx.el.div(
+            rx.el.div(rx.el.h3(s["nombre"], class_name="h3"), rx.el.p("Sensor ", s["id"], class_name="pequeno")),
+            _confirmar("Quitar", "¿Quitar el sensor " + s["id"] + "?", "Se borran también todas sus lecturas y avisos. No se puede deshacer.",
+                       Gestion.borrar_sensor(s["id"])),
+            class_name="g-sensor-cab",
+        ),
+        rx.el.div(
+            rx.el.span("Rango ideal", class_name="g-rotulo"),
+            rx.el.div(
+                rx.el.span("de", class_name="tenue"),
+                rx.el.input(name="rango_bajo", default_value=s["rango_bajo"], input_mode="decimal", class_name="g-input g-num", aria_label="Rango ideal, desde"),
+                rx.el.span("a", class_name="tenue"),
+                rx.el.input(name="rango_alto", default_value=s["rango_alto"], input_mode="decimal", class_name="g-input g-num", aria_label="Rango ideal, hasta"),
+                rx.el.span(s["unidad"], class_name="tenue"),
+                class_name="g-rango",
+            ),
+            rx.el.span("Fuera de este rango, la tarjeta pide vigilar.", class_name="g-ayuda"),
+            class_name="g-campo",
+        ),
+        rx.el.details(
+            rx.el.summary("Opciones avanzadas", class_name="g-avanzado"),
+            rx.el.div(
+                rx.el.span("Avisar si baja de", class_name="tenue"),
+                rx.el.input(name="umbral_bajo", default_value=s["umbral_bajo"], input_mode="decimal", class_name="g-input g-num", aria_label="Avisar si baja de"),
+                rx.el.span("o sube de", class_name="tenue"),
+                rx.el.input(name="umbral_alto", default_value=s["umbral_alto"], input_mode="decimal", class_name="g-input g-num", aria_label="Avisar si sube de"),
+                rx.el.span(s["unidad"], class_name="tenue"),
+                class_name="g-rango",
+            ),
+            rx.el.span("Deja un campo vacío para no avisar por ese lado.", class_name="g-ayuda"),
+        ),
+        rx.el.div(rx.el.button("Guardar", type="submit", class_name="btn btn-borde btn-peq"), class_name="g-acciones"),
+        on_submit=Gestion.guardar_sensor,
+        reset_on_submit=False,
+        class_name="g-tarjeta g-sensor",
+    )
+
+
+def _editar() -> rx.Component:
+    p = Gestion.parcela_editada
+    return rx.fragment(
+        rx.el.button(ui.icono("flecha"), "Todas las parcelas", on_click=Gestion.ver_lista, type="button", class_name="enlace atras"),
+        rx.el.h2(p["nombre"], class_name="h1"),
+        rx.el.p(rx.cond(p["zona"] != "", p["zona"] + " · ", ""), p["resumen_cultivo"], class_name="tenue", style={"margin": "6px 0 16px"}),
+        _aviso(),
+        rx.el.section(
+            rx.el.h3("Sensores", class_name="h2"),
+            rx.cond(p["sensores"].length() > 0, rx.el.div(rx.foreach(p["sensores"], _sensor_g), class_name="g-sensores"), rx.fragment()),
+            rx.form(
+                rx.el.span("Añadir un sensor", class_name="g-rotulo"),
+                rx.el.div(
+                    rx.el.select(*[rx.el.option(t, value=k) for k, t in TIPOS.items()], name="tipo", class_name="g-input", aria_label="Qué mide"),
+                    rx.el.button("Añadir", type="submit", class_name="btn btn-lleno btn-peq"),
+                    class_name="g-rango",
+                ),
+                rx.el.span("El código, la unidad y los límites se ponen solos; luego puedes ajustar el rango.", class_name="g-ayuda"),
+                on_submit=Gestion.anadir_sensor, reset_on_submit=False, class_name="g-tarjeta g-campo",
+            ),
+            class_name="seccion", style={"margin_top": "8px"},
+        ),
+        rx.el.section(
+            rx.el.h3("Cultivo", class_name="h2"),
+            rx.form(
+                rx.el.input(name="id", type="hidden", value=p["id"].to_string()),
+                rx.el.div(
+                    _select_g("cultivo", "Qué hay plantado", _OPCIONES_CULTIVO, p["cultivo"]),
+                    _select_g("suelo", "Tipo de suelo", SUELOS, p["suelo"]),
+                    _campo_g("zona", "Zona", p["zona"]),
+                    class_name="g-columnas",
+                ),
+                _casilla_g("invernadero", "Está en invernadero", p["invernadero"]),
+                rx.el.details(rx.el.summary("Opciones avanzadas", class_name="g-avanzado"),
+                              _campo_g("kc", "Coeficiente de cultivo (kc)", p["kc"], "Vacío = el típico del cultivo", modo="decimal")),
+                rx.el.div(rx.el.button("Guardar", type="submit", class_name="btn btn-borde btn-peq"), class_name="g-acciones"),
+                on_submit=Gestion.guardar_cultivo, reset_on_submit=False, class_name="g-tarjeta",
+            ),
+            class_name="seccion",
+        ),
+        rx.el.section(
+            rx.el.h3("En el mapa", class_name="h2"),
+            rx.form(
+                rx.el.input(name="id", type="hidden", value=p["id"].to_string()),
+                _campos_mapa(p["lat"], p["lon"], p["polygon"]),
+                rx.el.div(rx.el.iframe(src=ruta("/editor-contorno.html?") + p["mapa_query"], title="Mapa para marcar la parcela", loading="lazy"),
+                          class_name="marco", style={"height": "24rem"}),
+                rx.el.div(_campo_g("area", "Hectáreas", p["area"], modo="decimal"),
+                          rx.el.button("Guardar ubicación", type="submit", class_name="btn btn-borde btn-peq"),
+                          class_name="g-rango", style={"align_items": "flex-end"}),
+                on_submit=Gestion.guardar_ubicacion, reset_on_submit=False, class_name="g-tarjeta",
+            ),
+            class_name="seccion",
+        ),
+        rx.el.section(
+            rx.el.h3("Borrar la parcela", class_name="h2"),
+            rx.cond(
+                p["n_sensores"] == 0,
+                rx.el.div(rx.el.p("Se borra con su diario y sus riegos. No se puede deshacer.", class_name="tenue"),
+                          _confirmar("Borrar parcela", "¿Borrar " + p["nombre"] + "?", "No se puede deshacer.", Gestion.borrar_parcela(p["id"])),
+                          class_name="g-tarjeta g-peligro"),
+                rx.el.p("Para borrarla, quita antes sus sensores.", class_name="tenue"),
+            ),
+            class_name="seccion",
+        ),
+    )
+
+
+def _sistema() -> rx.Component:
+    def marco(titulo: str, texto: str, src: str, alto: str):
+        return rx.el.section(
+            rx.el.h2(titulo, class_name="h2"), rx.el.p(texto, class_name="tenue"),
+            rx.el.div(rx.el.iframe(src=ruta(src), title=titulo, loading="lazy"), class_name="marco", style={"height": alto}),
+            class_name="seccion", style={"margin_top": "24px"},
+        )
+    return rx.fragment(
+        marco("Usuarios", "Quién entra y qué puede hacer.", "/usuarios.html", "min(30rem, 80vh)"),
+        marco("Copias de seguridad", "Por si algo sale mal.", "/copias.html", "min(22rem, 80vh)"),
+        marco("Datos reales de ejemplo", "Parcelas de prueba con datos de Open-Meteo, fáciles de borrar.", "/datos-reales.html", "min(24rem, 80vh)"),
+    )
+
+
+def pagina() -> rx.Component:
+    return ui.pagina(
+        "gestion",
+        rx.cond(
+            Gestion.es_admin,
+            rx.fragment(
+                ui.cabecera_pagina("Gestión", "Parcelas, sensores y usuarios", _pestanas()),
+                rx.cond(
+                    Gestion.pestana == "sistema",
+                    _sistema(),
+                    rx.match(Gestion.vista, ("nueva", _asistente()), ("editar", _editar()), rx.fragment(_aviso(), _lista())),
+                ),
+            ),
+            rx.el.div(
+                rx.el.p("Esta parte es solo para quien administra Tilth.", class_name="h3"),
+                enlace_entrar(rx.el.span(ui.icono("entrar"), "Entrar", class_name="btn btn-lleno"), siguiente="/gestion"),
+                class_name="vacio",
+            ),
+        ),
     )

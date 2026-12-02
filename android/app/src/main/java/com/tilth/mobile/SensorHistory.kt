@@ -1,0 +1,130 @@
+
+package com.tilth.mobile
+
+import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
+import kotlin.math.sin
+
+private enum class Period(val title: String, val hours: Long, val interval: String) {
+    Day("24 h", 24, "hour"),
+    Week("7 días", 168, "day"),
+    Month("30 días", 720, "day"),
+}
+private data class Bucket(val time: Long, val mean: Double)
+
+@Composable
+internal fun SensorHistory(api: TilthApi?, sensor: JSONObject, offline: Boolean) {
+    var period by rememberSaveable(sensor.string("id")) { mutableStateOf(Period.Day) }
+    var retry by remember { mutableIntStateOf(0) }
+    var result by remember(sensor.string("id"), period) { mutableStateOf<JSONObject?>(null) }
+    var error by remember(sensor.string("id"), period) { mutableStateOf(false) }
+    PanelHeading(sensorLabel(sensor.string("type")))
+    Text("Histórico · ${sensor.string("id")}", color = InkMuted)
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        for (option in Period.entries) FilterChip(selected = period == option, onClick = { period = option },
+            label = { Text(option.title) }, modifier = Modifier.heightIn(min = 48.dp))
+    }
+
+    LaunchedEffect(sensor.string("id"), period, offline, retry) {
+        if (api == null || offline) return@LaunchedEffect
+        error = false
+        val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+        val from = now.minus(period.hours, ChronoUnit.HOURS)
+        try {
+            val id = Uri.encode(sensor.string("id"))
+            result = api.request("/sensors/$id/stats?interval=${period.interval}&from=$from&to=$now") as JSONObject
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            error = true
+        }
+    }
+    val demoEnd = parseTime(sensor.optJSONObject("last")?.string("timestamp").orEmpty())
+    val demoValue = sensor.optJSONObject("last")?.optDouble("value")?.takeIf { it.isFinite() }
+    val sample = remember(period, demoEnd, demoValue) {
+        if (api == null && demoEnd != null && demoValue != null) {
+            val count = if (period == Period.Day) 24 else (period.hours / 24).toInt()
+            List(count) { i ->
+                val step = if (period == Period.Day) 3600 else 86400
+                val variation = if (i == count - 1) 0.0 else sin(i * .65) * (abs(demoValue) * .10 + 1)
+                Bucket(demoEnd - (count - 1L - i) * step, (demoValue + variation).coerceAtLeast(0.0))
+            }
+        } else emptyList()
+    }
+    val points = if (api == null) sample else result?.objects("buckets")?.mapNotNull {
+        val time = parseTime(it.string("start"))
+        val mean = it.optDouble("avg")
+        if (time != null && mean.isFinite()) Bucket(time, mean) else null
+    }.orEmpty()
+    when {
+        offline -> Text("Conéctate para cargar el histórico.", color = InkMuted)
+        error -> {
+            ErrorText("No se pudo cargar el histórico.")
+            TextButton(onClick = { retry++ }) { Text("Reintentar") }
+        }
+        api != null && result == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        points.isEmpty() -> Text("No hay lecturas en ese periodo.", color = InkMuted)
+    }
+    if (points.isNotEmpty()) {
+        val low = sensor.optDouble("range_low").takeIf { it.isFinite() }
+        val high = sensor.optDouble("range_high").takeIf { it.isFinite() }
+        val unit = sensor.string("unit")
+        val min = result?.optDouble("min")?.takeIf { it.isFinite() } ?: points.minOf { it.mean }
+        val max = result?.optDouble("max")?.takeIf { it.isFinite() } ?: points.maxOf { it.mean }
+        val from = result?.string("date_from")?.let(::parseTime) ?: points.first().time
+        val to = result?.string("date_to")?.let(::parseTime) ?: points.last().time
+        Surface(color = FieldPaper, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Mín. ${displayNumber(min)} $unit · Máx. ${displayNumber(max)} $unit",
+                    style = MaterialTheme.typography.labelLarge)
+                TrendChart(points, from, to, period, low, high)
+                Text("${localTime(Instant.ofEpochSecond(from).toString())} – ${localTime(Instant.ofEpochSecond(to).toString())}",
+                    style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                if (low != null && high != null) Text("Franja verde · Rango ideal ${displayNumber(low)}–${displayNumber(high)} $unit",
+                    style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                Text(if (period == Period.Day) "Media por hora" else "Media diaria", color = InkMuted)
+            }
+        }
+    }
+}
+
+private fun parseTime(text: String): Long? = runCatching { Instant.parse(text).epochSecond }.getOrNull()
+
+@Composable
+private fun TrendChart(points: List<Bucket>, from: Long, to: Long, period: Period, low: Double?, high: Double?) {
+    val bottom = minOf(points.minOf { it.mean }, low ?: Double.POSITIVE_INFINITY)
+    val top = maxOf(points.maxOf { it.mean }, high ?: Double.NEGATIVE_INFINITY)
+    val padding = ((top - bottom) * .1).coerceAtLeast(.1)
+    val min = bottom - padding
+    val span = top + padding - min
+    val gap = if (period == Period.Day) 3600L else 86400L
+    Canvas(Modifier.fillMaxWidth().height(170.dp)) {
+        fun y(value: Double) = size.height * (1 - (value - min) / span).toFloat()
+        fun x(time: Long) = size.width * ((time - from).toDouble() / (to - from).coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
+        if (low != null && high != null && high > low) {
+            drawRect(Color(0xFFDDE9D8), topLeft = Offset(0f, y(high)), size = Size(size.width, y(low) - y(high)))
+        }
+        repeat(4) { i ->
+            val line = (i + 1) * size.height / 5
+            drawLine(FieldLine, Offset(0f, line), Offset(size.width, line), 1.dp.toPx())
+        }
+        points.zipWithNext().forEach { (a, b) ->
+            if (b.time - a.time <= gap) drawLine(Forest, Offset(x(a.time), y(a.mean)), Offset(x(b.time), y(b.mean)), 2.dp.toPx())
+        }
+        for (point in points) drawCircle(Forest, 2.dp.toPx(), Offset(x(point.time), y(point.mean)))
+    }
+}

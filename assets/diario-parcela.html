@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diario de la parcela</title>
+<style>
+  :root { --noche:#13140e; --panel:#1b1c15; --linea:#33342b; --cal:#f4f3e8; --muted:#a3a297; --verde:#6cc24a; --ambar:#e0b341; --rojo:#e0553c; --azul:#5fb0d6; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--noche); color: var(--cal); font-family: Inter, system-ui, sans-serif; font-size: 14px; }
+  body { display: flex; flex-direction: column; height: 100vh; }
+  form { display: none; flex-wrap: wrap; gap: 8px; padding: 10px; background: var(--panel); border-bottom: 1px solid var(--linea); }
+  form.si { display: flex; }
+  select, input, button { min-height: 36px; background: var(--noche); color: var(--cal); border: 1px solid var(--linea); border-radius: 3px; padding: 0 10px; font: inherit; }
+  input[name=text] { flex: 1 1 220px; }
+  input[name=mm] { width: 90px; }
+  button { cursor: pointer; border-color: #f4f3e866; font: 500 12px "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; }
+  button:hover { border-color: var(--cal); }
+  ol { list-style: none; margin: 0; padding: 4px 10px 10px; overflow: auto; flex: 1; }
+  li { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--linea); align-items: start; }
+  .punto { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; }
+  .titulo { font-weight: 600; }
+  .texto { color: var(--muted); margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cuando { color: var(--muted); font: 12px "JetBrains Mono", monospace; text-align: right; white-space: nowrap; }
+  .borrar { display: none; min-height: 0; padding: 0 6px; margin-top: 4px; font-size: 11px; }
+  .admin .borrar { display: inline-block; }
+  #msg { padding: 8px 10px; color: var(--ambar); display: none; }
+  .vacio { padding: 18px 10px; color: var(--muted); }
+</style>
+<link rel="stylesheet" href="campo-panel.css">
+</head>
+<body>
+<form id="f" autocomplete="off">
+  <select name="kind" aria-label="Tipo de apunte"><option value="nota">Nota</option><option value="riego">Riego</option></select>
+  <input name="mm" type="number" step="0.1" min="0" max="500" placeholder="mm" aria-label="Agua aportada en mm" hidden>
+  <input name="text" maxlength="500" placeholder="Qué ha pasado (poda, tratamiento, visita…)" aria-label="Apunte">
+  <button type="submit">Apuntar</button>
+</form>
+<div id="msg" role="status"></div>
+<ol id="lista" aria-live="polite"></ol>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search), id = params.get("parcel");
+  var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
+  var COLOR = { nota: "#a3a297", riego: "#5fb0d6", alerta: "#e0553c" };
+  var f = document.getElementById("f"), lista = document.getElementById("lista"), msg = document.getElementById("msg");
+  function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
+  function cab(extra) { var h = extra || {}; if (token()) h.Authorization = "Bearer " + token(); return h; }
+  function aviso(t) { msg.textContent = t; msg.style.display = t ? "block" : "none"; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function fecha(iso) {
+    var d = new Date(iso);
+    return d.toLocaleDateString("es-ES", { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  }
+  function pinta(datos) {
+    if (!datos.length) { lista.innerHTML = '<div class="vacio">Todavía no hay nada apuntado en esta parcela.</div>'; return; }
+    lista.innerHTML = datos.map(function (e) {
+      return '<li><span class="punto" style="background:' + (COLOR[e.kind] || "#a3a297") + '"></span><div><div class="titulo">' + esc(e.title) +
+        '</div>' + (e.text ? '<div class="texto">' + esc(e.text) + '</div>' : "") +
+        (e.author ? '<div class="texto">' + esc(e.author) + "</div>" : "") +
+        '</div><div class="cuando">' + fecha(e.t) + (e.id ? '<br><button class="borrar" data-id="' + e.id + '" type="button">Borrar</button>' : "") + "</div></li>";
+    }).join("");
+  }
+  function cargar() {
+    fetch(API + "/parcels/" + encodeURIComponent(id) + "/log", { headers: cab() }).then(function (r) {
+      if (r.status === 401) throw new Error("Entra con tu usuario para ver el diario.");
+      if (!r.ok) throw new Error("No se pudo cargar el diario.");
+      return r.json();
+    }).then(function (d) { aviso(""); pinta(d); }).catch(function (e) { aviso(e.message); });
+  }
+  function error(r) {
+    if (r.ok) return r;
+    if (r.status === 403) throw new Error("Tu usuario no puede hacer esto.");
+    return r.json().then(function (e) {
+      var d = e.detail; if (Array.isArray(d)) d = d.map(function (x) { return x.msg.replace(/^Value error, /, ""); }).join(" ");
+      throw new Error(d || "No se pudo guardar.");
+    });
+  }
+  f.kind.addEventListener("change", function () { f.mm.hidden = f.kind.value !== "riego"; });
+  f.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var cuerpo = { kind: f.kind.value, text: f.text.value };
+    if (f.kind.value === "riego" && f.mm.value !== "") cuerpo.mm = parseFloat(f.mm.value);
+    fetch(API + "/parcels/" + encodeURIComponent(id) + "/log", { method: "POST", headers: cab({ "Content-Type": "application/json" }), body: JSON.stringify(cuerpo) })
+      .then(error).then(function () { f.text.value = ""; f.mm.value = ""; aviso(""); cargar(); }).catch(function (e) { aviso(e.message); });
+  });
+  lista.addEventListener("click", function (ev) {
+    var b = ev.target.closest(".borrar"); if (!b) return;
+    fetch(API + "/parcels/" + encodeURIComponent(id) + "/log/" + b.dataset.id, { method: "DELETE", headers: cab() })
+      .then(error).then(cargar).catch(function (e) { aviso(e.message); });
+  });
+  if (token()) { f.classList.add("si"); document.body.classList.add("admin"); }
+  cargar();
+  setInterval(cargar, 60000);
+})();
+</script>
+</body>
+</html>

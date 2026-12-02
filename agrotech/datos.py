@@ -8,6 +8,7 @@ diccionarios sencillos (TypedDict) con los textos ya formateados.
 """
 
 from datetime import datetime, timedelta, timezone
+import unicodedata
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 from typing import Optional, TypedDict
@@ -15,9 +16,10 @@ from typing import Optional, TypedDict
 from sqlmodel import Session, col, select
 
 from agrotech.graficas import historico_svg, surco_sin_rango_svg
-from backend import services, texto
+from agrotech.rutas import ruta
+from backend import fotos, riego, services, texto, tiempo
 from backend.cultivos import CULTIVOS, SUELOS
-from backend.models import Alert, Parcel, Sensor
+from backend.models import User, Alert, Parcel, Sensor
 from marca.tokens import COLOR, ESTADO, surco_svg
 
 # Orden de las tarjetas dentro de cada parcela.
@@ -36,6 +38,7 @@ GRAVEDAD = {"sin_datos": 0, "ok": 1, "vigilar": 2, "alerta": 3}
 class TarjetaSensor(TypedDict):
     id: str
     nombre: str
+    corto: str  # nombre corto para las tarjetas pequeñas ("Suelo", "Luz"...)
     etiqueta: str
     valor: str
     unidad: str
@@ -52,11 +55,19 @@ class TarjetaSensor(TypedDict):
 class TarjetaParcela(TypedDict):
     id: str
     nombre: str
+    ilustracion: str  # dibujo del cultivo (data: URI) por si la foto no se puede cargar
     meta: str
+    zona: str  # "" si no tiene
+    busqueda: str  # texto en minúsculas y sin tildes para el buscador
     estado: str
     estado_texto: str
     color: str  # color del estado sobre fondo oscuro
     sensores: list[TarjetaSensor]
+    # Recomendación de riego (vacía si no se ha pedido o no hay datos).
+    riego_titulo: str
+    riego_detalle: str
+    riego_color: str
+    riego_clase: str  # "r-regar", "r-no" o "r-neutro" (colores de la interfaz clara)
 
 
 class Aviso(TypedDict):
@@ -77,6 +88,12 @@ class Tablero(TypedDict):
     n_sin_datos: int
 
 
+def normalizar(texto_libre: str) -> str:
+    """Minúsculas y sin tildes, para comparar lo que se escribe en el buscador."""
+    sin = unicodedata.normalize("NFD", texto_libre or "")
+    return "".join(c for c in sin if unicodedata.category(c) != "Mn").lower().strip()
+
+
 def valor_y_unidad(sensor: Sensor, valor: float) -> tuple[str, str]:
     """Cifra como la muestra la tarjeta: '41' %, '23,4' ºC, '55,7' klux."""
     if sensor.unit == "%":
@@ -93,12 +110,15 @@ def _escala(valores: list[float], sensor: Sensor) -> tuple[float, float]:
     return lo - pad, hi + pad
 
 
-def tarjeta_sensor(session: Session, sensor: Sensor, parcela: str) -> TarjetaSensor:
+def tarjeta_sensor(
+    session: Session, sensor: Sensor, parcela: str, ahora: Optional[datetime] = None
+) -> TarjetaSensor:
     ultima = services.last_reading(session, sensor)
     etiqueta = f"SENSOR {sensor.id.upper()} · {parcela.upper()}"
     base: TarjetaSensor = {
         "id": sensor.id,
         "nombre": texto.label(sensor.type),
+        "corto": NOMBRE_CORTO.get(sensor.type, texto.label(sensor.type)),
         "etiqueta": etiqueta,
         "valor": "-",
         "unidad": "",
@@ -136,12 +156,20 @@ def tarjeta_sensor(session: Session, sensor: Sensor, parcela: str) -> TarjetaSen
     if sensor.range_low is not None and sensor.range_high is not None:
         eje = f"Tempero, {texto.fmt(sensor.range_low)}–{texto.fmt(sensor.range_high)} {sensor.unit}"
 
+    sin_senal = services.is_stale(ultima, ahora)
+    if sin_senal:
+        # El último valor ya no es fiable: se atenúa y se dice cuánto lleva callado.
+        estado_texto = "Sin señal"
+        tendencia = f"Sin señal {texto.hace((services.minutes_since(ultima, ahora) or 0) * 60)}"
+    else:
+        estado_texto = texto.estado_texto(estado, sensor.type, lado)
+
     base.update(
         valor=valor,
         unidad=unidad,
         estado=estado,
-        estado_texto=texto.estado_texto(estado, sensor.type, lado),
-        color=ESTADO[estado]["color"],
+        estado_texto=estado_texto,
+        color=COLOR["tinta_muted"] if sin_senal else ESTADO[estado]["color"],
         color_valor=COLOR["tinta"] if estado == "ok" else ESTADO[estado]["color"],
         icono=ESTADO[estado]["icono"],
         tendencia=tendencia,
@@ -151,10 +179,40 @@ def tarjeta_sensor(session: Session, sensor: Sensor, parcela: str) -> TarjetaSen
     return base
 
 
-def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
+PARCELA_VACIA: TarjetaParcela = {
+    "id": "", "nombre": "", "ilustracion": "", "meta": "", "zona": "", "busqueda": "", "estado": "sin_datos", "estado_texto": "",
+    "color": "", "sensores": [], "riego_titulo": "", "riego_detalle": "", "riego_color": "", "riego_clase": "r-neutro",
+}
+
+_DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+
+def fecha_larga(ahora: Optional[datetime] = None) -> str:
+    d = (ahora or datetime.now(timezone.utc)).astimezone(ZoneInfo("Europe/Madrid"))
+    return f"{_DIAS[d.weekday()]}, {d.day} de {_MESES[d.month - 1]}"
+
+
+NOMBRE_CORTO = {"humedad_suelo": "Suelo", "temperatura": "Temperatura", "luminosidad": "Luz", "humedad_ambiente": "Aire"}
+
+
+def ilustracion(cultivo: str, nombre: str) -> str:
+    """El dibujo del cultivo de backend/fotos.py como data: URI (no necesita sesión, a diferencia de la foto)."""
+    return "data:image/svg+xml;charset=utf-8," + quote(fotos.ilustracion(cultivo, nombre))
+
+
+def clase_riego(decision: str) -> str:
+    return "r-regar" if decision == "regar" else "r-no" if decision in ("no_regar", "esperar_lluvia") else "r-neutro"
+
+
+def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool = False, *,
+            visible: set[int] | None = None, user: User | None = None) -> Tablero:
     ahora = ahora or datetime.now(timezone.utc)
     parcelas_db = session.exec(select(Parcel).order_by(Parcel.id)).all()
     sensores = session.exec(select(Sensor)).all()
+    if visible is not None:
+        parcelas_db = [p for p in parcelas_db if p.id in visible]
+        sensores = [s for s in sensores if s.parcel_id in visible]
     nombre_parcela = {p.id: p.name for p in parcelas_db}
     sensor_por_id = {s.id: s for s in sensores}
 
@@ -165,25 +223,47 @@ def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
             (s for s in sensores if s.parcel_id == p.id),
             key=lambda s: (ORDEN_TIPOS.get(s.type, 9), s.id),
         )
-        tarjetas = [tarjeta_sensor(session, s, p.name) for s in suyos]
+        tarjetas = [tarjeta_sensor(session, s, p.name, ahora) for s in suyos]
         for t in tarjetas:
             cuentas[t["estado"]] += 1
         peor = max((t["estado"] for t in tarjetas), key=lambda e: GRAVEDAD[e], default="sin_datos")
         area = f"{texto.fmt(p.area_ha)} ha · " if p.area_ha else ""
+        cultivo = CULTIVOS.get(p.crop, (p.crop.capitalize(), 0))[0]
+        r_titulo = r_detalle = ""
+        r_color = COLOR["bruma_muted"]
+        r_clase = "r-neutro"
+        if con_riego:
+            try:
+                rec = riego.recomendar(session, p)
+                r_titulo, r_detalle = rec.titulo, rec.detalle
+                if rec.mm:
+                    r_titulo += f" · {texto.fmt(rec.mm)} mm"
+                r_color = COLOR["warn"] if rec.decision == "regar" else COLOR["ok"] if rec.decision in ("no_regar", "esperar_lluvia") else COLOR["bruma_muted"]
+                r_clase = clase_riego(rec.decision)
+            except Exception:
+                pass  # el riego es un extra: si falla no se tumba el tablero
         parcelas.append(
             {
                 "id": str(p.id),
                 "nombre": p.name,
+                "ilustracion": ilustracion(p.crop, p.name),
                 "meta": f"{area}{p.location}",
+                "zona": p.zone,
+                "busqueda": normalizar(f"{p.name} {p.location} {p.zone} {cultivo}"),
                 "estado": peor,
                 "estado_texto": texto.estado_texto(peor, "", None) if peor != "alerta" else "En alerta",
                 "color": COLOR_OSCURO[peor],
                 "sensores": tarjetas,
+                "riego_titulo": r_titulo,
+                "riego_detalle": r_detalle,
+                "riego_color": r_color,
+                "riego_clase": r_clase,
             }
         )
 
     abiertas = session.exec(
-        select(Alert).where(Alert.acknowledged == False).order_by(col(Alert.timestamp).desc())  # noqa: E712
+        select(Alert).where(Alert.sensor_id.in_(sensor_por_id), ~services.seen_condition(user),
+                            col(Alert.resolved).is_(False)).order_by(col(Alert.timestamp).desc())
     ).all()
     avisos: list[Aviso] = []
     for a in abiertas:
@@ -194,7 +274,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
         avisos.append(
             {
                 "id": a.id,
-                "titulo": texto.alert_title(a.type, s.type),
+                "titulo": services.alert_out(a, s).title,
                 "mensaje": a.message,
                 "parcela": nombre_parcela.get(s.parcel_id, ""),
                 "hace": texto.hace(segundos),
@@ -218,6 +298,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None) -> Tablero:
 class FilaSensor(TypedDict):
     id: str
     tipo: str
+    nombre: str  # "Humedad del suelo"
     unidad: str
     umbral_bajo: str
     umbral_alto: str
@@ -228,7 +309,9 @@ class FilaSensor(TypedDict):
 class FilaParcela(TypedDict):
     id: int
     nombre: str
+    ilustracion: str
     ubicacion: str
+    zona: str
     area: str
     lat: str
     lon: str
@@ -275,7 +358,9 @@ def gestion(session: Session) -> list[FilaParcela]:
             FilaParcela(
                 id=p.id,
                 nombre=p.name,
+                ilustracion=ilustracion(p.crop, p.name),
                 ubicacion=p.location,
+                zona=p.zone,
                 area=_num(p.area_ha),
                 lat=_num(p.lat),
                 lon=_num(p.lon),
@@ -292,6 +377,7 @@ def gestion(session: Session) -> list[FilaParcela]:
                     FilaSensor(
                         id=s.id,
                         tipo=s.type,
+                        nombre=texto.label(s.type),
                         unidad=s.unit,
                         umbral_bajo=_num(s.threshold_low),
                         umbral_alto=_num(s.threshold_high),
@@ -390,3 +476,146 @@ def historial(session: Session, sensor_id: str, intervalo: str = "hour") -> Hist
         ),
     )
     return resultado
+
+
+# --- Ficha de una parcela (/parcela/<id>) --------------------------------------------
+
+DIAS_SEMANA = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+
+
+class DiaFicha(TypedDict):
+    dia: str  # "lun 1"
+    icono: str  # "sol", "sol_nube", "nube", "niebla", "lluvia", "nieve" o "tormenta"
+    descripcion: str
+    maxima: str
+    minima: str
+    lluvia: str
+    prob: str
+
+
+class SensorFicha(TypedDict):
+    id: str
+    nombre: str
+    valor: str
+    unidad: str
+    estado_texto: str
+    color: str
+
+
+class Ficha(TypedDict):
+    existe: bool
+    id: str
+    nombre: str
+    zona: str
+    meta: str
+    cultivo: str
+    tiene_posicion: bool
+    riego_titulo: str
+    riego_detalle: str
+    riego_color: str
+    riego_clase: str
+    hay_tiempo: bool
+    dias: list[DiaFicha]
+    sensores: list[SensorFicha]
+    tarjetas: list[TarjetaSensor]  # las tarjetas completas (con gráfica y tendencia)
+    estado: str  # el peor estado de sus sensores
+    estado_texto: str
+    grafica: str  # dirección del iframe con la gráfica
+    foto: str  # dirección del iframe con la foto de la finca
+    diario: str  # dirección del iframe con el diario de la parcela
+    riegos: str  # dirección del iframe con los riegos programados
+    exportar: str  # dirección del iframe con la descarga de datos y el informe
+
+
+FICHA_VACIA: Ficha = {
+    "existe": False, "id": "", "nombre": "", "zona": "", "meta": "", "cultivo": "", "tiene_posicion": False,
+    "riego_titulo": "", "riego_detalle": "", "riego_color": COLOR["bruma_muted"], "riego_clase": "r-neutro", "hay_tiempo": False,
+    "dias": [], "sensores": [], "tarjetas": [], "estado": "sin_datos", "estado_texto": "", "grafica": "", "foto": "", "diario": "", "riegos": "", "exportar": "",
+}
+
+
+def icono_tiempo(codigo: Optional[int]) -> str:
+    """Icono para un código del tiempo de la OMM (el que da Open-Meteo)."""
+    if codigo is None or codigo == 0:
+        return "sol"
+    if codigo in (1, 2):
+        return "sol_nube"
+    if codigo == 3:
+        return "nube"
+    if codigo in (45, 48):
+        return "niebla"
+    if 71 <= codigo <= 77 or codigo in (85, 86):
+        return "nieve"
+    if codigo >= 95:
+        return "tormenta"
+    return "lluvia"  # llovizna (51-57), lluvia (61-67) y chubascos (80-82)
+
+
+def _dia_ficha(d: tiempo.DiaTiempo) -> DiaFicha:
+    f = datetime.strptime(d.fecha, "%Y-%m-%d")
+    grados = lambda v: "-" if v is None else f"{texto.fmt(round(v))}°"
+    return {
+        "dia": f"{DIAS_SEMANA[f.weekday()]} {f.day}",
+        "icono": icono_tiempo(d.codigo),
+        "descripcion": d.descripcion,
+        "maxima": grados(d.temp_max),
+        "minima": grados(d.temp_min),
+        "lluvia": f"{texto.fmt(d.lluvia_mm)} mm" if d.lluvia_mm >= 0.1 else "Sin lluvia",
+        "prob": f"{d.prob_lluvia} %" if d.prob_lluvia is not None else "",
+    }
+
+
+def ficha(session: Session, parcel_id: int, con_tiempo: bool = True) -> Ficha:
+    """Todo lo de la página de una parcela. Si el id no existe, `existe` es False."""
+    p = session.get(Parcel, parcel_id) if parcel_id else None
+    if p is None:
+        return dict(FICHA_VACIA)  # type: ignore[return-value]
+    sensores = sorted(
+        session.exec(select(Sensor).where(Sensor.parcel_id == p.id)).all(),
+        key=lambda s: (ORDEN_TIPOS.get(s.type, 9), s.id),
+    )
+    ahora = datetime.now(timezone.utc)
+    tarjetas = [tarjeta_sensor(session, s, p.name, ahora) for s in sensores]
+
+    out: Ficha = dict(FICHA_VACIA)  # type: ignore[assignment]
+    area = f"{texto.fmt(p.area_ha)} ha · " if p.area_ha else ""
+    out.update(
+        existe=True,
+        id=str(p.id),
+        nombre=p.name,
+        zona=p.zone,
+        meta=f"{area}{p.location}",
+        cultivo=_resumen_cultivo(p),
+        tiene_posicion=p.lat is not None and p.lon is not None,
+        sensores=[
+            {"id": t["id"], "nombre": t["nombre"], "valor": t["valor"], "unidad": t["unidad"],
+             "estado_texto": t["estado_texto"], "color": t["color"]}
+            for t in tarjetas
+        ],
+        tarjetas=tarjetas,
+        estado=(peor := max((t["estado"] for t in tarjetas), key=lambda e: GRAVEDAD[e], default="sin_datos")),
+        estado_texto=texto.estado_texto(peor, "", None) if peor != "alerta" else "En alerta",
+        grafica=ruta(f"/grafica.html?parcel={p.id}"),
+        foto=ruta(f"/foto-parcela.html?parcel={p.id}"),
+        diario=ruta(f"/diario-parcela.html?parcel={p.id}"),
+        riegos=ruta(f"/riegos-parcela.html?parcel={p.id}"),
+        exportar=ruta(f"/exportar-parcela.html?parcel={p.id}"),
+    )
+    if con_tiempo:
+        try:
+            rec = riego.recomendar(session, p)
+            out["riego_titulo"] = rec.titulo + (f" · {texto.fmt(rec.mm)} mm" if rec.mm else "")
+            out["riego_detalle"] = rec.detalle
+            out["riego_clase"] = clase_riego(rec.decision)
+            out["riego_color"] = (
+                COLOR["warn"] if rec.decision == "regar"
+                else COLOR["ok"] if rec.decision in ("no_regar", "esperar_lluvia") else COLOR["bruma_muted"]
+            )
+            if out["tiene_posicion"]:
+                dias = tiempo.semana(p.lat, p.lon, 7)  # type: ignore[arg-type]
+                if dias:
+                    out["dias"] = [_dia_ficha(d) for d in dias]
+                    out["hay_tiempo"] = True
+        except Exception:
+            pass  # el tiempo es un extra: si falla, la ficha sale igual
+    return out

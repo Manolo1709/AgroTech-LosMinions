@@ -1,0 +1,163 @@
+package com.tilth.mobile
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.ZonedDateTime
+import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+internal fun rememberParcelList(api: TilthApi?, path: String, enabled: Boolean, version: Any): List<JSONObject>? {
+    var items by remember(api, path) { mutableStateOf<List<JSONObject>?>(null) }
+    LaunchedEffect(api, path, enabled, version) {
+        if (api == null || !enabled) return@LaunchedEffect
+        items = try {
+            (api.request(path) as JSONArray).objects()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    return items
+}
+
+@Composable
+internal fun ForecastCard(api: TilthApi?, parcel: JSONObject, offline: Boolean) {
+    val id = parcel.optInt("id")
+    val remoteDays = rememberParcelList(api, "/parcels/$id/weather?days=7", !offline, Unit)
+    val days = if (api == null) parcel.objects("demo_weather") else remoteDays
+    PanelHeading("Tiempo de los próximos 7 días")
+    when {
+        offline -> Text("Conéctate para ver la previsión.", color = InkMuted)
+        days == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        days.isEmpty() -> Text("No hay previsión disponible para esta parcela.", color = InkMuted)
+        else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (day in days) {
+                val date = day.string("fecha")
+                val label = runCatching {
+                    LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEE d/M", Locale.forLanguageTag("es-ES")))
+                }.getOrDefault(date)
+                val range = listOf("temp_min", "temp_max").mapNotNull { key ->
+                    day.optDouble(key).takeIf(Double::isFinite)?.let { "${displayNumber(it, 0)}°" }
+                }.joinToString(" / ")
+                val rain = day.optDouble("lluvia_mm", 0.0)
+                HorizontalDivider(color = FieldLine)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(label, Modifier.weight(.9f))
+                    Text(day.string("descripcion"), Modifier.weight(1.2f))
+                    Text("$range · ${displayNumber(rain)} mm", Modifier.weight(1.2f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean, admin: Boolean, enabled: Boolean, submit: Submit) {
+    val id = parcel.optInt("id")
+    var version by remember(id) { mutableIntStateOf(0) }
+    var mode by remember(id) { mutableStateOf("nota") }
+    var note by remember(id) { mutableStateOf("") }
+    var amount by remember(id) { mutableStateOf("") }
+    var start by remember(id) { mutableStateOf<ZonedDateTime?>(null) }
+    var confirm by remember(id) { mutableStateOf<(() -> Unit)?>(null) }
+    val remoteEntries = rememberParcelList(api, "/parcels/$id/log", enabled, version)
+    val remotePlans = rememberParcelList(api, "/parcels/$id/irrigations", enabled, version)
+    val entries = if (api == null) parcel.objects("demo_journal") else remoteEntries
+    val plans = if (api == null) parcel.objects("demo_plans") else remotePlans
+    var clock by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(api, plans) {
+        if (api == null || plans.orEmpty().none { it.string("status") == "pendiente" }) return@LaunchedEffect
+        while (true) {
+            clock = Instant.now()
+            delay(15_000)
+        }
+    }
+    val mm = amount.replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)
+    val context = LocalContext.current
+    if (confirm != null) AlertDialog(
+        onDismissRequest = { confirm = null }, title = { Text("Confirmar acción") },
+        confirmButton = { TextButton(onClick = { confirm?.invoke(); confirm = null }) { Text("Confirmar") } },
+        dismissButton = { TextButton(onClick = { confirm = null }) { Text("Volver") } },
+    )
+    PanelHeading("Diario y riegos")
+    if (canWrite) {
+        val modes = mapOf("nota" to "Nota", "riego" to "Riego", "programar" to "Programar")
+        HistoryChoice(modes.getValue(mode), modes.toList()) { mode = it }
+        OutlinedTextField(note, { note = it.take(200) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Nota") }, enabled = enabled)
+        if (mode != "nota") OutlinedTextField(amount, { amount = it }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Agua en mm") }, singleLine = true, enabled = enabled,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+        if (mode == "programar") OutlinedButton(enabled = enabled, onClick = {
+            val current = start ?: ZonedDateTime.now().plusHours(1)
+            DatePickerDialog(context, { _, year, month, day ->
+                TimePickerDialog(context, { _, hour, minute ->
+                    start = LocalDate.of(year, month + 1, day).atTime(hour, minute).atZone(current.zone)
+                }, current.hour, current.minute, true).show()
+            }, current.year, current.monthValue - 1, current.dayOfMonth).show()
+        }) { Text(start?.let { localTime(it.toInstant().toString()) } ?: "Elegir fecha y hora") }
+        val valid = when (mode) {
+            "nota" -> note.isNotBlank()
+            "riego" -> mm != null && mm > 0 && mm <= 500
+            else -> start?.toInstant()?.isAfter(Instant.now()) == true && mm != null && mm > 0 && mm <= 100
+        }
+        BigButton(if (mode == "programar") "Programar riego" else "Guardar en el diario", enabled && valid) {
+            val path = if (mode == "programar") "irrigations" else "log"
+            val body = if (mode == "programar") JSONObject().put("start", start?.toInstant().toString()).put("note", note.trim())
+                else JSONObject().put("kind", mode).put("text", note.trim())
+            if (mode != "nota") body.put("mm", mm)
+            submit("/parcels/$id/$path", "POST", body) { note = ""; amount = ""; start = null; version++ }
+        }
+    }
+    Text("Riegos programados", style = MaterialTheme.typography.titleLarge)
+    if (plans.isNullOrEmpty()) Text("No hay riegos programados disponibles.", color = InkMuted)
+    for (plan in plans.orEmpty()) {
+        val irrigationId = plan.optInt("id")
+        val pending = plan.string("status") == "pendiente"
+        val due = pending && (plan.optBoolean("due") ||
+            (api != null && runCatching { Instant.parse(plan.string("start")) <= clock }.getOrDefault(false)))
+        val status = when {
+            due -> "Ya toca"
+            pending -> "Pendiente"
+            plan.string("status") == "hecho" -> "Hecho"
+            else -> "Cancelado"
+        }
+        HorizontalDivider(color = FieldLine)
+        Text("$status · ${displayNumber(plan.optDouble("mm"))} mm · ${localTime(plan.string("start"))}")
+        if (plan.string("note").isNotBlank()) Text(plan.string("note"), color = InkMuted)
+        if (enabled && canWrite && pending) Row {
+            if (due) TextButton(onClick = { confirm = {
+                submit("/irrigations/$irrigationId/done", "POST", JSONObject()) { version++ }
+            } }) { Text("Marcar hecho") }
+            TextButton(onClick = { confirm = {
+                submit("/irrigations/$irrigationId", "DELETE", null) { version++ }
+            } }) { Text("Cancelar riego") }
+        }
+    }
+    Text("Últimas entradas", style = MaterialTheme.typography.titleLarge)
+    if (entries.isNullOrEmpty()) Text("No hay entradas disponibles.", color = InkMuted)
+    for (entry in entries.orEmpty().sortedWith(compareByDescending<JSONObject> { it.string("t") }.thenByDescending { it.optInt("id") })) {
+        HorizontalDivider(color = FieldLine)
+        Text(entry.string("title"), style = MaterialTheme.typography.titleMedium)
+        if (entry.string("text").isNotBlank()) Text(entry.string("text"))
+        Text(listOf(localTime(entry.string("t")), entry.string("author")).filter(String::isNotBlank).joinToString(" · "), color = InkMuted)
+        val eventId = entry.optInt("id")
+        if (admin && enabled && eventId > 0 && entry.string("kind") != "alerta") TextButton(onClick = { confirm = {
+            submit("/parcels/$id/log/$eventId", "DELETE", null) { version++ }
+        } }) { Text("Borrar entrada") }
+    }
+}
