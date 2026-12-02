@@ -24,6 +24,10 @@ BACKUP_HOURS = float(os.getenv("AGRO_BACKUP_HOURS", "0"))
 # Minutos sin lecturas a partir de los cuales un sensor se considera caído.
 STALE_MINUTES = int(os.getenv("AGRO_STALE_MINUTES", "30"))
 
+# Ingesta meteorológica de Open-Meteo e IFAPA RIA (desactivada por defecto).
+WEATHER_INGEST_ENABLED = os.getenv("AGRO_WEATHER_INGEST_ENABLED", "0") == "1"
+WEATHER_INGEST_SECONDS = int(os.getenv("AGRO_WEATHER_INGEST_SECONDS", str(6 * 60 * 60)))
+
 # Carpeta donde se guardan las fotos de las fincas (en Docker, dentro del volumen de datos).
 FOTOS_DIR = os.getenv("AGRO_FOTOS_DIR", "fotos")
 FOTO_MAX_BYTES = 5 * 1024 * 1024

@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend import config, copias as copias_bd, datos_reales
+from backend.weather import ingestion as weather_ingestion
 from backend.api.copias import router as backups_router
 from backend.api import correo, datos, exportar, gestion, google, mobile, routes, usuarios, ws
 from backend.db import init_db
@@ -24,6 +25,8 @@ from backend.notifications import worker
 async def lifespan(_app: FastAPI):
     init_db()
     tasks = [asyncio.create_task(worker()), asyncio.create_task(datos_reales.vigilar())]
+    if config.WEATHER_INGEST_ENABLED:
+        tasks.append(asyncio.create_task(weather_ingestion.vigilar(config.WEATHER_INGEST_SECONDS)))
     if config.BACKUP_HOURS > 0:
         tasks.append(asyncio.create_task(copias_bd.vigilar()))
     try:
