@@ -119,7 +119,7 @@ class WeatherFetch(SQLModel, table=True):
     __tablename__ = "weather_fetches"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    source: str = Field(index=True)  # open_meteo | ifapa_ria
+    source: str = Field(index=True)  # tilth_dashboard | open_meteo | ifapa_ria
     endpoint: str
     request_params: str = Field(sa_column=Column(Text, nullable=False))
     requested_at: datetime = Field(default_factory=utcnow, index=True)
@@ -132,7 +132,7 @@ class WeatherFetch(SQLModel, table=True):
 
 
 class WeatherObservation(SQLModel, table=True):
-    """Dato meteorológico normalizado sin perder su origen ni resolución."""
+    """Dato meteorológico o de sensor normalizado con origen y resolución."""
 
     __tablename__ = "weather_observations"
     __table_args__ = (Index("ix_weather_obs_source_point_time", "source", "point_id", "valid_from"),)

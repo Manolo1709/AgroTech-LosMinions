@@ -33,7 +33,12 @@ class SourceError(RuntimeError):
     """Error HTTP conservando la respuesta, si el servidor llegó a responder."""
 
     def __init__(self, result: FetchResult):
-        super().__init__(f"{result.source} respondió HTTP {result.status_code}")
+        if result.status_code == 0:
+            detail = result.body.strip() or "la solicitud no recibio respuesta"
+            message = f"{result.source} sin respuesta HTTP: {detail}"
+        else:
+            message = f"{result.source} respondio HTTP {result.status_code}"
+        super().__init__(message)
         self.result = result
 
 

@@ -13,16 +13,17 @@ import httpx
 from sqlmodel import Session, select
 
 from backend import config, db
-from backend.models import Parcel, ParcelRiaStation, RiaStation, WeatherFetch, WeatherObservation
-from backend.weather.common import FetchResult, SourceError, stable_hash
-from backend.weather.sources import ifapa, open_meteo
+from backend.models import Parcel, ParcelRiaStation, RiaStation, Sensor, SensorData, WeatherFetch, WeatherObservation
+from backend.weather.common import FetchResult, SourceError, finite_number, parse_datetime, stable_hash
+from backend.weather.sources import ifapa, open_meteo, tilth
+
 
 logger = logging.getLogger(__name__)
 HTTP_TIMEOUT = 30.0
 ARCHIVE_DAYS = 7
 RIA_DAYS = 14
 FORECAST_DAYS = 7
-FETCH_INTERVAL_SECONDS = 6 * 60 * 60
+FETCH_INTERVAL_SECONDS = 15 * 60
 
 
 def _persist_fetch(session: Session, result: FetchResult, error: str | None = None) -> WeatherFetch:
@@ -96,6 +97,154 @@ def _save_error(session: Session, error: SourceError) -> None:
     _persist_fetch(session, error.result, str(error))
     session.commit()
     logger.warning("Error de fuente %s (%s): %s", error.result.source, error.result.scope, error)
+
+
+def _dashboard_timestamp(value: object) -> datetime | None:
+    timestamp = parse_datetime(value)
+    if timestamp is None:
+        return None
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=timezone.utc)
+    return timestamp.astimezone(timezone.utc)
+
+
+def _sync_dashboard(session: Session, result: FetchResult) -> tuple[list[Parcel], int, int]:
+    """Persiste la respuesta de Tilth y sincroniza parcelas, sensores y últimas lecturas."""
+    fetch = _persist_fetch(session, result)
+    try:
+        payload = result.json()
+        dashboard_parcels = tilth.dashboard_parcels(payload)
+    except (ValueError, TypeError) as error:
+        fetch.error = f"Respuesta conservada, pero dashboard inválido: {error}"
+        session.add(fetch)
+        session.commit()
+        raise ValueError(fetch.error) from error
+
+    generated_at = payload.get("generated_at")
+    parcels: list[Parcel] = []
+    observations: list[dict[str, Any]] = []
+    readings_synced = 0
+
+    for parcel_data in dashboard_parcels:
+        parcel_id_value = finite_number(parcel_data.get("id"))
+        parcel_name = parcel_data.get("name")
+        if parcel_id_value is None or not parcel_id_value.is_integer() or not isinstance(parcel_name, str):
+            logger.warning("Se omite una parcela sin id entero o nombre en el dashboard Tilth")
+            continue
+        parcel_id = int(parcel_id_value)
+        parcel = session.get(Parcel, parcel_id)
+        if parcel is None:
+            parcel = Parcel(id=parcel_id, name=parcel_name)
+
+        parcel.name = parcel_name
+        for field in ("location", "zone", "photo_url", "area_ha", "lat", "lon", "crop", "soil_type", "kc", "indoor_cover"):
+            if field not in parcel_data:
+                continue
+            value = parcel_data[field]
+            if value is None and field not in {"photo_url", "area_ha", "lat", "lon"}:
+                continue
+            if field in {"area_ha", "lat", "lon", "kc"} and value is not None:
+                value = finite_number(value)
+                if value is None:
+                    continue
+            if field == "indoor_cover":
+                value = bool(value)
+            setattr(parcel, field, value)
+        polygon = parcel_data.get("polygon")
+        if polygon is not None:
+            parcel.polygon = json.dumps(polygon, ensure_ascii=False)
+        session.add(parcel)
+        session.flush()
+        parcels.append(parcel)
+
+        parcel_sensors = parcel_data.get("sensors", [])
+        if not isinstance(parcel_sensors, list):
+            logger.warning("La parcela %s trae 'sensors' con un formato no válido", parcel_id)
+            continue
+        for sensor_data in parcel_sensors:
+            if not isinstance(sensor_data, dict):
+                continue
+            sensor_id = sensor_data.get("id")
+            sensor_type = sensor_data.get("type")
+            unit = sensor_data.get("unit")
+            if not all(isinstance(value, str) and value for value in (sensor_id, sensor_type, unit)):
+                logger.warning("Se omite un sensor incompleto de la parcela %s", parcel_id)
+                continue
+            sensor = session.get(Sensor, sensor_id)
+            if sensor is None:
+                sensor = Sensor(id=sensor_id, parcel_id=parcel_id, type=sensor_type, unit=unit)
+            sensor.parcel_id = parcel_id
+            sensor.type = sensor_type
+            sensor.unit = unit
+            for field in ("description", "threshold_low", "threshold_high", "range_low", "range_high"):
+                if field in sensor_data:
+                    value = sensor_data[field]
+                    if field in {"threshold_low", "threshold_high", "range_low", "range_high"} and value is not None:
+                        value = finite_number(value)
+                        if value is None:
+                            continue
+                    if field == "description" and value is None:
+                        continue
+                    setattr(sensor, field, value)
+            session.add(sensor)
+            session.flush()
+
+            last_reading = sensor_data.get("last")
+            if not isinstance(last_reading, dict):
+                continue
+            reading_time = _dashboard_timestamp(last_reading.get("timestamp"))
+            reading_value = finite_number(last_reading.get("value"))
+            if reading_time is None or reading_value is None:
+                continue
+            reading_unit = str(last_reading.get("unit") or unit)
+            reading_db_time = reading_time.replace(tzinfo=None)
+            raw_reading = json.dumps({
+                "source": "tilth_dashboard",
+                "parcel_id": parcel_id,
+                "sensor_id": sensor_id,
+                "dashboard_generated_at": generated_at,
+                "reading": last_reading,
+            }, ensure_ascii=False)
+            stored_reading = session.exec(
+                select(SensorData).where(
+                    SensorData.sensor_id == sensor_id,
+                    SensorData.timestamp == reading_db_time,
+                )
+            ).first()
+            if stored_reading is None:
+                session.add(SensorData(
+                    sensor_id=sensor_id,
+                    timestamp=reading_time,
+                    value=reading_value,
+                    raw=raw_reading,
+                ))
+                readings_synced += 1
+            elif stored_reading.raw and '"source": "tilth_dashboard"' in stored_reading.raw:
+                stored_reading.value = reading_value
+                stored_reading.raw = raw_reading
+                session.add(stored_reading)
+
+            observations.append({
+                "source": "tilth_dashboard",
+                "point_id": f"parcel:{parcel_id}/sensor:{sensor_id}",
+                "parcel_id": parcel_id,
+                "variable": sensor_type,
+                "source_variable": sensor_id,
+                "value": reading_value,
+                "unit": reading_unit,
+                "source_unit": reading_unit,
+                "valid_from": reading_time,
+                "valid_to": None,
+                "local_date": None,
+                "resolution_seconds": 0,
+                "data_kind": "observation",
+                "measurement_kind": "reported_by_tilth",
+                "issued_at": None,
+            })
+
+    observation_count = _persist_observations(session, fetch, observations) if observations else 0
+    session.commit()
+    return parcels, observation_count, readings_synced
 
 
 def _is_fresh(
@@ -188,16 +337,21 @@ def _assign_nearest_stations(
 
 
 def ingest_all(session: Session, now: datetime | None = None) -> dict[str, int]:
-    """Ingiere Open-Meteo por parcela e IFAPA por estación RIA más cercana.
+    """Sincroniza Tilth y después ingiere Open-Meteo e IFAPA RIA.
 
-    Los fallos de una fuente se guardan y no impiden continuar con las demás
-    parcelas ni con el otro proveedor.
+    Las parcelas y últimas lecturas proceden del dashboard remoto. La base local
+    es destino de persistencia y caché de metadatos, no fuente de parcelas.
     """
+    logger.info(f"Iniciando ronda de ingesta meteorológica")
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    parcels = session.exec(select(Parcel).where(Parcel.lat.is_not(None), Parcel.lon.is_not(None))).all()
-    totals = {"open_meteo_observations": 0, "ifapa_ria_observations": 0, "failures": 0}
-    if not parcels:
-        return totals
+    totals = {
+        "tilth_sensor_observations": 0,
+        "sensor_readings_saved": 0,
+        "parcels_synced": 0,
+        "open_meteo_observations": 0,
+        "ifapa_ria_observations": 0,
+        "failures": 0,
+    }
 
     archive_end = now.date() - timedelta(days=1)
     archive_start = archive_end - timedelta(days=ARCHIVE_DAYS - 1)
@@ -205,7 +359,39 @@ def ingest_all(session: Session, now: datetime | None = None) -> dict[str, int]:
     ria_end = now.date() - timedelta(days=1)  # la RIA publica datos diarios con retraso
 
     with httpx.Client(timeout=HTTP_TIMEOUT) as client:
-        for parcel in parcels:
+        try:
+            dashboard_result = tilth.fetch_dashboard(
+                client,
+                config.TILTH_API_URL,
+                config.TILTH_API_KEY,
+                now,
+            )
+            parcels, observation_count, reading_count = _sync_dashboard(session, dashboard_result)
+            totals["tilth_sensor_observations"] = observation_count
+            totals["sensor_readings_saved"] = reading_count
+            totals["parcels_synced"] = len(parcels)
+            logger.info(
+                "Dashboard Tilth sincronizado: %d parcelas, %d lecturas nuevas",
+                len(parcels), reading_count,
+            )
+        except SourceError as error:
+            _save_error(session, error)
+            totals["failures"] += 1
+            logger.error("No se pudo obtener el dashboard Tilth; se omite la ronda meteorológica")
+            return totals
+        except Exception:
+            session.rollback()
+            logger.exception("Falló la sincronización del dashboard Tilth")
+            totals["failures"] += 1
+            return totals
+
+        coordinate_parcels = [parcel for parcel in parcels if parcel.lat is not None and parcel.lon is not None]
+        logger.info(
+            "Parcelas recibidas: %d | Con coordenadas: %d",
+            len(parcels), len(coordinate_parcels),
+        )
+
+        for parcel in coordinate_parcels:
             if parcel.id is None or parcel.lat is None or parcel.lon is None:
                 continue
             point_id = f"{parcel.lat:.4f},{parcel.lon:.4f}"
@@ -255,7 +441,7 @@ def ingest_all(session: Session, now: datetime | None = None) -> dict[str, int]:
             totals["failures"] += 1
             stations = []
 
-        assignments = _assign_nearest_stations(session, parcels, stations)
+        assignments = _assign_nearest_stations(session, coordinate_parcels, stations)
         unique_stations = {station["id"]: station for station in assignments.values()}
         for station in unique_stations.values():
             if _is_fresh(session, "ifapa_ria", station["id"], "/datosdiarios/", now, timedelta(hours=12)):
@@ -282,7 +468,7 @@ def run_once() -> dict[str, int]:
 
 
 async def vigilar(cada_segundos: int = FETCH_INTERVAL_SECONDS) -> None:
-    """Actualiza el histórico de fuentes en segundo plano cada seis horas."""
+    """Actualiza el dashboard cada 15 minutos y clima según la cadencia de fuente."""
     while True:
         try:
             result = await asyncio.to_thread(run_once)
@@ -296,3 +482,19 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     db.init_db()
     print(json.dumps(run_once(), ensure_ascii=False, indent=2))
+
+
+# para luego hacer peticiones a mi api localhost:
+# import requests
+
+# url = "http://localhost:11434/api/generate"
+
+# data = {
+#     "model": "qwen3:4b",
+#     "prompt": "Explícame qué es el overfitting",
+#     "stream": False
+# }
+
+# response = requests.post(url, json=data)
+
+# print(response.json()["response"])
