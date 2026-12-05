@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend import config, copias as copias_bd, datos_reales
+from backend import config, copias as copias_bd
 from backend.weather import ingestion as weather_ingestion
 from backend.api.copias import router as backups_router
 from backend.api import correo, datos, exportar, gestion, google, mobile, routes, usuarios, ws
@@ -24,7 +24,9 @@ from backend.notifications import worker
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    tasks = [asyncio.create_task(worker()), asyncio.create_task(datos_reales.vigilar())]
+    # La ingesta productiva de sensores ahora viene del dashboard autenticado
+    # de Tilth; no iniciar en paralelo el generador/poller local de demostración.
+    tasks = [asyncio.create_task(worker())]
     if config.WEATHER_INGEST_ENABLED:
         tasks.append(asyncio.create_task(weather_ingestion.vigilar(config.WEATHER_INGEST_SECONDS)))
     if config.BACKUP_HOURS > 0:

@@ -2,11 +2,33 @@
 
 ## Alcance
 
-La ingesta meteorológica es independiente de `sensor_data`: los productos de
-modelos y las estaciones de IFAPA no son lecturas de sensores instalados en la
-parcela. La salida normalizada conserva la fuente, la variable original, su
-unidad original, la unidad canónica, el intervalo de validez, la resolución,
-el tipo de dato y la referencia a la respuesta original.
+Tilth es la fuente de parcelas, sensores y últimas lecturas. El dashboard se
+consulta con una clave M2M en `X-API-Key` cada 15 minutos. La respuesta se conserva íntegra;
+parcelas y sensores se sincronizan en la base local, y las últimas lecturas se
+añaden a `sensor_data` y `weather_observations` con procedencia
+`tilth_dashboard`.
+
+El endpoint de dashboard solo entrega la última lectura de cada sensor, no un
+histórico completo. Por eso esta tarea toma una instantánea cada 15 minutos;
+no puede recuperar lecturas intermedias que el endpoint no exponga.
+
+Open-Meteo e IFAPA RIA se ingieren aparte. Sus productos de modelo y estaciones
+no son lecturas de sensores instalados en la parcela. Las observaciones
+normalizadas conservan la fuente, la variable original, sus unidades, intervalo,
+resolución, tipo de dato y referencia a la respuesta original.
+
+La base local sigue siendo necesaria como destino persistente y para los
+servicios de la aplicación. La ingesta ya no usa las parcelas seed como fuente.
+No se eliminan tablas antiguas porque el dashboard, sensores, permisos y otros
+endpoints del backend todavía las utilizan.
+
+## Tilth remoto
+
+`TILTH_API_URL` apunta a `https://tilth.es/api/dashboard` y `TILTH_API_KEY`
+se envía en la cabecera `X-API-Key`. El token no se guarda en
+la respuesta bruta, en los logs ni en el repositorio. La sincronización actualiza
+por ID las parcelas y sensores recibidos, importa sus lecturas `last` de forma
+idempotente y usa las coordenadas recibidas para las fuentes meteorológicas.
 
 ## Fuentes
 
@@ -78,16 +100,19 @@ Una ronda puntual:
 python -m backend.weather.ingestion
 ```
 
-Para activar la tarea en segundo plano de la API:
+Para activar la tarea en segundo plano de la API en producción:
 
 ```dotenv
 AGRO_WEATHER_INGEST_ENABLED=1
-AGRO_WEATHER_INGEST_SECONDS=21600
+AGRO_WEATHER_INGEST_SECONDS=900
+TILTH_API_URL=https://tilth.es/api/dashboard
+TILTH_API_KEY=<clave M2M compartida>
 ```
 
-Por defecto la tarea queda desactivada para que los entornos locales y CI no
-dependan de servicios externos. La ingesta puntual registra los errores HTTP
-recibidos y continúa con las demás parcelas/fuentes.
+En Docker Compose también hay que poner `AGRO_WEATHER_INGEST_ENABLED=1` en el
+`.env` del despliegue. Sin la clave M2M la ingesta remota no puede autenticarse. La
+ingesta puntual guarda errores HTTP y continúa con las demás fuentes cuando el
+dashboard se pudo leer.
 
 ## Validación pendiente
 
