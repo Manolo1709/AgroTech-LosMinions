@@ -17,16 +17,17 @@ from fastapi.responses import JSONResponse
 
 from backend import config, copias as copias_bd, datos_reales
 from backend.api.copias import router as backups_router
-from backend.api import correo, datos, exportar, gestion, mobile, routes, usuarios, ws
+from backend.api import correo, datos, exportar, field_reviews, gestion, mobile, routes, usuarios, ws
 from backend.api.transport import ApiTransport
 from backend.db import init_db
+from backend.field_insights import forecast_worker
 from backend.notifications import worker
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    tasks = [asyncio.create_task(worker()), asyncio.create_task(datos_reales.vigilar())]
+    tasks = [asyncio.create_task(worker()), asyncio.create_task(datos_reales.vigilar()), asyncio.create_task(forecast_worker())]
     if config.BACKUP_HOURS > 0:
         tasks.append(asyncio.create_task(copias_bd.vigilar()))
     try:
@@ -68,5 +69,6 @@ def create_api() -> FastAPI:
     app.include_router(datos.router)
     app.include_router(exportar.router)
     app.include_router(correo.router)
+    app.include_router(field_reviews.router)
     app.include_router(ws.router)
     return app

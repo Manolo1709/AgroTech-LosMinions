@@ -36,6 +36,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
@@ -61,6 +65,7 @@ internal fun DashboardScreen(
     api: TilthApi?, username: String, isAdmin: Boolean, canWrite: Boolean, dashboard: JSONObject?, offline: Boolean, message: String,
     busy: Boolean, pushEnabled: Boolean, enablePush: () -> Unit, refresh: () -> Unit,
     logout: () -> Unit, submit: Submit, createParcel: CreateParcel, notificationParcel: Int?, consumeNotification: () -> Unit,
+    visits: VisitBook,
     testNotification: ((Int) -> Unit)? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(Section.Home) }
@@ -68,6 +73,9 @@ internal fun DashboardScreen(
     var selected by rememberSaveable { mutableStateOf<Int?>(null) }
     var selectedSensor by rememberSaveable { mutableStateOf<String?>(null) }
     var chartAlert by rememberSaveable { mutableStateOf<String?>(null) }
+    var wateringEvent by rememberSaveable { mutableIntStateOf(0) }
+    var wateringReturn by rememberSaveable { mutableStateOf("journal") }
+    var visitKey by rememberSaveable { mutableStateOf("") }
     var createdParcel by rememberSaveable { mutableStateOf<Int?>(null) }
     var accountMenu by remember { mutableStateOf(false) }
     var alertFilter by rememberSaveable { mutableStateOf("active") }
@@ -79,6 +87,7 @@ internal fun DashboardScreen(
     var homeLevel by rememberSaveable { mutableStateOf<Int?>(null) }
     val demo = api == null
     val parcels = dashboard?.objects("parcels").orEmpty()
+    val visibleVisits = parcels.map { it.optInt("id") }.toSet()
     val active = dashboard?.objects("open_alerts").orEmpty()
     val sharedServer = parcels.firstOrNull()?.has("permissions") != true
     val canCreate = !offline && !busy && dashboard != null && (demo || isAdmin || !sharedServer)
@@ -91,11 +100,23 @@ internal fun DashboardScreen(
         page = when (page) {
             "manage-edit", "manage-create" -> "management"
             "edit", "limits", "link", "access", "history", "weather", "journal", "chart", "water", "treatments", "export" -> "detail"
+            "watering-response" -> wateringReturn
+            "visit" -> "visits"
             else -> "main"
         }
     }
     val openParcel: (Int) -> Unit = { selected = it; page = "detail" }
     val seeAlert: (Int, () -> Unit) -> Unit = { id, done -> submit("/alerts/$id/ack", "POST", null, done) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(api, offline, visits.version, lifecycle, visibleVisits) {
+        if (api == null || offline) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                visits.sync(api, visibleVisits)
+                delay(45_000)
+            }
+        }
+    }
 
     LaunchedEffect(notificationParcel, dashboard, offline) {
         val destination = notificationParcel ?: return@LaunchedEffect
@@ -271,12 +292,17 @@ internal fun DashboardScreen(
                                         }
                                         shownPage == "main" && shownTab == Section.Alerts -> {
                                             FieldAction(onClick = { page = "alert-email" }) { Text("Avisos por correo") }
+                                            FieldAction(onClick = { page = "visits" }) { Text("Revisiones de campo") }
                                             AlertsSection(
                                             api, dashboard, offline, busy, alertFilter, { alertFilter = it }, openParcel, seeAlert, testNotification,
                                             canWrite || demo, sharedServer, { alert ->
                                                 selected = alert.optInt("parcel_id")
                                                 chartAlert = alert.toString()
                                                 page = "alert-chart"
+                                            }, { alert, item ->
+                                                val key = visits.keep(alert, item)
+                                                if (key == null) page = "visits"
+                                                else { visitKey = key; page = "visit" }
                                             }, { parcelId, done ->
                                                 val suffix = parcelId.takeIf { it > 0 }?.let { "?parcel_id=$it" }.orEmpty()
                                                 submit("/alerts/ack-all$suffix", "POST", null, done)
@@ -284,6 +310,8 @@ internal fun DashboardScreen(
                                             )
                                         }
                                         shownPage == "alert-email" -> AlertEmail(api, offline)
+                                        shownPage == "visits" -> VisitList(visits, offline, visibleVisits) { visitKey = it; page = "visit" }
+                                        shownPage == "visit" -> VisitDetail(api, offline, visits, visitKey, visibleVisits) { page = "visits" }
                                         shownPage in setOf("create", "manage-create", "map-create") ||
                                             (api != null && shownPage in setOf("edit", "manage-edit") && parcel != null && canEditParcel) ->
                                             ParcelForm(api, parcel.takeIf { shownPage.endsWith("edit") },
@@ -321,12 +349,28 @@ internal fun DashboardScreen(
                                         shownPage == "history" && sensor != null -> SensorHistory(api, sensor, offline)
                                         shownPage == "chart" || shownPage == "alert-chart" -> {
                                             val focus = chartAlert.takeIf { shownPage == "alert-chart" }?.let(::JSONObject)
-                                            ParcelChart(api, parcel, offline, dashboard?.string("generated_at").orEmpty(), focus)
+                                            ParcelChart(api, parcel, offline, dashboard?.string("generated_at").orEmpty(), focus) {
+                                                wateringEvent = it
+                                                wateringReturn = shownPage
+                                                page = "watering-response"
+                                            }
                                         }
                                         shownPage == "weather" -> ForecastCard(api, parcel, offline)
                                         shownPage == "export" -> ParcelExport(api, parcel, dashboard?.string("generated_at").orEmpty(), offline)
                                         shownPage == "journal" -> ParcelJournal(api, parcel, canWrite || demo, isAdmin, !offline && !busy,
-                                            submit, dashboard?.string("generated_at").orEmpty())
+                                            submit, dashboard?.string("generated_at").orEmpty()) {
+                                            wateringEvent = it
+                                            wateringReturn = "journal"
+                                            page = "watering-response"
+                                        }
+                                        shownPage == "watering-response" -> WateringResponse(api, parcel, wateringEvent, offline) { sensor ->
+                                            mapLevel = null
+                                            mapCrop = null
+                                            mapParcel = id
+                                            mapSensor = sensor
+                                            tab = Section.Map
+                                            page = "main"
+                                        }
                                         shownPage == "water" -> ParcelWaterSummary(api, parcel, offline, dashboard?.string("generated_at").orEmpty())
                                         shownPage == "treatments" -> FieldAgenda(api, listOf(parcel), offline, busy, canWrite || demo,
                                             dashboard?.string("generated_at").orEmpty(), submit, openParcel, message, id)

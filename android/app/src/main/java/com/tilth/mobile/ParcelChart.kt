@@ -68,7 +68,8 @@ private fun chartSeries(data: JSONObject): List<ChartSeries> {
 }
 
 @Composable
-internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, generated: String, alert: JSONObject? = null) {
+internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, generated: String, alert: JSONObject? = null,
+    openResponse: (Int) -> Unit) {
     val id = parcel.optInt("id")
     val alertTime = alert?.string("timestamp")?.let(::instant)
     val alertValue = alert?.optDouble("value")?.takeIf(Double::isFinite)
@@ -294,6 +295,8 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(entry.string("title").ifBlank { "Riego registrado" }, style = MaterialTheme.typography.titleMedium)
                 Text(localTime(time.toString()), color = InkMuted)
+                val eventId = entry.optInt("id")
+                if (eventId > 0) FieldAction(onClick = { openResponse(eventId) }) { Text("Comprobar el riego") }
                 for (line in moisture) {
                     if (line.id in hidden) continue
                     val before = line.points.lastOrNull { it.time < time }

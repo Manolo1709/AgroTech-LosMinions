@@ -88,7 +88,7 @@ internal fun ForecastCard(api: TilthApi?, parcel: JSONObject, offline: Boolean) 
 
 @Composable
 internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean, admin: Boolean, enabled: Boolean,
-    submit: Submit, generated: String) {
+    submit: Submit, generated: String, openResponse: (Int) -> Unit) {
     val id = parcel.optInt("id")
     var version by remember(id) { mutableIntStateOf(0) }
     var mode by remember(id) { mutableStateOf("nota") }
@@ -197,6 +197,8 @@ internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean
         if (entry.string("text").isNotBlank()) Text(entry.string("text"))
         Text(listOf(localTime(entry.string("t")), entry.string("author")).filter(String::isNotBlank).joinToString(" · "), color = InkMuted)
         val eventId = entry.optInt("id")
+        if (eventId > 0 && entry.string("kind") == "riego")
+            FieldAction(onClick = { openResponse(eventId) }) { Text("Comprobar el riego") }
         if (admin && enabled && eventId > 0 && entry.string("kind") != "alerta") TextButton(onClick = { confirm = {
             submit("/parcels/$id/log/$eventId", "DELETE", null) { version++ }
         } }) { Text("Borrar entrada") }

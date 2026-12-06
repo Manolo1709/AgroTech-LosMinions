@@ -129,6 +129,15 @@ class ScheduledIrrigation(SQLModel, table=True):
     done_mm: Optional[float] = None  # lo que dice el dispositivo que aplicó realmente
 
 
+class RainForecast(SQLModel, table=True):
+    __tablename__ = "rain_forecasts"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    parcel_id: int = Field(foreign_key="parcels.id", ondelete="CASCADE", index=True)
+    captured_at: datetime = Field(index=True)
+    coordinates: str
+    hours_json: str
+
+
 class SensorData(SQLModel, table=True):
     __tablename__ = "sensor_data"
     # Las consultas son "lecturas de ESTE sensor ordenadas por hora": sin este índice conjunto la base
@@ -186,6 +195,18 @@ class SensorClaim(SQLModel, table=True):
     expected_seconds: int
     device_user_id: int = Field(foreign_key="users.id")
     used_at: Optional[datetime] = None
+
+
+class IncidentReview(SQLModel, table=True):
+    __tablename__ = "incident_reviews"
+    id: str = Field(primary_key=True)
+    alert_id: int = Field(foreign_key="alerts.id", ondelete="CASCADE", index=True)
+    user_id: int = Field(foreign_key="users.id", ondelete="CASCADE")
+    author: str
+    note: str = ""
+    photo: Optional[bytes] = Field(default=None, sa_column=Column(LargeBinary))
+    reviewed_at: datetime
+    received_at: datetime = Field(default_factory=utcnow)
 
 
 class AlertSeen(SQLModel, table=True):

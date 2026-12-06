@@ -11,7 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
 
-from backend import config, historial, limite, mapa, programados, riego, services, tiempo
+from backend import config, field_insights, historial, limite, mapa, programados, riego, services, tiempo
 from backend.access import require_parcel, revoke_session, visible_parcels
 from backend.authentication import authenticate
 from backend.mantenimiento import parcel_to_out
@@ -132,7 +132,9 @@ def field_agenda(parcel_id: int | None = None, session: Session = Depends(get_se
     if not visibles:
         return {"irrigations": [], "treatments": []}
     treatments = session.exec(select(ParcelTreatment).where(col(ParcelTreatment.parcel_id).in_(visibles))).all()
-    return {"irrigations": programados.agenda(session, visibles), "treatments": treatments}
+    irrigations = programados.agenda(session, visibles)
+    return {"irrigations": irrigations, "treatments": treatments,
+            "forecast_changes": field_insights.review_forecasts(session, irrigations)}
 
 
 @router.put("/parcels/{parcel_id}/treatments", response_model=TreatmentOut, tags=["tratamientos"])

@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
                                 createParcel = ::createParcel,
                                 notificationParcel = notificationParcel,
                                 consumeNotification = { notificationParcel = null },
+                                visits = remember(session) { store.visitBook(session) },
                             )
                         }
                         sample != null -> key("demo") {
@@ -133,6 +134,7 @@ class MainActivity : ComponentActivity() {
                                 createParcel = ::createDemoParcel,
                                 notificationParcel = notificationParcel,
                                 consumeNotification = { notificationParcel = null },
+                                visits = remember { VisitBook() },
                                 testNotification = ::postDemoNotice,
                             )
                         }

@@ -41,6 +41,7 @@ internal fun AlertsSection(
     filter: String, changeFilter: (String) -> Unit, openParcel: (Int) -> Unit, seen: (Int, () -> Unit) -> Unit,
     testNotification: ((Int) -> Unit)?, canWrite: Boolean, sharedServer: Boolean,
     openChart: (JSONObject) -> Unit,
+    openVisit: (JSONObject, JSONObject) -> Unit,
     markAll: (Int, () -> Unit) -> Unit,
 ) {
     val active = dashboard?.objects("open_alerts").orEmpty()
@@ -193,6 +194,7 @@ internal fun AlertsSection(
                                 enabled = !busy,
                                 open = { openParcel(parcel.optInt("id")) },
                                 openChart = if (canChart) ({ openChart(alert) }) else null,
+                                openVisit = { openVisit(alert, parcel) },
                                 mark = {
                                     seen(id) {
                                         if (shownFilter == "active") leaving[id] = true
@@ -241,7 +243,7 @@ private fun orderAlerts(rows: List<JSONObject>, order: AlertOrder, parcels: Map<
 @Composable
 private fun NoticeCard(
     alert: JSONObject, parcel: JSONObject, active: Boolean, canMarkSeen: Boolean, enabled: Boolean,
-    open: () -> Unit, openChart: (() -> Unit)?, mark: () -> Unit,
+    open: () -> Unit, openChart: (() -> Unit)?, openVisit: () -> Unit, mark: () -> Unit,
 ) {
     val priority = alertPriority(alert)
     val color = when (priority) {
@@ -304,6 +306,7 @@ private fun NoticeCard(
                     if (canMarkSeen) FieldAction(onClick = mark, enabled = enabled) { Text("Marcar vista") }
                 }
                 if (openChart != null) FieldAction(onClick = openChart) { Text("Ver evolución") }
+                FieldAction(onClick = openVisit) { Text("Revisar en campo") }
             }
         }
     }

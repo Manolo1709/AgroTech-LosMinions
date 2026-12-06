@@ -96,6 +96,12 @@ class TilthApi(server: String, private val token: String = "") {
         transfer("/parcels/$id/export.csv?days=$days", "GET") { it.copyTo(destination) }
     }
 
+    suspend fun reviewPhoto(alertId: Int, reviewId: String): ByteArray = withContext(Dispatchers.IO) {
+        require(alertId > 0)
+        val key = java.util.UUID.fromString(reviewId)
+        transfer("/alerts/$alertId/reviews/$key/photo", "GET") { it.readLimited(120_000) }
+    }
+
     fun execute(path: String, method: String, body: JSONObject?): Any {
         val text = transfer(path, method, body?.toString()?.toByteArray(Charsets.UTF_8), "application/json") {
             it.readLimited(8 * 1024 * 1024).toString(Charsets.UTF_8)
@@ -202,6 +208,22 @@ class LocalData(context: Context) {
 
     fun snapshot(): JSONObject? = read("snapshot")
     fun saveSnapshot(value: JSONObject) = save("snapshot", value)
+    private fun visitsKey(login: Login): String {
+        val name = runCatching {
+            val claims = Base64.decode(login.token.split('.')[1], Base64.URL_SAFE or Base64.NO_WRAP)
+            JSONObject(claims.toString(Charsets.UTF_8)).getString("sub")
+        }.getOrDefault(login.username)
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("${login.server}\n$name".toByteArray(Charsets.UTF_8))
+        return "visits-" + Base64.encodeToString(digest, Base64.NO_WRAP or Base64.URL_SAFE)
+    }
+
+    internal fun visitBook(login: Login): VisitBook {
+        val name = visitsKey(login)
+        return VisitBook(read(name)?.objects("visits").orEmpty()) { rows ->
+            save(name, JSONObject().put("visits", JSONArray(rows)))
+        }
+    }
     fun clear() { prefs.edit().remove("login").remove("snapshot").apply() }
 }
 

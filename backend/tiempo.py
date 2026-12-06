@@ -95,6 +95,13 @@ def _valor(lista, i, defecto=None):
     return defecto if v is None else v
 
 
+def lluvia_horaria(lat: float, lon: float) -> dict[str, float]:
+    """Descarga una nueva prevision sin sustituir fallos por datos antiguos."""
+    data = _pedir({"latitude": lat, "longitude": lon, "hourly": "precipitation", "forecast_days": 4})["hourly"]
+    return {f"{stamp}:00Z": float(value) for stamp, value in zip(data["time"], data["precipitation"])
+            if value is not None}
+
+
 def semana(lat: float, lon: float, dias: int = 7, pedir: Optional[Callable] = None) -> Optional[list[DiaTiempo]]:
     """Previsión diaria de hoy y los siguientes días."""
     dias = max(1, min(dias, MAX_FUTURO_DIAS))

@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
@@ -31,6 +32,7 @@ private data class AgendaData(
     val records: List<AgendaRecord> = emptyList(),
     val failed: Boolean = false,
     val treatmentsUnavailable: Boolean = false,
+    val forecastChanges: List<JSONObject> = emptyList(),
 )
 
 private val AgendaLocale = Locale.forLanguageTag("es-ES")
@@ -54,6 +56,7 @@ internal fun FieldAgenda(
     val week = day.minusDays((day.dayOfWeek.value - 1).toLong())
     var filter by rememberSaveable { mutableStateOf(initialParcel ?: 0) }
     var view by rememberSaveable { mutableStateOf("Calendario") }
+    var kept by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var version by remember { mutableIntStateOf(0) }
     var remote by remember(api) { mutableStateOf<AgendaData?>(null) }
     var editing by remember { mutableStateOf<AgendaRecord?>(null) }
@@ -61,6 +64,13 @@ internal fun FieldAgenda(
     val names = parcels.associate { it.optInt("id") to it.string("name") }
     val ids = names.keys
     val editable = canWrite && !offline && !busy
+    LaunchedEffect(api, offline) {
+        if (api == null || offline) return@LaunchedEffect
+        while (true) {
+            delay(300_000)
+            version++
+        }
+    }
     fun markApplied(record: AgendaRecord) {
         editing = record.copy(item = JSONObject(record.item.toString()).put("applied_on", today.toString())
             .put("next_on", JSONObject.NULL))
@@ -71,7 +81,8 @@ internal fun FieldAgenda(
         try {
             val result = api.request("/agenda$query") as JSONObject
             remote = AgendaData(result.objects("irrigations").map { AgendaRecord(it.optInt("parcel_id"), it, false) } +
-                result.objects("treatments").map { AgendaRecord(it.optInt("parcel_id"), it, true) })
+                result.objects("treatments").map { AgendaRecord(it.optInt("parcel_id"), it, true) },
+                forecastChanges = result.objects("forecast_changes"))
             return@LaunchedEffect
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -107,11 +118,21 @@ internal fun FieldAgenda(
             }
         }
     }
-    val data = if (api == null) AgendaData(parcels.flatMap { parcel ->
+    val data = if (api == null) {
+        val demoRecords = parcels.flatMap { parcel ->
         val id = parcel.optInt("id")
         parcel.objects("demo_plans").map { AgendaRecord(id, it, false) } +
             parcel.objects("demo_treatments").map { AgendaRecord(id, it, true) }
-    }) else remote
+        }
+        val warning = demoRecords.firstOrNull { !it.treatment && it.item.string("status") == "pendiente" &&
+            it.item.string("note") == "Previsión de ejemplo" }?.let {
+            val until = it.item.string("start")
+            JSONObject().put("irrigation_id", it.item.optInt("id")).put("previous_mm", 2)
+                .put("current_mm", 12).put("from_time", now.toString()).put("to_time", until)
+                .put("previous_at", now.minusSeconds(21600).toString()).put("current_at", now.toString())
+        }
+        AgendaData(demoRecords, forecastChanges = listOfNotNull(warning))
+    } else remote
     val records = data?.records.orEmpty().filter { it.parcelId in ids && (filter == 0 || it.parcelId == filter) }
     val pending = records.filter { item ->
         val date = item.date(zone)
@@ -143,6 +164,36 @@ internal fun FieldAgenda(
         TextButton(onClick = { version++ }) { Text("Reintentar") }
     }
     if (view == "Calendario") {
+        if (!offline) for (change in data?.forecastChanges.orEmpty()) {
+            val planId = change.optInt("irrigation_id")
+            val record = records.firstOrNull { !it.treatment && it.item.optInt("id") == planId } ?: continue
+            val key = "$planId:${record.item.string("start")}:${change.string("current_at")}"
+            if (key in kept) continue
+            val current = change.optDouble("current_mm").takeIf(Double::isFinite) ?: continue
+            val previous = change.optDouble("previous_mm").takeIf(Double::isFinite) ?: continue
+            val soil = parcels.firstOrNull { it.optInt("id") == record.parcelId }?.objects("sensors")
+                .orEmpty().filter { it.string("type") == "humedad_suelo" }
+            val recent = soil.filter { !it.optBoolean("stale") && it.optJSONObject("last") != null }
+            Surface(color = LeafTint, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("Ha aumentado la previsión de lluvia", style = MaterialTheme.typography.titleLarge, color = Forest)
+                    Text("${names.getValue(record.parcelId)} · ${localTime(record.item.string("start"))}")
+                    Text("Antes ${displayNumber(previous)} mm · Ahora ${displayNumber(current)} mm")
+                    Text("Mismo tramo de previsión · ${localTime(change.string("from_time"))} a ${localTime(change.string("to_time"))}",
+                        style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                    if (recent.isEmpty()) Text("Sin lectura reciente de humedad para orientar la decisión.", color = InkMuted)
+                    else for (sensor in recent) {
+                        val value = sensor.optJSONObject("last")?.optDouble("value")?.takeIf(Double::isFinite) ?: continue
+                        val state = if (sensor.string("status") == "LOW") " · por debajo del límite" else ""
+                        Text("${sensor.string("id")} · ${displayNumber(value)} ${sensor.string("unit")}$state", color = Forest)
+                    }
+                    if (editable) {
+                        FieldAction(onClick = { editing = record }) { Text("Reprogramar") }
+                        TextButton(onClick = { kept = ArrayList((kept + key).takeLast(50)) }) { Text("Mantener riego") }
+                    }
+                }
+            }
+        }
         Surface(color = LeafTint, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

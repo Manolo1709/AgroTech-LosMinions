@@ -476,6 +476,17 @@ class IrrigationOut(BaseModel):
     liters: float = Field(0, description="Litros para toda la parcela (si se conoce su superficie)")
 
 
+class ForecastChange(BaseModel):
+    irrigation_id: int
+    previous_mm: float
+    current_mm: float
+    previous_at: str
+    current_at: str
+    from_time: str
+    to_time: str
+
+
 class AgendaOut(BaseModel):
     irrigations: list[IrrigationOut]
     treatments: list[TreatmentOut]
+    forecast_changes: list[ForecastChange] = Field(default_factory=list)

@@ -24,6 +24,15 @@
           "lon": -3.66115
         },
         {
+          "id": "hs001-sur",
+          "type": "humedad_suelo",
+          "unit": "%",
+          "state": "ok",
+          "last": { "timestamp": "2026-11-26T09:30:00Z", "value": 27.1 },
+          "lat": 36.7389,
+          "lon": -3.66075
+        },
+        {
           "id": "t001",
           "type": "temperatura",
           "unit": "°C",
@@ -313,6 +322,7 @@
           "id": 2,
           "start": "2026-11-27T06:00:00Z",
           "mm": 8,
+          "note": "Previsión de ejemplo",
           "status": "pendiente"
         }
       ],
