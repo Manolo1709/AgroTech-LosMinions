@@ -22,6 +22,9 @@ class User(SQLModel, table=True):
     password_hash: str
     role: str = "tecnico"  # "admin" | "tecnico" | "agricultor"
     session_version: Optional[str] = None
+    email: str = ""
+    avisos_email: bool = False
+    email_enabled_at: Optional[datetime] = None
 
 
 class RevokedSession(SQLModel, table=True):
@@ -29,6 +32,14 @@ class RevokedSession(SQLModel, table=True):
 
     token_id: str = Field(primary_key=True)
     expires_at: datetime = Field(index=True)
+
+
+class EmailDelivery(SQLModel, table=True):
+    __tablename__ = "email_deliveries"
+
+    alert_id: int = Field(primary_key=True)
+    user_id: int = Field(primary_key=True)
+    created_at: datetime = Field(default_factory=utcnow, index=True)
 
 
 class Parcel(SQLModel, table=True):

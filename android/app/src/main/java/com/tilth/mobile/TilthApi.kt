@@ -91,6 +91,11 @@ class TilthApi(server: String, private val token: String = "") {
         transfer("/backups/$name", "GET") { it.copyTo(dest) }
     }
 
+    suspend fun downloadParcelCsv(id: Int, days: Int, destination: java.io.OutputStream) = withContext(Dispatchers.IO) {
+        require(id > 0 && days in 1..31)
+        transfer("/parcels/$id/export.csv?days=$days", "GET") { it.copyTo(destination) }
+    }
+
     fun execute(path: String, method: String, body: JSONObject?): Any {
         val text = transfer(path, method, body?.toString()?.toByteArray(Charsets.UTF_8), "application/json") {
             it.readLimited(8 * 1024 * 1024).toString(Charsets.UTF_8)

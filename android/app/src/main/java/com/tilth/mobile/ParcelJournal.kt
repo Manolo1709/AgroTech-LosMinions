@@ -3,9 +3,12 @@ package com.tilth.mobile
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -44,21 +47,39 @@ internal fun ForecastCard(api: TilthApi?, parcel: JSONObject, offline: Boolean) 
         offline -> Text("Conéctate para ver la previsión.", color = InkMuted)
         days == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
         days.isEmpty() -> Text("No hay previsión disponible para esta parcela.", color = InkMuted)
-        else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        else -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (day in days) {
                 val date = day.string("fecha")
                 val label = runCatching {
                     LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEE d/M", Locale.forLanguageTag("es-ES")))
                 }.getOrDefault(date)
-                val range = listOf("temp_min", "temp_max").mapNotNull { key ->
-                    day.optDouble(key).takeIf(Double::isFinite)?.let { "${displayNumber(it, 0)}°" }
-                }.joinToString(" / ")
                 val rain = day.optDouble("lluvia_mm", 0.0)
-                HorizontalDivider(color = FieldLine)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(label, Modifier.weight(.9f))
-                    Text(day.string("descripcion"), Modifier.weight(1.2f))
-                    Text("$range · ${displayNumber(rain)} mm", Modifier.weight(1.2f))
+                val minimum = day.optDouble("temp_min").takeIf(Double::isFinite)
+                val maximum = day.optDouble("temp_max").takeIf(Double::isFinite)
+                val probability = day.optInt("prob_lluvia", -1)
+                val description = day.string("descripcion")
+                val icon = when (day.optInt("codigo", -1)) {
+                    0 -> "☀️"
+                    1, 2 -> "⛅"
+                    3 -> "☁️"
+                    45, 48 -> "🌫️"
+                    in 71..77, 85, 86 -> "❄️"
+                    in 95..99 -> "⛈️"
+                    in 51..82 -> "🌧️"
+                    else -> if (rain > 0) "🌧️" else "⛅"
+                }
+                Surface(color = FieldPaper, shape = FieldShape) {
+                    Column(Modifier.widthIn(min = 116.dp).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(label, color = Forest, style = MaterialTheme.typography.labelLarge)
+                        Text(icon, style = MaterialTheme.typography.headlineSmall)
+                        Text(listOfNotNull(maximum, minimum).joinToString(" / ") { "${displayNumber(it, 0)}°" }.ifBlank { "—" },
+                            style = MaterialTheme.typography.titleMedium, color = Forest)
+                        if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                        Text(if (probability in 0..100) "$probability % de lluvia" else "${displayNumber(rain)} mm",
+                            style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                    }
                 }
             }
         }

@@ -58,6 +58,47 @@ def test_production_does_not_accept_seeded_passwords(client, monkeypatch):
     assert client.post("/api/auth/login", json=local).status_code == 401
 
 
+def test_export_and_email_follow_parcel_access(client, engine, monkeypatch):
+    from backend import alert_email
+    from backend.models import ParcelAccess
+
+    monkeypatch.setattr(config, "PUBLIC_READ", False)
+    monkeypatch.setattr(alert_email, "configured", lambda: True)
+    sent = []
+    monkeypatch.setattr(alert_email, "send", lambda address, subject, body: sent.append((address, body)))
+    admin = login(client, "admin", "admin123")
+    for name in ("campo1", "campo2"):
+        created = client.post("/api/users", headers=admin, json={
+            "username": name, "password": "inicial-2026", "role": "agricultor",
+        })
+        assert created.status_code == 201
+        account = login(client, name, "inicial-2026")
+        settings = client.put("/api/me/correo", headers=account, json={
+            "email": f"{name}@example.org", "avisos_email": True,
+        })
+        assert settings.status_code == 200 and settings.json()["parcel_scoped"] is True
+        if name == "campo1":
+            reader = account
+            with Session(engine) as session:
+                session.add(ParcelAccess(parcel_id=1, user_id=created.json()["id"]))
+                session.commit()
+
+    with Session(engine) as session:
+        session.add(SensorData(sensor_id="hs001", value=12.5))
+        session.add(Alert(sensor_id="hs001", type="LOW", message="Dato de una parcela"))
+        session.commit()
+        alert_email.deliver(session)
+        alert_email.deliver(session)
+
+    csv = "/api/parcels/1/export.csv?days=1"
+    assert client.get(csv).status_code == 401
+    export = client.get(csv, headers=reader)
+    assert export.status_code == 200 and "hs001;humedad_suelo;%;12,5" in export.text
+    assert client.get("/api/parcels/2/export.csv", headers=reader).status_code == 403
+    assert len(sent) == 1 and sent[0][0] == "campo1@example.org"
+    assert "Dato de una parcela" not in sent[0][1]
+
+
 def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkeypatch):
     monkeypatch.setattr(config, "PUBLIC_READ", False)
     assert client.get("/api/dashboard").status_code == 401

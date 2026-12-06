@@ -90,7 +90,7 @@ internal fun DashboardScreen(
     val back = {
         page = when (page) {
             "manage-edit", "manage-create" -> "management"
-            "edit", "limits", "link", "access", "history", "weather", "journal", "chart", "water", "treatments" -> "detail"
+            "edit", "limits", "link", "access", "history", "weather", "journal", "chart", "water", "treatments", "export" -> "detail"
             else -> "main"
         }
     }
@@ -269,7 +269,9 @@ internal fun DashboardScreen(
                                             tab = Section.Map
                                             page = "main"
                                         }
-                                        shownPage == "main" && shownTab == Section.Alerts -> AlertsSection(
+                                        shownPage == "main" && shownTab == Section.Alerts -> {
+                                            FieldAction(onClick = { page = "alert-email" }) { Text("Avisos por correo") }
+                                            AlertsSection(
                                             api, dashboard, offline, busy, alertFilter, { alertFilter = it }, openParcel, seeAlert, testNotification,
                                             canWrite || demo, sharedServer, { alert ->
                                                 selected = alert.optInt("parcel_id")
@@ -279,7 +281,9 @@ internal fun DashboardScreen(
                                                 val suffix = parcelId.takeIf { it > 0 }?.let { "?parcel_id=$it" }.orEmpty()
                                                 submit("/alerts/ack-all$suffix", "POST", null, done)
                                             },
-                                        )
+                                            )
+                                        }
+                                        shownPage == "alert-email" -> AlertEmail(api, offline)
                                         shownPage in setOf("create", "manage-create", "map-create") ||
                                             (api != null && shownPage in setOf("edit", "manage-edit") && parcel != null && canEditParcel) ->
                                             ParcelForm(api, parcel.takeIf { shownPage.endsWith("edit") },
@@ -320,6 +324,7 @@ internal fun DashboardScreen(
                                             ParcelChart(api, parcel, offline, dashboard?.string("generated_at").orEmpty(), focus)
                                         }
                                         shownPage == "weather" -> ForecastCard(api, parcel, offline)
+                                        shownPage == "export" -> ParcelExport(api, parcel, dashboard?.string("generated_at").orEmpty(), offline)
                                         shownPage == "journal" -> ParcelJournal(api, parcel, canWrite || demo, isAdmin, !offline && !busy,
                                             submit, dashboard?.string("generated_at").orEmpty())
                                         shownPage == "water" -> ParcelWaterSummary(api, parcel, offline, dashboard?.string("generated_at").orEmpty())
@@ -339,6 +344,7 @@ internal fun DashboardScreen(
                                             FieldReveal(225, Modifier.fillMaxWidth()) { IrrigationCard(api, parcel, offline) }
                                             FieldAction(onClick = { page = "weather" }) { Text("Tiempo · 7 días") }
                                             FieldAction(onClick = { page = "chart" }) { Text("Gráfica de la parcela") }
+                                            FieldAction(onClick = { page = "export" }) { Text("Descargar datos e informe") }
                                             FieldAction(onClick = { page = "journal" }) { Text("Diario y riegos") }
                                             FieldAction(onClick = { page = "water" }) { Text("Agua aplicada") }
                                             FieldAction(onClick = { page = "treatments" }) { Text("Agenda de la parcela") }
