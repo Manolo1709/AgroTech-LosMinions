@@ -88,6 +88,52 @@ class Tablero(TypedDict):
     n_sin_datos: int
 
 
+class TarjetaPrediccionML(TypedDict):
+    parcel_id: str
+    parcel_name: str
+    estimate_text: str
+    target_text: str
+    weather_text: str
+    current_soil_text: str
+    parcel_profile_text: str
+
+
+def tarjetas_prediccion_ml(payload: dict) -> list[TarjetaPrediccionML]:
+    """Adapta la respuesta del servicio ML al texto breve que muestra el tablero."""
+    result = []
+    for prediction in payload.get("predictions", []):
+        value = prediction.get("predicted_soil_moisture_pct")
+        weather = prediction.get("weather_features") or {}
+        if prediction.get("status") == "ready":
+            estimate = f"{value:.1f} %" if value is not None else "Sin predicción"
+            target_text = f"Estimación al cierre del {prediction['prediction_date']}"
+            source = "Previsión" if prediction["weather_source"] == "open_meteo_forecast" else "Reanálisis"
+            weather_text = (
+                f"{source} Open-Meteo ({prediction['weather_date']}): "
+                f"{weather['openmeteo_temperature_mean_c']:.1f} °C, "
+                f"{weather['openmeteo_precipitation_sum_mm']:.1f} mm lluvia, "
+                f"ET₀ {weather['openmeteo_et0_sum_mm']:.1f} mm"
+            )
+        else:
+            estimate = "Sin datos"
+            target_text = "No hay una jornada meteorológica completa disponible"
+            weather_text = "La predicción aparecerá cuando haya datos Open-Meteo"
+        crop = CULTIVOS.get(prediction["crop"], (prediction["crop"].capitalize(), 0))[0]
+        soil = SUELOS.get(prediction["soil_type"], prediction["soil_type"])
+        result.append({
+            "parcel_id": str(prediction["parcel_id"]),
+            "parcel_name": prediction["parcel_name"],
+            "estimate_text": estimate,
+            "target_text": target_text,
+            "weather_text": weather_text,
+            "current_soil_text": (
+                f"Humedad actual de entrada: {prediction['synthetic_current_soil_moisture_pct']:.0f} % (simulada)"
+            ),
+            "parcel_profile_text": f"{crop} · {soil}",
+        })
+    return result
+
+
 def normalizar(texto_libre: str) -> str:
     """Minúsculas y sin tildes, para comparar lo que se escribe en el buscador."""
     sin = unicodedata.normalize("NFD", texto_libre or "")

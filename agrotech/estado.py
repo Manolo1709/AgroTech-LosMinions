@@ -12,6 +12,7 @@ from agrotech import datos
 from agrotech.rutas import ir_a_entrar
 from backend import config, db, limite, services
 from backend.access import token_user, visible_parcels
+from backend.ml_predictions import predictions_for_parcels
 from backend.models import Alert, Sensor, User
 from backend.security import create_token, decode_token, verify_password
 
@@ -25,6 +26,12 @@ class Panel(rx.State):
     n_ok: int = 0
     n_vigilar: int = 0
     n_alerta: int = 0
+    predicciones_ml: list[datos.TarjetaPrediccionML] = []
+    ml_warning: str = (
+        "Demo técnica: las etiquetas de entrenamiento y la humedad inicial son sintéticas. "
+        "La predicción no es una medición ni una recomendación agronómica."
+    )
+    ml_error: str = ""
     actualizado: str = ""
     # Hasta que llegan los primeros datos se enseña un esqueleto, no una pantalla vacía
     cargando: bool = True
@@ -49,6 +56,11 @@ class Panel(rx.State):
             and (self.zona == "todas" or p["zona"] == self.zona)
             and all(w in p["busqueda"] for w in palabras)
         ]
+
+    @rx.var
+    def predicciones_ml_visibles(self) -> list[datos.TarjetaPrediccionML]:
+        ids = {parcel["id"] for parcel in self.visibles}
+        return [prediction for prediction in self.predicciones_ml if prediction["parcel_id"] in ids]
 
     @rx.var
     def zonas(self) -> list[str]:
@@ -129,11 +141,23 @@ class Panel(rx.State):
             user = token_user(session, self.token)
             visible = visible_parcels(session, user, demo=config.PUBLIC_READ and not self.token)
             t = datos.tablero(session, visible=visible, user=user, con_riego=True)
+            try:
+                ml_result = predictions_for_parcels(session, visible)
+                ml_cards = datos.tarjetas_prediccion_ml(ml_result)
+                ml_warning = ml_result["warning"]
+                ml_error = ""
+            except FileNotFoundError:
+                ml_cards = []
+                ml_warning = self.ml_warning
+                ml_error = "El modelo de demostración no está disponible en este servidor."
         self.parcelas = t["parcelas"]
         self.avisos = t["avisos"]
         self.n_ok = t["n_ok"]
         self.n_vigilar = t["n_vigilar"]
         self.n_alerta = t["n_alerta"]
+        self.predicciones_ml = ml_cards
+        self.ml_warning = ml_warning
+        self.ml_error = ml_error
         self.actualizado = datetime.now().strftime("%H:%M:%S")
         self.cargando = False
 
