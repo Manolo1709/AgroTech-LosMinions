@@ -31,3 +31,4 @@ venv/
 
 # Copias SQLite generadas por Tilth.
 /backups/
+/gemelo-cache/

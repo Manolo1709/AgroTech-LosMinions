@@ -22,6 +22,26 @@ private data class FieldSensor(val parcel: JSONObject, val data: JSONObject) {
     }
 }
 
+internal fun sensorSource(sensor: JSONObject, demo: Boolean): String = when {
+    demo -> "Datos de demostración"
+    sensor.string("source") == "arduino" || sensor.string("id").startsWith("arduino-") -> "Sensor Arduino · Medición"
+    sensor.string("source") == "open_meteo" || sensor.string("id").matches(Regex("r10[1-4][ths]")) ->
+        "Open-Meteo · Dato estimado"
+    sensor.string("source") == "device" -> "Sensor de la parcela · Medición"
+    else -> "Origen sin especificar"
+}
+
+internal fun readingAge(timestamp: String, now: Instant): String? {
+    val time = fieldInstant(timestamp) ?: return null
+    val age = Duration.between(time, now).toMinutes().coerceAtLeast(0)
+    return when {
+        age < 1 -> "Última lectura hace menos de un minuto"
+        age < 60 -> "Última lectura hace $age min"
+        age < 1440 -> "Última lectura hace ${age / 60} h"
+        else -> "Última lectura hace ${age / 1440} d"
+    }
+}
+
 @Composable
 internal fun FieldSensors(
     parcels: List<JSONObject>, api: TilthApi?, generated: String, openMap: (Int, String) -> Unit,
@@ -46,8 +66,6 @@ internal fun FieldSensors(
         val data = sensor.data
         val id = data.string("id")
         val reading = sensor.last?.optDouble("value")?.takeIf(Double::isFinite)
-        val time = sensor.last?.string("timestamp")?.let(::fieldInstant)
-        val age = time?.let { Duration.between(it, now).toMinutes().coerceAtLeast(0) }
         Surface(color = FieldPaper, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 StateTag(sensor.level, when {
@@ -59,12 +77,10 @@ internal fun FieldSensors(
                 Text(sensorLabel(data.string("type")), style = MaterialTheme.typography.titleLarge)
                 Text("${sensor.parcel.string("name")} · $id", color = InkMuted)
                 if (reading != null) Text("${displayNumber(reading)} ${data.string("unit")}")
-                if (age != null) Text(when {
-                    age < 1 -> "Última lectura hace menos de un minuto"
-                    age < 60 -> "Última lectura hace $age min"
-                    age < 1440 -> "Última lectura hace ${age / 60} h"
-                    else -> "Última lectura hace ${age / 1440} d"
-                })
+                if (sensor.last != null) {
+                    Text(sensorSource(data, api == null), color = InkMuted)
+                    readingAge(sensor.last.string("timestamp"), now)?.let { Text(it) }
+                }
                 if (sensor.battery != null) Text("Batería · ${displayNumber(sensor.battery, 0)} %", color = InkMuted)
                 if (id.isNotBlank()) FieldAction(onClick = { openMap(sensor.parcel.optInt("id"), id) }) { Text("Localizar en el mapa") }
             }

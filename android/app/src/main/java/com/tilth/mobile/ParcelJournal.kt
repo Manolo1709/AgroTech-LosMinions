@@ -43,6 +43,7 @@ internal fun ForecastCard(api: TilthApi?, parcel: JSONObject, offline: Boolean) 
     val remoteDays = rememberParcelList(api, "/parcels/$id/weather?days=7", !offline, Unit)
     val days = if (api == null) parcel.objects("demo_weather") else remoteDays
     PanelHeading("Tiempo de los próximos 7 días")
+    if (api != null) Text("Previsión de Open-Meteo", color = InkMuted, style = MaterialTheme.typography.labelLarge)
     when {
         offline -> Text("Conéctate para ver la previsión.", color = InkMuted)
         days == null -> LinearProgressIndicator(Modifier.fillMaxWidth())

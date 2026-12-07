@@ -8,61 +8,35 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.Normalizer
 
 private fun decimal(value: String): Double? = value.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 private fun decimalValid(value: String) = value.isBlank() || decimal(value) != null
 
-private fun searchable(value: String) =
-    Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
-
 @Composable
-private fun Choices(label: String, selected: String, values: JSONObject, onSelect: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
-    val name = values.string(selected)
-    FieldAction(onClick = { search = ""; open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-        Text(if (name.isNotBlank()) "$label · $name" else "Elegir ${label.lowercase()}")
-    }
-    if (open) AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text(label) },
-        text = {
-            Column {
-                Input("Buscar", search) { search = it }
-                val matches = values.keys().asSequence().filter {
-                    searchable(values.getString(it)).contains(searchable(search))
-                }.toList()
-                if (matches.isEmpty()) Text("No hay coincidencias")
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 250.dp)) {
-                    items(matches.size) { index ->
-                        val id = matches[index]
-                        TextButton(modifier = Modifier.fillMaxWidth(), onClick = { onSelect(id); open = false }) {
-                            Text(values.getString(id))
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("Cerrar") } }
-    )
+private fun Choices(label: String, selected: String, values: JSONObject, enabled: Boolean, onSelect: (String) -> Unit) {
+    val catalog = remember(values) { values.keys().asSequence().map { it to values.string(it) }.toList() }
+    ParcelChoice(label, selected, catalog, "Elegir ${label.lowercase()}", onSelect,
+        enabled = enabled, allowEmpty = false)
 }
 
 @Composable
-fun ParcelForm(api: TilthApi?, parcel: JSONObject?, enabled: Boolean, submit: Submit, done: () -> Unit,
-    shared: Boolean, refresh: () -> Unit, create: CreateParcel, created: (Int?) -> Unit, nearby: JSONObject? = null) {
+internal fun ParcelForm(api: TilthApi?, parcel: JSONObject?, enabled: Boolean, submit: Submit, done: () -> Unit,
+    shared: Boolean, refresh: () -> Unit, create: CreateParcel, created: (Int?) -> Unit, places: ParcelPlaces,
+    visibleParcels: List<JSONObject>, nearby: JSONObject? = null) {
     var catalog by remember { mutableStateOf<JSONObject?>(if (api == null) sharedCatalog() else null) }
     var error by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
@@ -114,9 +88,16 @@ fun ParcelForm(api: TilthApi?, parcel: JSONObject?, enabled: Boolean, submit: Su
     }
     PanelHeading(if (creating) "Añadir parcela" else "Editar parcela")
     val nameFields: @Composable () -> Unit = {
-        Input("Nombre de la parcela", name) { name = it.take(80) }
-        Input("Localidad o paraje", location) { location = it.take(120) }
-        Input("Zona para agrupar fincas", zone) { zone = it.take(60) }
+        Input("Nombre de la parcela", name, enabled = enabled) { name = it.take(80) }
+        val locations = placeOptions(listOf(location) + visibleParcels.map { it.string("location") } + places.locations)
+        val zones = placeOptions(listOf(zone) + visibleParcels.map { it.string("zone") } + places.zones)
+        ParcelChoice("Localidad o paraje", locations.firstOrNull { placeKey(it) == placeKey(location) }.orEmpty(),
+            locations.map { it to it }, "Sin localidad", { location = it }, enabled,
+            CustomChoice("Otra localidad", "Localidad o paraje", 120))
+        ParcelChoice("Zona", zones.firstOrNull { placeKey(it) == placeKey(zone) }.orEmpty(),
+            zones.map { it to it }, "Sin zona", { zone = it }, enabled,
+            CustomChoice("Otra zona", "Nombre de la zona", 60))
+        Text("La zona sirve para agrupar las fincas en Inicio.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
     }
     val mapFields: @Composable () -> Unit = {
         Surface(color = LeafTint, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
@@ -147,7 +128,7 @@ fun ParcelForm(api: TilthApi?, parcel: JSONObject?, enabled: Boolean, submit: Su
     }
     val cropFields: @Composable () -> Unit = {
         (catalog ?: sharedCatalog()).optJSONObject("crops")?.let { choices ->
-            Choices("Cultivo", crop, choices) { if (it != crop) { crop = it; coefficient = "" } }
+            Choices("Cultivo", crop, choices, enabled) { if (it != crop) { crop = it; coefficient = "" } }
         }
     }
     if (creating) {
@@ -184,7 +165,9 @@ fun ParcelForm(api: TilthApi?, parcel: JSONObject?, enabled: Boolean, submit: Su
             Text(if (advanced) "Ocultar más datos" else "Añadir más datos")
         }
         if (advanced) {
-            (catalog ?: sharedCatalog()).optJSONObject("soils")?.let { Choices("Tipo de suelo", soil, it) { value -> soil = value } }
+            (catalog ?: sharedCatalog()).optJSONObject("soils")?.let {
+                Choices("Tipo de suelo", soil, it, enabled) { value -> soil = value }
+            }
             if (!shared) Input("Foto (enlace HTTPS)", photoUrl) { photoUrl = it }
             if (api != null) {
                 var photoVersion by remember { mutableIntStateOf(0) }
@@ -242,8 +225,14 @@ fun ParcelForm(api: TilthApi?, parcel: JSONObject?, enabled: Boolean, submit: Su
             if (soil.isNotEmpty()) body.put("soil_type", soil)
             decimal(coefficient)?.let { body.put("kc", it) }
             val id = parcel?.optInt("id")
-            if (id == null) create(body) { newId -> created(newId.takeIf { outline != null }) }
-            else submit("/parcels/$id", "PATCH", body, done)
+            val rememberPlaces = { places.rememberSaved(body.string("location"), body.string("zone")) }
+            if (id == null) create(body) { newId ->
+                rememberPlaces()
+                created(newId.takeIf { outline != null })
+            } else submit("/parcels/$id", "PATCH", body) {
+                rememberPlaces()
+                done()
+            }
         }
     }
 }
@@ -260,8 +249,9 @@ private fun sharedCatalog(): JSONObject = JSONObject()
 
 @Composable
 fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Checkbox(checked, onChange)
+    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Checkbox(checked, onCheckedChange = null)
         Text(label)
     }
 }
@@ -378,7 +368,7 @@ fun AccessForm(api: TilthApi, parcelId: Int, enabled: Boolean, submit: Submit) {
     ErrorText(error)
     if (error.isNotEmpty()) TextButton(onClick = { reload++ }) { Text("Reintentar") }
     if (users.length() == 0) Text("Las cuentas disponibles aparecerán aquí.")
-    else Choices("Usuario", selected, users) { selected = it }
+    else Choices("Usuario", selected, users, enabled) { selected = it }
     if (selected.isBlank()) return
     val grant = grants.firstOrNull { it.string("user_id") == selected }
     key(selected, reload, grant?.toString()) {

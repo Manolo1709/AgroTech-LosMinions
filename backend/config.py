@@ -58,3 +58,4 @@ SMTP_USER = os.getenv("AGRO_SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("AGRO_SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("AGRO_SMTP_FROM", "") or SMTP_USER
 SMTP_SEGURIDAD = os.getenv("AGRO_SMTP_SEGURIDAD", "starttls")
+GEMELO_DIR = os.getenv("AGRO_GEMELO_DIR", "gemelo-cache")

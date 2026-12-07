@@ -296,7 +296,13 @@ private fun NoticeCard(
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(parcel.string("name"), style = MaterialTheme.typography.titleMedium)
-                Text(alert.string("message"), style = MaterialTheme.typography.bodyMedium)
+                val message = alert.string("message")
+                val name = parcel.string("name")
+                val prefix = listOf("$name · ", "$name: ", "$name — ").firstOrNull {
+                    name.isNotBlank() && message.startsWith(it, ignoreCase = true)
+                }
+                val detail = if (prefix == null) message else message.substring(prefix.length).trim()
+                if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyMedium)
                 val timestamp = alert.string("timestamp")
                 Text(listOfNotNull(state, timestamp.ifBlank { null }?.let(::localTime)).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium, color = InkMuted)

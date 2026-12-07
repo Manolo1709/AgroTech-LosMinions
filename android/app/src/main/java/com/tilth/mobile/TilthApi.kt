@@ -102,6 +102,10 @@ class TilthApi(server: String, private val token: String = "") {
         transfer("/alerts/$alertId/reviews/$key/photo", "GET") { it.readLimited(120_000) }
     }
 
+    internal fun twinResource(path: String, method: String = "GET", data: JSONObject? = null): ByteArray =
+        transfer(path, method, data?.toString()?.toByteArray(Charsets.UTF_8), "application/json",
+            readTimeoutMillis = 60_000) { it.readLimited(8 * 1024 * 1024) }
+
     fun execute(path: String, method: String, body: JSONObject?): Any {
         val text = transfer(path, method, body?.toString()?.toByteArray(Charsets.UTF_8), "application/json") {
             it.readLimited(8 * 1024 * 1024).toString(Charsets.UTF_8)
@@ -115,6 +119,7 @@ class TilthApi(server: String, private val token: String = "") {
 
     private fun <T> transfer(
         path: String, method: String, body: ByteArray? = null, contentType: String = "",
+        readTimeoutMillis: Int = 8000,
         read: (java.io.InputStream) -> T,
     ): T {
         val connection = URI(address + "/api" + path).toURL().openConnection() as HttpURLConnection
@@ -122,7 +127,7 @@ class TilthApi(server: String, private val token: String = "") {
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
             connection.connectTimeout = 6000
-            connection.readTimeout = 8000
+            connection.readTimeout = readTimeoutMillis
             connection.setRequestProperty("Accept", "*/*")
             if (token.isNotEmpty()) connection.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {
@@ -208,20 +213,31 @@ class LocalData(context: Context) {
 
     fun snapshot(): JSONObject? = read("snapshot")
     fun saveSnapshot(value: JSONObject) = save("snapshot", value)
-    private fun visitsKey(login: Login): String {
+    private fun accountStorageKey(prefix: String, login: Login): String {
         val name = runCatching {
             val claims = Base64.decode(login.token.split('.')[1], Base64.URL_SAFE or Base64.NO_WRAP)
             JSONObject(claims.toString(Charsets.UTF_8)).getString("sub")
         }.getOrDefault(login.username)
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest("${login.server}\n$name".toByteArray(Charsets.UTF_8))
-        return "visits-" + Base64.encodeToString(digest, Base64.NO_WRAP or Base64.URL_SAFE)
+        return "$prefix-" + Base64.encodeToString(digest, Base64.NO_WRAP or Base64.URL_SAFE)
     }
 
     internal fun visitBook(login: Login): VisitBook {
-        val name = visitsKey(login)
+        val name = accountStorageKey("visits", login)
         return VisitBook(read(name)?.objects("visits").orEmpty()) { rows ->
             save(name, JSONObject().put("visits", JSONArray(rows)))
+        }
+    }
+
+    internal fun parcelPlaces(login: Login): ParcelPlaces {
+        val name = accountStorageKey("places", login)
+        val saved = read(name)
+        fun entries(key: String) = saved?.optJSONArray(key)?.let { values ->
+            List(values.length()) { values.optString(it) }.filter(String::isNotBlank)
+        }.orEmpty()
+        return ParcelPlaces(entries("locations"), entries("zones")) { locations, zones ->
+            save(name, JSONObject().put("locations", JSONArray(locations)).put("zones", JSONArray(zones)))
         }
     }
     fun clear() { prefs.edit().remove("login").remove("snapshot").apply() }

@@ -42,7 +42,8 @@ internal fun StateTag(level: Int, label: String, onPhoto: Boolean = false) {
 }
 
 @Composable
-internal fun FieldSensorCard(sensor: JSONObject, canEdit: Boolean, history: () -> Unit, edit: () -> Unit) {
+internal fun FieldSensorCard(sensor: JSONObject, canEdit: Boolean, now: java.time.Instant,
+    demo: Boolean, history: () -> Unit, edit: () -> Unit) {
     val last = sensor.optJSONObject("last")
     val current = last?.optDouble("value")
     val unit = sensor.string("unit")
@@ -70,8 +71,12 @@ internal fun FieldSensorCard(sensor: JSONObject, canEdit: Boolean, history: () -
                 Text("Rango ideal: ${displayNumber(low)}–${displayNumber(high)} $unit",
                     style = MaterialTheme.typography.labelMedium, color = InkMuted)
             }
-            if (last != null) Text(localTime(last.string("timestamp")), color = InkMuted,
-                style = MaterialTheme.typography.labelMedium)
+            if (last != null) {
+                Text(sensorSource(sensor, demo), color = Forest, style = MaterialTheme.typography.labelLarge)
+                readingAge(last.string("timestamp"), now)?.let {
+                    Text(it, color = InkMuted, style = MaterialTheme.typography.labelMedium)
+                }
+            }
             val battery = sensor.optDouble("battery_pct").takeIf { it.isFinite() }
             val signal = sensor.optDouble("signal_dbm").takeIf { it.isFinite() }
             if (battery != null) Text("Batería: ${displayNumber(battery)} %")

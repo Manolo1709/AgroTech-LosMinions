@@ -66,6 +66,7 @@ internal fun DashboardScreen(
     busy: Boolean, pushEnabled: Boolean, enablePush: () -> Unit, refresh: () -> Unit,
     logout: () -> Unit, submit: Submit, createParcel: CreateParcel, notificationParcel: Int?, consumeNotification: () -> Unit,
     visits: VisitBook,
+    places: ParcelPlaces,
     testNotification: ((Int) -> Unit)? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(Section.Home) }
@@ -99,7 +100,7 @@ internal fun DashboardScreen(
     val back = {
         page = when (page) {
             "manage-edit", "manage-create" -> "management"
-            "edit", "limits", "link", "access", "history", "weather", "journal", "chart", "water", "treatments", "export" -> "detail"
+            "edit", "limits", "link", "access", "history", "weather", "journal", "chart", "water", "treatments", "export", "twin" -> "detail"
             "watering-response" -> wateringReturn
             "visit" -> "visits"
             else -> "main"
@@ -226,7 +227,18 @@ internal fun DashboardScreen(
                             val canLinkSensors = permissions?.optBoolean("link_sensors") == true
                             val id = parcel?.optInt("id")
                             val body: @Composable () -> Unit = {
-                                if (shownPage == "main" && shownTab == Section.Map) {
+                                if (shownPage == "twin" && parcel != null) {
+                                    ParcelTwin(api, parcel, isAdmin, offline, back) {
+                                        mapParcel = id
+                                        mapSensor = null
+                                        mapLevel = null
+                                        mapCrop = null
+                                        tab = Section.Map
+                                        page = "main"
+                                    }
+                                } else if (shownPage == "main" && shownTab == Section.Map && dashboard == null && !offline) {
+                                    Column(Modifier.fillMaxSize().padding(16.dp)) { FieldLoading("Cargando mapa…", cards = 1) }
+                                } else if (shownPage == "main" && shownTab == Section.Map) {
                                     ParcelsMapSection(
                                         api, parcels, active, offline, basemap, { basemap = it }, mapParcel,
                                         { mapParcel = it; mapSensor = null },
@@ -335,13 +347,17 @@ internal fun DashboardScreen(
                                                         page = "main"
                                                     }
                                                 },
+                                                places = places, visibleParcels = parcels,
                                                 nearby = parcels.firstOrNull { it.optInt("id") == mapParcel })
                                         api != null && shownPage == "management" && isAdmin ->
                                             Management(api, username, parcels, !offline && !busy, submit, { page = "manage-create" }) {
                                                 selected = it
                                                 page = "manage-edit"
                                             }
-                                        parcel == null || id == null -> Text("Esta parcela ya no está disponible.")
+                                        parcel == null || id == null -> {
+                                            if (dashboard == null && !offline) FieldLoading("Cargando la parcela…")
+                                            else Text("Esta parcela ya no está disponible.")
+                                        }
                                         shownPage == "access" && api != null && isAdmin -> AccessForm(api, id, !offline && !busy, submit)
                                         shownPage == "link" && canLinkSensors -> LinkForm(id, !offline && !busy, submit, back)
                                         shownPage == "limits" && api != null && sensor != null && canEditLimits ->
@@ -385,6 +401,7 @@ internal fun DashboardScreen(
                                                     Text(parcelUpdated(parcel), color = InkMuted, style = MaterialTheme.typography.labelMedium)
                                                 }
                                             }
+                                            FieldAction(onClick = { page = "twin" }) { Text("Ver finca en 3D") }
                                             FieldReveal(225, Modifier.fillMaxWidth()) { IrrigationCard(api, parcel, offline) }
                                             FieldAction(onClick = { page = "weather" }) { Text("Tiempo · 7 días") }
                                             FieldAction(onClick = { page = "chart" }) { Text("Gráfica de la parcela") }
@@ -396,6 +413,7 @@ internal fun DashboardScreen(
                                             if (sensors.isEmpty()) Text("Sin sensores")
                                             for (item in sensors) {
                                                 FieldSensorCard(item, !offline && !busy && canEditLimits,
+                                                    fieldClock(api, dashboard?.string("generated_at").orEmpty()), demo,
                                                     history = { selectedSensor = item.string("id"); page = "history" },
                                                     edit = { selectedSensor = item.string("id"); page = "limits" },
                                                 )
@@ -438,7 +456,7 @@ private fun HomeSection(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var site by rememberSaveable { mutableStateOf<String?>(null) }
-    if (loading) { CircularProgressIndicator(); return }
+    if (loading) { FieldLoading("Cargando tu campo…"); return }
     FieldSummary(parcels.size, alerts.size, { scroll.value }, openAlerts)
     if (parcels.any { it.objects("sensors").isNotEmpty() })
         FieldAction(onClick = openSensors) { Text("Estado de los sensores") }
@@ -450,15 +468,13 @@ private fun HomeSection(
             label = { Text("Buscar por nombre o cultivo") },
             leadingIcon = { Icon(painterResource(R.drawable.nav_search), null, Modifier.size(22.dp)) },
             shape = FieldRounded)
-        val zones = parcels.map(::parcelSite).filter(String::isNotBlank).distinct().sorted()
-        if (zones.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            FieldFilter(site == null, { site = null }, label = { Text("Todos los sitios") })
-            for (zone in zones) FieldFilter(site == zone, { site = zone }, label = { Text(zone) })
-        }
+        val zones = placeOptions(parcels.map(::parcelSite))
+        val siteFilter = site?.let(::placeKey)?.takeIf { key -> zones.any { placeKey(it) == key } }
+        if (zones.isNotEmpty()) ParcelChoice("Filtrar por zona o localidad", siteFilter.orEmpty(),
+            zones.map { placeKey(it) to it }, "Todos los sitios", { site = it.ifBlank { null } })
         val term = normalized(query.trim())
         val searched = parcels.filter { parcel ->
-            (site == null || site == parcelSite(parcel)) &&
+            (siteFilter == null || siteFilter == placeKey(parcelSite(parcel))) &&
                 listOf(parcel.string("name"), cropName(parcel.string("crop"))).any { normalized(it).contains(term) }
         }
         val counts = searched.groupingBy { parcelStatus(it, alerts).first }.eachCount()

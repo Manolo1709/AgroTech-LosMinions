@@ -276,6 +276,7 @@ class TrendOut(BaseModel):
 
 
 class SensorSummary(BaseModel):
+    source: str | None = None
     battery_pct: Optional[float] = None
     signal_dbm: Optional[float] = None
     threshold_low: Optional[float] = None

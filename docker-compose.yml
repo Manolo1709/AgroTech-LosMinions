@@ -17,6 +17,7 @@ services:
       AGRO_SMTP_FROM: ${AGRO_SMTP_FROM:-}
       AGRO_SMTP_SEGURIDAD: ${AGRO_SMTP_SEGURIDAD:-starttls}
       AGRO_FOTOS_DIR: /data/fotos
+      AGRO_GEMELO_DIR: /data/gemelo
       AGRO_BACKUP_DIR: /data/copias
       AGRO_BACKUP_HOURS: ${AGRO_BACKUP_HOURS:-24}
       AGRO_FRONTEND_PATH: ${AGRO_FRONTEND_PATH:-}
