@@ -75,8 +75,9 @@ def test_detecta_las_copas_donde_estan(ign):
     assert copas, "no ha encontrado ningún árbol"
     xs = np.array([c[0] for c in copas])
     zs = np.array([c[1] for c in copas])
-    # todos dentro del contorno (±60 m) y no en un rectángulo relleno: separados al menos 3 m
+    # solo los de la finca: los de las fincas vecinas no se modelan, aunque se vean en la foto (±60 m)
     assert np.all(np.abs(xs) < 62) and np.all(np.abs(zs) < 62)
+    # y no en un rectángulo relleno: separados al menos 3 m
     d = np.hypot(xs[:, None] - xs[None], zs[:, None] - zs[None]) + np.eye(len(xs)) * 99
     assert d.min() >= 2.9
     # cada copa detectada está en el centro de una de las simuladas (malla de 6 m en UTM)
@@ -85,6 +86,19 @@ def test_detecta_las_copas_donde_estan(ign):
     assert np.all(np.hypot(((e + 3) % 6) - 3, ((n + 3) % 6) - 3) < 0.8)
     # y el radio estimado ronda los 2,2 m de las copas simuladas
     assert 1.2 <= np.median([c[2] for c in copas]) <= 3.5
+
+
+def test_un_olivo_apagado_tambien_cuenta(ign, monkeypatch):
+    """Copas gris verdosas (olivos en invierno) sobre un suelo pardo: antes se perdían por poco verdes."""
+    def foto(x0, y0, x1, y1, ancho):
+        img = _foto(x0, y0, x1, y1, ancho)
+        copa = np.all(np.isclose(img, (0.10, 0.30, 0.10)), axis=-1)
+        img[copa] = (0.30, 0.31, 0.29)
+        return img
+
+    monkeypatch.setattr(gemelo, "ortofoto", foto)
+    copas = gemelo._copas(gemelo.Zona(_contorno()), 3.0)
+    assert len(copas) > 20, "no ha visto los olivos apagados"
 
 
 def test_sin_verde_no_hay_arboles(ign, monkeypatch):
