@@ -13,7 +13,7 @@ from sqlmodel import Session, func, select
 from backend import config, historial, limite, mapa, programados, riego, services, tiempo
 from backend.access import require_parcel, visible_parcels
 from backend.mantenimiento import parcel_to_out
-from backend.api.deps import current_user, reader, writer
+from backend.api.deps import M2MPrincipal, current_user, dashboard_access, reader, writer
 from backend.db import get_session
 from backend.live import broadcaster
 from backend.models import Alert, AlertSeen, Parcel, ScheduledIrrigation, Sensor, User
@@ -307,8 +307,13 @@ def get_trend(
 
 
 @router.get("/dashboard", response_model=DashboardOut, tags=["resumen"])
-def get_dashboard(session: Session = Depends(get_session), user=Depends(reader)):
+def get_dashboard(session: Session = Depends(get_session), user=Depends(dashboard_access)):
     services.check_stale(session)
+    if isinstance(user, M2MPrincipal):
+        # La clave identifica al proceso AgroTech: necesita el dashboard global,
+        # pero no hereda privilegios de escritura ni altera permisos de usuarios.
+        visible = set(session.exec(select(Parcel.id)).all())
+        return services.dashboard(session, visible, None)
     return services.dashboard(session, visible_parcels(session, user, demo=config.PUBLIC_READ), user)
 
 

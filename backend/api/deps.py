@@ -3,7 +3,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Dependencias comunes: sesión de BD y usuario autenticado."""
 
-from fastapi import Depends, HTTPException, status
+import hashlib
+import hmac
+from dataclasses import dataclass
+
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session, select
 
@@ -13,6 +17,11 @@ from backend.models import User
 from backend.security import decode_token
 
 bearer = HTTPBearer(auto_error=False)
+
+
+@dataclass(frozen=True)
+class M2MPrincipal:
+    """Identidad de servicio con acceso de solo lectura al dashboard."""
 
 
 def current_user(
@@ -33,11 +42,26 @@ def current_user(
 def reader(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     session: Session = Depends(get_session),
-) -> User | None:
+) -> User | M2MPrincipal | None:
     """Para rutas GET: abiertas si AGRO_PUBLIC_READ=1, si no exigen token."""
     if config.PUBLIC_READ and creds is None:
         return None
     return current_user(creds, session)
+
+
+def dashboard_access(
+    api_key: str | None = Header(default=None, alias="X-API-Key"),
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+    session: Session = Depends(get_session),
+) -> User | None:
+    """Dashboard para servicios M2M o, sin cambios, usuarios JWT existentes."""
+    expected_hash = config.M2M_API_KEY_SHA256
+    if api_key is not None:
+        supplied_hash = hashlib.sha256(api_key.encode("utf-8")).hexdigest()
+        if expected_hash and hmac.compare_digest(supplied_hash, expected_hash):
+            return M2MPrincipal()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "API Key no válida", {"WWW-Authenticate": "ApiKey"})
+    return reader(creds, session)
 
 
 def writer(user: User = Depends(current_user)) -> User:

@@ -1,5 +1,6 @@
 
 from datetime import datetime, timedelta
+import hashlib
 
 from sqlmodel import Session, select
 
@@ -8,6 +9,28 @@ from backend import config
 from backend.access import visible_parcels
 from backend.models import Alert, SensorData, User, utcnow
 from backend.notifications import detect_offline
+
+
+def test_dashboard_accepts_machine_api_key(client, monkeypatch):
+    monkeypatch.setattr(config, "PUBLIC_READ", False)
+    key = "agro-m2m-test-key"
+    monkeypatch.setattr(config, "M2M_API_KEY_SHA256", hashlib.sha256(key.encode()).hexdigest())
+    response = client.get("/api/dashboard", headers={"X-API-Key": key})
+    assert response.status_code == 200, response.text
+    assert response.json()["parcels"]
+
+
+def test_dashboard_rejects_invalid_machine_api_key(client, monkeypatch):
+    monkeypatch.setattr(config, "PUBLIC_READ", False)
+    monkeypatch.setattr(config, "M2M_API_KEY_SHA256", hashlib.sha256(b"correct-key").hexdigest())
+    response = client.get("/api/dashboard", headers={"X-API-Key": "wrong-key"})
+    assert response.status_code == 401
+
+
+def test_dashboard_rejects_missing_machine_key_without_user_jwt(client, monkeypatch):
+    monkeypatch.setattr(config, "PUBLIC_READ", False)
+    monkeypatch.setattr(config, "M2M_API_KEY_SHA256", hashlib.sha256(b"configured-key").hexdigest())
+    assert client.get("/api/dashboard").status_code == 401
 
 
 def login(client, username, password):

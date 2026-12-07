@@ -4,7 +4,9 @@
 """Configuración leída de variables de entorno (con valores por defecto para desarrollo)."""
 
 import os
+from dotenv import load_dotenv
 
+load_dotenv()
 # Motor de base de datos. Por defecto SQLite en un fichero local.
 # Para PostgreSQL/MySQL basta con cambiar la URL, p. ej.:
 #   postgresql+psycopg://usuario:clave@localhost/agrotech
@@ -23,6 +25,18 @@ BACKUP_KEEP = int(os.getenv("AGRO_BACKUP_KEEP", "14"))
 BACKUP_HOURS = float(os.getenv("AGRO_BACKUP_HOURS", "0"))
 # Minutos sin lecturas a partir de los cuales un sensor se considera caído.
 STALE_MINUTES = int(os.getenv("AGRO_STALE_MINUTES", "30"))
+
+# Tilth remoto es la fuente de parcelas, sensores y lecturas para la ingesta.
+TILTH_API_URL = os.getenv("TILTH_API_URL", "https://tilth.es/api/dashboard")
+TILTH_API_KEY = os.getenv("TILTH_API_KEY", "")
+# SHA-256 hexadecimal de la misma clave, configurado en el servidor Tilth.
+M2M_API_KEY_SHA256 = os.getenv("AGRO_M2M_API_KEY_SHA256", "").strip().lower()
+
+# Se activa automáticamente cuando hay token, salvo que se fuerce explícitamente.
+WEATHER_INGEST_ENABLED = os.getenv(
+    "AGRO_WEATHER_INGEST_ENABLED", "1" if TILTH_API_KEY else "0"
+) == "1"
+WEATHER_INGEST_SECONDS = int(os.getenv("AGRO_WEATHER_INGEST_SECONDS", "900"))
 
 # Carpeta donde se guardan las fotos de las fincas (en Docker, dentro del volumen de datos).
 FOTOS_DIR = os.getenv("AGRO_FOTOS_DIR", "fotos")

@@ -14,7 +14,7 @@ from sqlmodel import Session, delete, func, select
 
 from backend import fotos, limits
 from backend.cultivos import kc_de
-from backend.models import Alert, AlertSeen, Parcel, ParcelAccess, ParcelEvent, ParcelImage, ParcelLimit, PushDelivery, ScheduledIrrigation, Sensor, SensorData
+from backend.models import Alert, AlertSeen, Parcel, ParcelAccess, ParcelEvent, ParcelImage, ParcelLimit, ParcelRiaStation, PushDelivery, ScheduledIrrigation, Sensor, SensorData
 from backend.schemas import ParcelIn, ParcelOut, ParcelUpdate, SensorIn, SensorUpdate
 
 
@@ -125,6 +125,7 @@ def delete_parcel(session: Session, parcel_id: int) -> None:
     session.exec(delete(ParcelImage).where(ParcelImage.parcel_id == p.id))
     session.exec(delete(ParcelAccess).where(ParcelAccess.parcel_id == p.id))
     session.exec(delete(ParcelLimit).where(ParcelLimit.parcel_id == p.id))
+    session.exec(delete(ParcelRiaStation).where(ParcelRiaStation.parcel_id == p.id))
     session.delete(p)
     session.commit()
     fotos.borrar(parcel_id)
