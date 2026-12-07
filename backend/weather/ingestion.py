@@ -100,12 +100,19 @@ def _save_error(session: Session, error: SourceError) -> None:
 
 
 def _dashboard_timestamp(value: object) -> datetime | None:
-    timestamp = parse_datetime(value)
-    if timestamp is None:
+    if not isinstance(value, str) or not value:
         return None
-    if timestamp.tzinfo is None:
-        timestamp = timestamp.replace(tzinfo=timezone.utc)
-    return timestamp.astimezone(timezone.utc)
+
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+
+        return dt.astimezone(timezone.utc)
+
+    except ValueError:
+        return None
 
 
 def _sync_dashboard(session: Session, result: FetchResult) -> tuple[list[Parcel], int, int]:
@@ -197,7 +204,7 @@ def _sync_dashboard(session: Session, result: FetchResult) -> tuple[list[Parcel]
             if reading_time is None or reading_value is None:
                 continue
             reading_unit = str(last_reading.get("unit") or unit)
-            reading_db_time = reading_time.replace(tzinfo=None)
+            reading_db_time = reading_time.replace(tzinfo=timezone.utc)
             raw_reading = json.dumps({
                 "source": "tilth_dashboard",
                 "parcel_id": parcel_id,
@@ -214,7 +221,7 @@ def _sync_dashboard(session: Session, result: FetchResult) -> tuple[list[Parcel]
             if stored_reading is None:
                 session.add(SensorData(
                     sensor_id=sensor_id,
-                    timestamp=reading_time,
+                    timestamp=reading_db_time,
                     value=reading_value,
                     raw=raw_reading,
                 ))

@@ -321,6 +321,29 @@ class DashboardOut(BaseModel):
     open_alerts: list[AlertOut]
 
 
+class MLPredictionItem(BaseModel):
+    parcel_id: int
+    parcel_name: str
+    crop: str
+    soil_type: str
+    status: str
+    predicted_soil_moisture_pct: Optional[float] = None
+    weather_date: Optional[str] = None
+    prediction_date: Optional[str] = None
+    weather_source: Optional[str] = None
+    weather_features: Optional[dict[str, float]] = None
+    synthetic_current_soil_moisture_pct: float
+
+
+class MLPredictionsOut(BaseModel):
+    generated_at: str
+    model: str
+    label_origin: str
+    demo: bool
+    warning: str
+    predictions: list[MLPredictionItem]
+
+
 class SeriesPoint(BaseModel):
     t: str = Field(description="Centro del tramo, ISO 8601 UTC")
     avg: float
