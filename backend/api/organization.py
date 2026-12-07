@@ -128,7 +128,7 @@ def invite_user(scope: Scope, scope_id: int, body: InviteIn, session: DB, actor:
     grant = org.invite(session, actor, scope, scope_id, body.email, body.role)
     session.commit()
     session.refresh(grant)
-    notificar.enviar_invitacion(body.email.strip().lower())
+    notificar.enviar_invitacion(body.email.strip().lower(), actor.id)
     return grant
 
 

@@ -27,6 +27,10 @@ def valid_address(value):
 
 
 def send(address, subject, body):
+    if not configured():
+        raise ValueError("El envío requiere un servidor SMTP con TLS")
+    if not valid_address(address):
+        raise ValueError("El destinatario del correo no es válido")
     message = EmailMessage()
     message["From"] = config.SMTP_FROM
     message["To"] = address

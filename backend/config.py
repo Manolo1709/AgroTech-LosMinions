@@ -70,7 +70,7 @@ TELEGRAM_TOKEN = os.getenv("AGRO_TELEGRAM_TOKEN", "")
 TELEGRAM_CHAT = os.getenv("AGRO_TELEGRAM_CHAT", "")
 
 # Avisos por correo (opcional): con AGRO_SMTP_HOST, cada usuario puede activarlos en la página de Avisos.
-# AGRO_SMTP_SEGURIDAD: "starttls" (puerto 587), "ssl" (puerto 465) o "ninguna".
+# AGRO_SMTP_SEGURIDAD: "starttls" (puerto 587) o "ssl" (puerto 465).
 SMTP_HOST = os.getenv("AGRO_SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("AGRO_SMTP_PORT", "587"))
 SMTP_USER = os.getenv("AGRO_SMTP_USER", "")

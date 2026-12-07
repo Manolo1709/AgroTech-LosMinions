@@ -5,6 +5,7 @@ from pydantic import Field
 from sqlmodel import Session
 
 from backend import alert_email, limite
+from backend.access import PERSONAL_ROLES
 from backend.api.deps import current_user
 from backend.db import get_session
 from backend.models import User, utcnow
@@ -41,12 +42,12 @@ def save(body: EmailSettings, user: User = Depends(current_user), session: Sessi
 
 @router.post("/prueba")
 def test_email(user: User = Depends(current_user)):
+    if user.role not in PERSONAL_ROLES:
+        raise HTTPException(403, "Usa una cuenta personal de Tilth")
     if not alert_email.configured() or not alert_email.valid_address(user.email):
         raise HTTPException(409, "Guarda una dirección y comprueba la configuración del servidor")
-    key = f"correo:{user.id}"
-    if seconds := limite.espera(key, 1):
+    if seconds := limite.reservar_envio_correo("prueba", user.id, user.email):
         raise HTTPException(429, "Espera antes de enviar otra prueba", {"Retry-After": str(seconds)})
-    limite.anotar_fallo(key)
     try:
         alert_email.send(user.email, "Tilth · Correo de prueba", "Tu dirección está preparada para recibir avisos.")
     except Exception as error:
