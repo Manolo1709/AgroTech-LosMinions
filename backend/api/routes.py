@@ -17,6 +17,7 @@ from backend.api.deps import M2MPrincipal, current_user, dashboard_access, reade
 from backend.db import get_session
 from backend.live import broadcaster
 from backend.models import Alert, AlertSeen, Parcel, ScheduledIrrigation, Sensor, User
+from backend.ml_predictions import predictions_for_parcels
 from backend.schemas import (
     AlertOut,
     IrrigationDone,
@@ -25,6 +26,7 @@ from backend.schemas import (
     LogEntry,
     LogIn,
     MapOut,
+    MLPredictionsOut,
     SeriesOut,
     DashboardOut,
     DataIn,
@@ -315,6 +317,16 @@ def get_dashboard(session: Session = Depends(get_session), user=Depends(dashboar
         visible = set(session.exec(select(Parcel.id)).all())
         return services.dashboard(session, visible, None)
     return services.dashboard(session, visible_parcels(session, user, demo=config.PUBLIC_READ), user)
+
+
+@router.get("/ml/predictions", response_model=MLPredictionsOut, tags=["machine learning"])
+def get_ml_predictions(session: Session = Depends(get_session), user=Depends(reader)):
+    """Predicciones demostrativas para las parcelas que el usuario puede consultar."""
+    visible = visible_parcels(session, user, demo=config.PUBLIC_READ)
+    try:
+        return predictions_for_parcels(session, visible)
+    except FileNotFoundError as error:
+        raise HTTPException(503, "El modelo ML de demostración no está instalado") from error
 
 
 

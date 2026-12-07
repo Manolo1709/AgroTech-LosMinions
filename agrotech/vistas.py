@@ -582,6 +582,7 @@ def tablero() -> rx.Component:
             rx.fragment(
                 _destacada(),
                 rx.el.div(_resumen(), style={"margin_top": "16px"}),
+                _seccion_predicciones_ml(),
                 _avisos(),
                 rx.el.section(
                     rx.el.div(rx.el.h2("Todas las parcelas", class_name="h2"), rx.el.span(Panel.resumen_busqueda, class_name="pequeno"),
@@ -613,6 +614,55 @@ def tablero() -> rx.Component:
                 ),
             ),
         ),
+    )
+
+
+def _tarjeta_prediccion_ml(prediction: datos.TarjetaPrediccionML) -> rx.Component:
+    return rx.el.article(
+        rx.el.div(
+            rx.el.h3(prediction["parcel_name"], class_name="h3"),
+            rx.el.span("MODELO DEMO", class_name="pequeno"),
+            class_name="seccion-cab",
+        ),
+        rx.el.p(prediction["parcel_profile_text"], class_name="pequeno"),
+        rx.el.p(prediction["estimate_text"], class_name="h2", style={"margin": "1rem 0 0.4rem"}),
+        rx.el.p(prediction["target_text"], class_name="pequeno"),
+        rx.el.p(prediction["weather_text"], class_name="pequeno"),
+        rx.el.p(prediction["current_soil_text"], class_name="pequeno"),
+        style={
+            "background": COLOR["panel"],
+            "border": f"1px solid {COLOR['linea']}",
+            "border_radius": "16px",
+            "padding": "1.1rem",
+        },
+    )
+
+
+def _seccion_predicciones_ml() -> rx.Component:
+    return rx.el.section(
+        rx.el.div(
+            rx.el.h2("Predicción de humedad del suelo", class_name="h2"),
+            rx.el.span("DEMO · SINTÉTICO", class_name="pequeno"),
+            class_name="seccion-cab",
+        ),
+        rx.el.p(
+            Panel.ml_warning,
+            class_name="pequeno",
+            style={"color": COLOR["warn"], "margin_bottom": "1rem"},
+        ),
+        rx.cond(
+            Panel.ml_error != "",
+            rx.el.p(Panel.ml_error, class_name="pequeno"),
+            rx.cond(
+                Panel.predicciones_ml_visibles.length() > 0,
+                rx.el.div(
+                    rx.foreach(Panel.predicciones_ml_visibles, _tarjeta_prediccion_ml),
+                    class_name="parcelas",
+                ),
+                rx.el.p("No hay predicciones para los filtros seleccionados.", class_name="pequeno"),
+            ),
+        ),
+        class_name="seccion",
     )
 
 

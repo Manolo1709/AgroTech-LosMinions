@@ -97,3 +97,13 @@ resultado = predict_soil_moisture({
 })
 print(resultado)
 ```
+
+## Integración en la app
+
+El backend expone `GET /api/ml/predictions` (JWT de lectura o lectura pública según
+la configuración existente). El tablero Reflex usa el mismo servicio directamente
+porque frontend y API comparten proceso y base de datos. Para cada parcela con
+meteorología completa se prefiere la previsión Open-Meteo del día actual; si falta,
+se usa el reanálisis reciente disponible. El horizonte y la fuente se devuelven junto
+a cada predicción. Como no hay sensor de humedad del suelo real, el backend pasa
+55 % sintético como estado actual y la interfaz lo señala expresamente.
