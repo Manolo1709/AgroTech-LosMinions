@@ -33,3 +33,6 @@ venv/
 
 # Copias SQLite generadas por Tilth.
 /backups/
+
+# caché de lo que se descarga del IGN para el gemelo digital
+gemelo-cache/

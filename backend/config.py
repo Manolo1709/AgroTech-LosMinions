@@ -40,6 +40,8 @@ WEATHER_INGEST_SECONDS = int(os.getenv("AGRO_WEATHER_INGEST_SECONDS", "900"))
 
 # Carpeta donde se guardan las fotos de las fincas (en Docker, dentro del volumen de datos).
 FOTOS_DIR = os.getenv("AGRO_FOTOS_DIR", "fotos")
+# Caché en disco de lo que se descarga del IGN para el gemelo digital (foto aérea y relieve).
+GEMELO_DIR = os.getenv("AGRO_GEMELO_DIR", "gemelo-cache")
 FOTO_MAX_BYTES = 5 * 1024 * 1024
 
 # Avisos por Telegram (opcional): se activan si están las dos variables. El token lo da @BotFather y

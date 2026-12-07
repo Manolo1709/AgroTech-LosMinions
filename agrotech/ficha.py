@@ -14,6 +14,7 @@ from backend.access import token_user, visible_parcels
 
 class FichaParcela(Panel):
     f: datos.Ficha = datos.FICHA_VACIA
+    cargando_ficha: bool = True
 
     def _cargar(self):
         try:
@@ -27,7 +28,13 @@ class FichaParcela(Panel):
 
     @rx.event
     def cargar_ficha(self):
+        # Al entrar en otra parcela se enseña el esqueleto en vez de los datos de la anterior
+        if str(self.f["id"]) != str(self.router.page.params.get("parcela_id", "")):
+            self.cargando_ficha = True
+            self.f = datos.FICHA_VACIA
+            yield
         self._cargar()
+        self.cargando_ficha = False
 
     @rx.event
     def refrescar_ficha(self, _fecha: str):
@@ -73,10 +80,10 @@ def _sensor(t: datos.TarjetaSensor) -> rx.Component:
     )
 
 
-def _marco(src, titulo: str, alto: str, perezoso: bool = True) -> rx.Component:
+def _marco(src, titulo: str, alto: str, perezoso: bool = True, clase: str = "") -> rx.Component:
     return rx.el.div(
         rx.el.iframe(src=src, title=titulo, loading="lazy" if perezoso else None),
-        class_name="marco",
+        class_name=("marco " + clase).strip(),
         style={"height": alto},
     )
 
@@ -89,6 +96,22 @@ def _seccion(titulo: str, *hijos, extra=None) -> rx.Component:
     )
 
 
+def _esqueleto() -> rx.Component:
+    """Lo que se ve mientras llegan los datos de la parcela: la misma forma que la ficha, sin contenido."""
+    return rx.el.div(
+        ui.esq("clamp(240px, 34vw, 400px)", radio="24px"),
+        rx.el.div(ui.esq("34px", "8.5rem", "999px"), ui.esq("20px", "13rem", "999px"), class_name="ficha-datos"),
+        ui.esq("min(46rem, 70vh)", radio="22px", margen="6px"),
+        ui.esq("64px", radio="18px", margen="14px"),
+        rx.el.div(ui.esq("7rem", radio="16px"), ui.esq("10rem", radio="16px"), class_name="ficha-rejilla"),
+        rx.el.div(*[ui.esq("11rem", radio="16px") for _ in range(3)], class_name="sensores", style={"margin_top": "16px"}),
+        class_name="cargando-pag",
+        role="status",
+        aria_busy="true",
+        aria_label="Cargando la parcela",
+    )
+
+
 def pagina() -> rx.Component:
     from agrotech.vistas import texto_parcela
 
@@ -98,6 +121,9 @@ def pagina() -> rx.Component:
         rx.moment(interval=30000, on_change=FichaParcela.refrescar_ficha, display="none"),
         rx.link(ui.icono("flecha"), "Todas las parcelas", href="/", underline="none", class_name="enlace atras"),
         rx.cond(
+            FichaParcela.cargando_ficha,
+            _esqueleto(),
+            rx.cond(
             f["existe"],
             rx.fragment(
                 # Cabecera con la foto de la finca (el iframe deja al admin cambiarla o quitarla)
@@ -115,6 +141,12 @@ def pagina() -> rx.Component:
                     ui.etiqueta_estado(f["estado"], texto_parcela(f["estado"])),
                     rx.el.span(f["cultivo"], class_name="pequeno"),
                     class_name="ficha-datos",
+                ),
+                # El gemelo digital en primer plano: la maqueta 3D de la finca, con su relieve y sus árboles reales
+                rx.cond(
+                    f["tiene_posicion"],
+                    _marco(f["gemelo"], "Gemelo digital en 3D de la parcela", "min(46rem, 86vh)", perezoso=False, clase="gemelo-marco"),
+                    rx.fragment(),
                 ),
                 # El tiempo de la semana: una tira fina, día a día
                 rx.cond(
@@ -152,9 +184,6 @@ def pagina() -> rx.Component:
                             ),
                         ),
                     ),
-                    rx.el.div(
-                        _seccion("Riegos programados", _marco(f["riegos"], "Riegos programados", "min(22rem, 80vh)")),
-                    ),
                     class_name="ficha-rejilla",
                 ),
                 _seccion("Todos los datos en una gráfica", _marco(f["grafica"], "Gráfica con los datos de la parcela", "min(42rem, 85vh)")),
@@ -166,6 +195,7 @@ def pagina() -> rx.Component:
                 rx.el.p("Puede que se haya borrado o que no tengas acceso a ella."),
                 rx.link("Volver a las parcelas", href="/", class_name="btn btn-lleno"),
                 class_name="vacio",
+            ),
             ),
         ),
     )

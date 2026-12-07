@@ -29,16 +29,12 @@ En producción, cambiar las contraseñas antes (Gestión → Usuarios).
 3. «Colocar sensores» (admin): arrastrar un sensor o colocar uno sin posición.
 4. Pinchar una parcela: foto, estado y enlace a su ficha.
 
-## 4. Riego programado (1 min)
-1. En la ficha, «Riegos programados»: programar 8 mm para dentro de 2 minutos.
-2. Cuando llegue la hora, la válvula (aquí, una llamada a mano) lo recoge y lo cierra:
-   ```
-   curl -H "Authorization: Bearer $TOKEN" https://tilth.es/api/parcels/1/irrigations/due
-   curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-        -d '{"mm": 7.5}' https://tilth.es/api/irrigations/ID/done
-   ```
-3. El riego queda como «Hecho» y apuntado en el diario.
-4. Aclarar que Tilth no abre válvulas: lo hace un controlador que consulta esta API.
+## 4. Gemelo digital (1 min)
+1. En la ficha, justo bajo la foto: la finca flotando en 3D, con foto aérea y relieve reales del IGN y sus árboles en su sitio.
+2. Girar arrastrando, acercar con la rueda; «Finca», «Aérea» y «General» cambian de vista. «Relieve» lo exagera.
+3. Pinchar un sensor: valor, estado y cuánto hace que mandó datos. «Tiempo» pone el del día.
+4. Admin: «Colocar sensores», pinchar un sensor y luego el sitio del terreno donde está.
+5. Aclarar que los datos del IGN son CC BY 4.0 y que la primera carga de una finca tarda unos segundos.
 
 ## 5. Administración (1 min)
 - Gestión → Usuarios: crear un `agricultor` (solo consulta) y un técnico.

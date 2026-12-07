@@ -523,14 +523,14 @@ class Ficha(TypedDict):
     grafica: str  # dirección del iframe con la gráfica
     foto: str  # dirección del iframe con la foto de la finca
     diario: str  # dirección del iframe con el diario de la parcela
-    riegos: str  # dirección del iframe con los riegos programados
+    gemelo: str  # dirección del iframe con el gemelo digital 3D
     exportar: str  # dirección del iframe con la descarga de datos y el informe
 
 
 FICHA_VACIA: Ficha = {
     "existe": False, "id": "", "nombre": "", "zona": "", "meta": "", "cultivo": "", "tiene_posicion": False,
     "riego_titulo": "", "riego_detalle": "", "riego_color": COLOR["bruma_muted"], "riego_clase": "r-neutro", "hay_tiempo": False,
-    "dias": [], "sensores": [], "tarjetas": [], "estado": "sin_datos", "estado_texto": "", "grafica": "", "foto": "", "diario": "", "riegos": "", "exportar": "",
+    "dias": [], "sensores": [], "tarjetas": [], "estado": "sin_datos", "estado_texto": "", "grafica": "", "foto": "", "diario": "", "gemelo": "", "exportar": "",
 }
 
 
@@ -598,7 +598,7 @@ def ficha(session: Session, parcel_id: int, con_tiempo: bool = True) -> Ficha:
         grafica=ruta(f"/grafica.html?parcel={p.id}"),
         foto=ruta(f"/foto-parcela.html?parcel={p.id}"),
         diario=ruta(f"/diario-parcela.html?parcel={p.id}"),
-        riegos=ruta(f"/riegos-parcela.html?parcel={p.id}"),
+        gemelo=ruta(f"/gemelo-parcela.html?parcel={p.id}"),
         exportar=ruta(f"/exportar-parcela.html?parcel={p.id}"),
     )
     if con_tiempo:
