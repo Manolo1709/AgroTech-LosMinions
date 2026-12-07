@@ -48,7 +48,7 @@ PX_COPAS = 0.25  # m/píxel de la foto con la que se buscan los árboles
 LADO_COPAS_MAX = 2400  # píxeles de lado como máximo en esa foto
 RADIO_MIN_M, RADIO_MAX_M = 1.2, 3.5
 UMBRAL_RELATIVO = 0.25  # fracción del percentil 99 de la puntuación dentro de la finca
-VERDOR_MIN = 0.02
+VERDOR_MIN, VERDOR_TOPE = 0.01, 0.05  # el verdor cuenta de 0 a 1 entre estos dos valores: un olivo apagado pesa casi como un aguacate vivo
 MAX_COPAS = 6000
 TEXTURA_PX = 4096
 MALLA = 320  # celdas por lado de la malla del relieve
@@ -264,7 +264,7 @@ def puntuacion(img: np.ndarray, px: float = PX_COPAS):
     resp = np.stack([(s * s) * ndi.gaussian_laplace(lum, s) for s in ((rad / px) / np.sqrt(2) for rad in radios)])
     mejor = np.argmax(resp, axis=0)
     manchas = np.maximum(0, np.take_along_axis(resp, mejor[None], 0)[0])
-    punt = ndi.gaussian_filter(manchas * np.clip(verdor - VERDOR_MIN, 0, None), 0.6 / px)
+    punt = ndi.gaussian_filter(manchas * np.clip((verdor - VERDOR_MIN) / (VERDOR_TOPE - VERDOR_MIN), 0, 1), 0.6 / px)
     return punt, radios[mejor]
 
 
