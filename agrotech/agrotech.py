@@ -58,7 +58,14 @@ preparar_login_local()
 app = rx.App(
     api_transformer=create_api(),
     stylesheets=[FONT_URL, "/app.css", "/campo.css"],
-    head_components=[rx.el.link(rel="icon", type="image/svg+xml", href=ruta("/tilth-simbolo.svg"))],
+    head_components=[
+        rx.el.link(rel="icon", type="image/svg+xml", href=ruta("/tilth-simbolo.svg")),
+        # Lateral plegable: se aplica antes de pintar (sin parpadeo) y el botón lo alterna y lo recuerda
+        rx.script("""(function(){var K="tilth_lateral",h=document.documentElement;
+try{if(localStorage.getItem(K)==="1")h.classList.add("lateral-plegado")}catch(e){}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-lateral-toggle]");if(!b)return;
+var on=h.classList.toggle("lateral-plegado");try{localStorage.setItem(K,on?"1":"0")}catch(e){}});})();"""),
+    ],
     style={"font_family": FONT["sans"]},
 )
 app.add_page(vistas.tablero, route="/", title="Tilth · Tus parcelas", on_load=Panel.cargar)

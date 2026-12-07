@@ -14,6 +14,7 @@ from agrotech.gestion import _campo_g
 from backend import config, db
 from backend.access import permissions, token_user, visible_parcels
 from backend.api.routes import post_data
+from backend.ml_predictions import predictions_for_parcels
 from backend.models import Sensor
 from backend.schemas import DataIn
 
@@ -23,6 +24,9 @@ class FichaParcela(Panel):
     cargando_ficha: bool = True
     puede_escribir: bool = False
     mensaje_lectura: str = ""
+    prediccion_ml: datos.TarjetaPrediccionML = datos.PREDICCION_ML_VACIA
+    ml_warning: str = "Predicción demostrativa con etiquetas y estado de humedad sintéticos; no es una medición ni recomendación agronómica."
+    ml_error: str = ""
 
     def _cargar(self):
         try:
@@ -32,8 +36,22 @@ class FichaParcela(Panel):
         with Session(db.engine) as session:
             user = token_user(session, self.token)
             visible = visible_parcels(session, user, demo=config.PUBLIC_READ and not self.token)
-            self.f = datos.ficha(session, parcela_id) if parcela_id in visible else datos.FICHA_VACIA
             self.puede_escribir = permissions(session, user, parcela_id).get("write", False)
+            if parcela_id in visible:
+                self.f = datos.ficha(session, parcela_id)
+                try:
+                    result = predictions_for_parcels(session, {parcela_id})
+                    cards = datos.tarjetas_prediccion_ml(result)
+                    self.prediccion_ml = cards[0] if cards else datos.PREDICCION_ML_VACIA
+                    self.ml_warning = result["warning"]
+                    self.ml_error = ""
+                except FileNotFoundError:
+                    self.prediccion_ml = datos.PREDICCION_ML_VACIA
+                    self.ml_error = "El modelo de demostración no está disponible en este servidor."
+            else:
+                self.f = datos.FICHA_VACIA
+                self.prediccion_ml = datos.PREDICCION_ML_VACIA
+                self.ml_error = ""
 
     @rx.event
     def cargar_ficha(self):
@@ -134,6 +152,25 @@ def _sensor(t: datos.TarjetaSensor) -> rx.Component:
     )
 
 
+def _prediccion_ml() -> rx.Component:
+    return rx.el.section(
+        rx.el.p("Predicción del modelo · DEMO", class_name="riego-cab"),
+        rx.cond(
+            FichaParcela.ml_error != "",
+            rx.el.p(FichaParcela.ml_error, class_name="riego-detalle"),
+            rx.fragment(
+                rx.el.p(FichaParcela.prediccion_ml["estimate_text"], class_name="riego-titulo"),
+                rx.el.p(FichaParcela.prediccion_ml["target_text"], class_name="riego-detalle"),
+                rx.el.p(FichaParcela.prediccion_ml["weather_text"], class_name="riego-detalle"),
+                rx.el.p(FichaParcela.prediccion_ml["current_soil_text"], class_name="riego-detalle"),
+            ),
+        ),
+        rx.el.p(FichaParcela.ml_warning, class_name="riego-detalle", style={"font_size": "13px"}),
+        class_name="riego r-neutro",
+        aria_label="Predicción demostrativa de humedad del suelo",
+    )
+
+
 def _marco(src, titulo: str, alto: str, perezoso: bool = True, clase: str = "") -> rx.Component:
     return rx.el.div(
         rx.el.iframe(src=src, title=titulo, loading="lazy" if perezoso else None),
@@ -219,7 +256,7 @@ def pagina() -> rx.Component:
                 rx.el.div(
                     rx.el.div(
                         rx.cond(
-                            f["riego_titulo"] != "",
+                            (f["riego_titulo"] != "") & (f["riego_clase"] != "r-neutro"),
                             rx.el.section(
                                 rx.el.p(ui.icono("gota"), "Riego", class_name="riego-cab"),
                                 rx.el.p(f["riego_titulo"], class_name="riego-titulo"),
@@ -229,6 +266,7 @@ def pagina() -> rx.Component:
                             ),
                             rx.fragment(),
                         ),
+                        _prediccion_ml(),
                         _seccion(
                             rx.cond(f["nombre"] == "datos-reales", "Sensores reales", "Sensores"),
                             rx.cond(

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Tablas de la base de datos, siguiendo el modelo de las bases técnicas del reto."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from sqlalchemy import CheckConstraint, Column, Index, LargeBinary, Text, UniqueConstraint
@@ -21,8 +21,10 @@ class User(SQLModel, table=True):
     username: str = Field(index=True, unique=True)
     password_hash: str
     role: str = "tecnico"  # "admin" | "tecnico" | "agricultor"
-    email: str = ""  # para los avisos por correo (opcional)
-    avisos_email: bool = False  # True si quiere recibir los avisos nuevos por correo
+    session_version: Optional[str] = None
+    email: str = ""
+    avisos_email: bool = False
+    email_enabled_at: Optional[datetime] = None
     email_google: str = ""  # cuenta de Google con la que puede entrar; solo la pone el administrador
 
 
@@ -32,6 +34,21 @@ class Holding(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
     system_key: Optional[str] = Field(default=None, unique=True)
+
+
+class RevokedSession(SQLModel, table=True):
+    __tablename__ = "revoked_sessions"
+
+    token_id: str = Field(primary_key=True)
+    expires_at: datetime = Field(index=True)
+
+
+class EmailDelivery(SQLModel, table=True):
+    __tablename__ = "email_deliveries"
+
+    alert_id: int = Field(primary_key=True)
+    user_id: int = Field(primary_key=True)
+    created_at: datetime = Field(default_factory=utcnow, index=True)
 
 
 class Parcel(SQLModel, table=True):
@@ -89,7 +106,21 @@ class ParcelEvent(SQLModel, table=True):
     kind: str  # "nota" | "riego"
     text: str = ""
     mm: Optional[float] = None  # agua aportada, en riegos
+    watered_area_ha: Optional[float] = None
     author: str = ""
+
+
+class ParcelTreatment(SQLModel, table=True):
+    __tablename__ = "parcel_treatments"
+    __table_args__ = (UniqueConstraint("parcel_id", "product_key"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    parcel_id: int = Field(foreign_key="parcels.id", index=True)
+    product_key: str
+    product: str
+    applied_on: Optional[date] = None
+    next_on: Optional[date] = None
+    note: str = ""
 
 
 class ScheduledIrrigation(SQLModel, table=True):
@@ -106,6 +137,15 @@ class ScheduledIrrigation(SQLModel, table=True):
     created_by: str = ""
     done_at: Optional[datetime] = None
     done_mm: Optional[float] = None  # lo que dice el dispositivo que aplicó realmente
+
+
+class RainForecast(SQLModel, table=True):
+    __tablename__ = "rain_forecasts"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    parcel_id: int = Field(foreign_key="parcels.id", ondelete="CASCADE", index=True)
+    captured_at: datetime = Field(index=True)
+    coordinates: str
+    hours_json: str
 
 
 class SensorData(SQLModel, table=True):
@@ -289,6 +329,18 @@ class SensorClaim(SQLModel, table=True):
     expected_seconds: int
     device_user_id: int = Field(foreign_key="users.id")
     used_at: Optional[datetime] = None
+
+
+class IncidentReview(SQLModel, table=True):
+    __tablename__ = "incident_reviews"
+    id: str = Field(primary_key=True)
+    alert_id: int = Field(foreign_key="alerts.id", ondelete="CASCADE", index=True)
+    user_id: int = Field(foreign_key="users.id", ondelete="CASCADE")
+    author: str
+    note: str = ""
+    photo: Optional[bytes] = Field(default=None, sa_column=Column(LargeBinary))
+    reviewed_at: datetime
+    received_at: datetime = Field(default_factory=utcnow)
 
 
 class AlertSeen(SQLModel, table=True):

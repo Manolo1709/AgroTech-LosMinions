@@ -15,19 +15,13 @@ from datetime import datetime, timedelta, timezone
 
 from sqlmodel import Session, select
 
-from backend import db, limits
+from backend import config, db, limits
 from backend.cultivos import kc_de
 from backend.models import AccessGrant, Parcel, Sensor, User
 from backend.organization import default_holding, lock_permissions
 from backend.security import hash_password
 from backend.services import add_reading
 from simulator.model import SENSOR_BIAS, SENSOR_PROFILES, simulated_value
-
-USERS = [
-    ("admin", "admin123", "admin"),
-    ("tecnico", "tecnico123", "tecnico"),
-    ("simulador", "simulador123", "simulator"),
-]
 
 # Las 6 parcelas de la maqueta de la landing:
 # id, nombre, superficie (ha), latitud, longitud, cultivo, suelo, invernadero.
@@ -80,9 +74,11 @@ SENSORS = [
 
 
 def seed(session: Session) -> None:
+    if config.PRODUCTION:
+        raise RuntimeError("No se pueden cargar cuentas de demostracion en produccion")
     lock_permissions(session)
     nuevo_tecnico = session.exec(select(User.id).where(User.username == "tecnico")).first() is None
-    for username, password, role in USERS:
+    for username, password, role in config.DEMO_ACCOUNTS:
         if not session.exec(select(User).where(User.username == username)).first():
             session.add(User(username=username, password_hash=hash_password(password), role=role))
     holding = default_holding(session)

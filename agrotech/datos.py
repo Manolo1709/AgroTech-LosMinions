@@ -100,26 +100,35 @@ class TarjetaPrediccionML(TypedDict):
     parcel_profile_text: str
 
 
+PREDICCION_ML_VACIA: TarjetaPrediccionML = {
+    "parcel_id": "", "parcel_name": "", "estimate_text": "Predicción no disponible",
+    "target_text": "", "weather_text": "", "current_soil_text": "", "parcel_profile_text": "",
+}
+
+
 def tarjetas_prediccion_ml(payload: dict) -> list[TarjetaPrediccionML]:
     """Adapta la respuesta del servicio ML al texto breve que muestra el tablero."""
     result = []
     for prediction in payload.get("predictions", []):
         value = prediction.get("predicted_soil_moisture_pct")
         weather = prediction.get("weather_features") or {}
-        if prediction.get("status") == "ready":
+        if prediction.get("status") in ("ready", "ready_fallback"):
             estimate = f"{value:.1f} %" if value is not None else "Sin predicción"
             target_text = f"Estimación al cierre del {prediction['prediction_date']}"
-            source = "Previsión" if prediction["weather_source"] == "open_meteo_forecast" else "Reanálisis"
-            weather_text = (
-                f"{source} Open-Meteo ({prediction['weather_date']}): "
-                f"{weather['openmeteo_temperature_mean_c']:.1f} °C, "
-                f"{weather['openmeteo_precipitation_sum_mm']:.1f} mm lluvia, "
-                f"ET₀ {weather['openmeteo_et0_sum_mm']:.1f} mm"
-            )
+            if prediction["weather_source"] == "training_median_fallback":
+                weather_text = "Clima de referencia: medianas aprendidas durante el entrenamiento"
+            else:
+                source = "Previsión" if prediction["weather_source"] == "open_meteo_forecast" else "Reanálisis"
+                weather_text = (
+                    f"{source} Open-Meteo ({prediction['weather_date']}): "
+                    f"{weather['openmeteo_temperature_mean_c']:.1f} °C, "
+                    f"{weather['openmeteo_precipitation_sum_mm']:.1f} mm lluvia, "
+                    f"ET₀ {weather['openmeteo_et0_sum_mm']:.1f} mm"
+                )
         else:
             estimate = "Sin datos"
-            target_text = "No hay una jornada meteorológica completa disponible"
-            weather_text = "La predicción aparecerá cuando haya datos Open-Meteo"
+            target_text = "Predicción no disponible"
+            weather_text = ""
         crop = CULTIVOS.get(prediction["crop"], (prediction["crop"].capitalize(), 0))[0]
         soil = SUELOS.get(prediction["soil_type"], prediction["soil_type"])
         result.append({
@@ -245,7 +254,11 @@ NOMBRE_CORTO = {"humedad_suelo": "Suelo", "temperatura": "Temperatura", "luminos
 
 
 def ilustracion(cultivo: str, nombre: str) -> str:
-    """El dibujo del cultivo de backend/fotos.py como data: URI (no necesita sesión, a diferencia de la foto)."""
+    """Fondo de respaldo de una parcela (no necesita sesión, a diferencia de la foto): la foto de archivo de su
+    cultivo y, si no está, el dibujo de backend/fotos.py como data: URI."""
+    stock = fotos.foto_cultivo(cultivo)
+    if stock:
+        return ruta(stock)
     return "data:image/svg+xml;charset=utf-8," + quote(fotos.ilustracion(cultivo, nombre))
 
 
@@ -295,7 +308,8 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
                 "id": str(p.id),
                 "nombre": p.name,
                 "ilustracion": ilustracion(p.crop, p.name),
-                "meta": f"{area}{p.location}",
+                # Qué hay plantado, delante de la superficie y el sitio ("Olivo · 3,1 ha · Costa Tropical")
+                "meta": (f"{cultivo.split(' (')[0]} · " if p.crop != "otro" else "") + f"{area}{p.location}",
                 "zona": p.zone,
                 "busqueda": normalizar(f"{p.name} {p.location} {p.zone} {cultivo}"),
                 "estado": peor,

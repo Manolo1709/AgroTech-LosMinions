@@ -9,7 +9,7 @@ from datetime import timedelta
 from sqlalchemy import update
 from sqlmodel import Session, col, select
 
-from backend import db, services
+from backend import alert_email, db, services
 from backend.access import visible_parcels
 from backend.models import Alert, Parcel, PushDelivery, PushDevice, Sensor, User, utcnow
 
@@ -92,6 +92,7 @@ def poll():
         services.check_stale(session)
         detect_offline(session)
         deliver(session, utcnow() - timedelta(days=1))
+        alert_email.deliver(session)
 
 
 async def worker() -> None:

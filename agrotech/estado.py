@@ -6,16 +6,16 @@
 from datetime import datetime
 
 import reflex as rx
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from agrotech import datos
 from agrotech.rutas import ir_a_entrar
 from backend import config, db, limite, services
-from backend.access import PERSONAL_ROLES, permissions, token_user, visible_parcels
+from backend.access import PERSONAL_ROLES, permissions, revoke_session, token_user, visible_parcels
+from backend.authentication import authenticate
+from backend.models import Alert, Sensor
 from backend.organization import lock_permissions
-from backend.ml_predictions import predictions_for_parcels
-from backend.models import Alert, Sensor, User
-from backend.security import create_token, decode_token, verify_password
+from backend.security import create_token, decode_token
 
 MAX_AVISOS = 6
 
@@ -27,12 +27,6 @@ class Panel(rx.State):
     n_ok: int = 0
     n_vigilar: int = 0
     n_alerta: int = 0
-    predicciones_ml: list[datos.TarjetaPrediccionML] = []
-    ml_warning: str = (
-        "Demo técnica: las etiquetas de entrenamiento y la humedad inicial son sintéticas. "
-        "La predicción no es una medición ni una recomendación agronómica."
-    )
-    ml_error: str = ""
     actualizado: str = ""
     # Hasta que llegan los primeros datos se enseña un esqueleto, no una pantalla vacía
     cargando: bool = True
@@ -57,11 +51,6 @@ class Panel(rx.State):
             and (self.zona == "todas" or p["zona"] == self.zona)
             and all(w in p["busqueda"] for w in palabras)
         ]
-
-    @rx.var
-    def predicciones_ml_visibles(self) -> list[datos.TarjetaPrediccionML]:
-        ids = {parcel["id"] for parcel in self.visibles}
-        return [prediction for prediction in self.predicciones_ml if prediction["parcel_id"] in ids]
 
     @rx.var
     def zonas(self) -> list[str]:
@@ -140,25 +129,15 @@ class Panel(rx.State):
     def _recargar(self):
         with Session(db.engine) as session:
             user = token_user(session, self.token)
+            if self.token and user is None:
+                self.token = ""
             visible = visible_parcels(session, user, demo=config.PUBLIC_READ and not self.token)
             t = datos.tablero(session, visible=visible, user=user, con_riego=True)
-            try:
-                ml_result = predictions_for_parcels(session, visible)
-                ml_cards = datos.tarjetas_prediccion_ml(ml_result)
-                ml_warning = ml_result["warning"]
-                ml_error = ""
-            except FileNotFoundError:
-                ml_cards = []
-                ml_warning = self.ml_warning
-                ml_error = "El modelo de demostración no está disponible en este servidor."
         self.parcelas = t["parcelas"]
         self.avisos = t["avisos"]
         self.n_ok = t["n_ok"]
         self.n_vigilar = t["n_vigilar"]
         self.n_alerta = t["n_alerta"]
-        self.predicciones_ml = ml_cards
-        self.ml_warning = ml_warning
-        self.ml_error = ml_error
         self.actualizado = datetime.now().strftime("%H:%M:%S")
         self.cargando = False
 
@@ -201,24 +180,24 @@ class Panel(rx.State):
         # Mismo límite de intentos que /api/auth/login (comparten contador por IP)
         cabeceras = self.router.headers.raw_headers
         ip = limite.ip_real(cabeceras.get("asgi-scope-client", ""), cabeceras)
-        if segundos := limite.espera(ip):
+        with Session(db.engine) as session:
+            user, segundos = authenticate(session, nombre, clave, ip)
+            token = create_token(user) if user is not None else ""
+        if segundos:
             self.error_entrada = limite.mensaje_espera(segundos)
             return
-        with Session(db.engine) as session:
-            user = session.exec(select(User).where(User.username == nombre)).first()
-            ok = user is not None and verify_password(clave, user.password_hash)
-            token = create_token(user.username, user.role) if ok else ""
-        if not ok:
-            limite.anotar_fallo(ip)
+        if not token:
             self.error_entrada = "Usuario o contraseña incorrectos"
             return
-        limite.anotar_acierto(ip)
         self.error_entrada = ""
         self.token = token
         return rx.redirect("/")
 
     @rx.event
     def salir(self):
+        if self.token:
+            with Session(db.engine) as session:
+                revoke_session(session, self.token)
         self.token = ""
         self.seleccion = "todas"
         self._recargar()

@@ -3,11 +3,14 @@
 from typing import Literal
 
 from fastapi import HTTPException
-from sqlalchemy import and_
+from datetime import datetime, timezone
+
+from sqlalchemy import and_, delete
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from backend.models import AccessGrant, GroupParcel, Holding, Parcel, ParcelGroup, User
-from backend.security import decode_token
+from backend.models import AccessGrant, GroupParcel, Holding, Parcel, ParcelGroup, RevokedSession, User
+from backend.security import decode_token, session_matches
 
 Role = Literal["lector", "revisor", "editor", "admin"]
 Scope = Literal["holding", "group", "parcel"]
@@ -24,7 +27,23 @@ def token_user(session: Session, token: str) -> User | None:
     payload = decode_token(token) if token else None
     if not payload or not payload.get("sub"):
         return None
-    return session.exec(select(User).where(User.username == payload["sub"])).first()
+    revoked = select(RevokedSession.token_id).where(RevokedSession.token_id == payload["jti"]).exists()
+    user = session.exec(select(User).where(User.username == payload["sub"], ~revoked)).first()
+    return user if user is not None and session_matches(user, payload) else None
+
+
+def revoke_session(session: Session, token: str) -> None:
+    payload = decode_token(token)
+    if not payload or session.get(RevokedSession, payload["jti"]) is not None:
+        return
+    session.exec(delete(RevokedSession).where(RevokedSession.expires_at <= datetime.now(timezone.utc)))
+    session.add(RevokedSession(token_id=payload["jti"], expires_at=datetime.fromtimestamp(payload["exp"], timezone.utc)))
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        if session.get(RevokedSession, payload["jti"]) is None:
+            raise
 
 
 def scope_column(scope: Scope):

@@ -1,6 +1,7 @@
 
 package com.tilth.mobile
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -9,8 +10,16 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.maps.MapLibreMap
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.FilterChip
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +53,7 @@ internal fun basemapStyle(provider: Basemap?): Style.Builder {
 internal fun BasemapPicker(current: Basemap, choose: (Basemap) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (provider in Basemap.entries) {
-            FilterChip(selected = provider == current, onClick = { choose(provider) },
+            FieldFilter(selected = provider == current, onClick = { choose(provider) },
                 label = { Text(provider.label) }, modifier = Modifier.heightIn(min = 46.dp))
         }
     }
@@ -80,4 +89,24 @@ internal fun rememberMapInternet(): Boolean {
         }
     }
     return online
+}
+
+@Composable
+internal fun MapZoomControls(map: MapLibreMap?, modifier: Modifier = Modifier) {
+    Surface(modifier, color = FieldPaper, contentColor = Forest, shape = FieldRounded, shadowElevation = 4.dp) {
+        Column {
+            for ((glyph, label, amount) in listOf(Triple("+", "Acercar mapa", .5), Triple("−", "Alejar mapa", -.5))) {
+                IconButton(
+                    onClick = {
+                        map?.let { controller ->
+                            val zoom = CameraUpdateFactory.zoomBy(amount)
+                            if (ValueAnimator.areAnimatorsEnabled()) controller.animateCamera(zoom, 230)
+                            else controller.moveCamera(zoom)
+                        }
+                    },
+                    enabled = map != null, modifier = Modifier.size(51.dp).semantics { contentDescription = label },
+                ) { Text(glyph, style = MaterialTheme.typography.headlineSmall) }
+            }
+        }
+    }
 }

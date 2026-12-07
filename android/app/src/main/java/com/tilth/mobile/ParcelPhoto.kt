@@ -4,10 +4,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import android.util.Base64
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -22,9 +27,12 @@ import javax.net.ssl.HttpsURLConnection
 private const val MaxDownloadBytes = 6 * 1024 * 1024
 private const val MaxImageDimension = 1600
 
-private val photos = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+internal class ParcelPhotoCache : LruCache<String, Bitmap>(12 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
 }
+
+internal val LocalParcelPhotos = compositionLocalOf<ParcelPhotoCache?> { null }
+private val linkedPhotos = ParcelPhotoCache()
 
 @Composable
 internal fun ParcelPhoto(api: TilthApi?, parcel: JSONObject, modifier: Modifier, version: String = "") {
@@ -32,38 +40,51 @@ internal fun ParcelPhoto(api: TilthApi?, parcel: JSONObject, modifier: Modifier,
     val drawable = if (parcel.string("demo_photo") == "mountains") R.drawable.tilth_mountains else R.drawable.tilth_field
     val revision = parcel.string("photo_revision")
     val id = parcel.optInt("id")
-    val photo by produceState<Bitmap?>(null, url, revision, id, api == null, version) {
-        if (api != null && id > 0) {
-            value = null
-            try {
-                val bytes = if (revision.isNotEmpty()) {
-                    val payload = api.request("/parcels/$id/photo") as JSONObject
-                    Base64.decode(payload.string("jpeg"), Base64.DEFAULT)
-                } else {
-                    val response = api.image(id)
-                    if (response.firstOrNull() == '{'.code.toByte()) {
-                        Base64.decode(JSONObject(response.toString(Charsets.UTF_8)).string("jpeg"), Base64.DEFAULT)
-                    } else response
+    val cache = LocalParcelPhotos.current
+    val cacheKey = "$id:$revision"
+    val photo by key(api, id) {
+        val cached = if (api != null) cache?.get(cacheKey) else null
+        produceState(cached, url, revision, version) {
+            if (cached != null && revision.isNotEmpty() && version.isEmpty()) {
+                value = cached
+                return@produceState
+            }
+            if (api != null && id > 0) {
+                try {
+                    val bytes = if (revision.isNotEmpty()) {
+                        val payload = api.request("/parcels/$id/photo") as JSONObject
+                        Base64.decode(payload.string("jpeg"), Base64.DEFAULT)
+                    } else {
+                        val response = api.image(id)
+                        if (response.firstOrNull() == '{'.code.toByte()) {
+                            Base64.decode(JSONObject(response.toString(Charsets.UTF_8)).string("jpeg"), Base64.DEFAULT)
+                        } else response
+                    }
+                    value = withContext(Dispatchers.IO) { decodePhoto(bytes) }
+                    value?.let {
+                        cache?.put(cacheKey, it)
+                        return@produceState
+                    }
+                    cache?.remove(cacheKey)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // La imagen de referencia sigue disponible.
                 }
-                value = withContext(Dispatchers.IO) { decodePhoto(bytes) }
-                if (value != null) return@produceState
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // La imagen de referencia sigue disponible.
+            }
+            value = linkedPhotos.get(url)
+            if (value == null && url.isNotBlank()) {
+                value = withContext(Dispatchers.IO) { runCatching { loadPhoto(url) }.getOrNull() }
+                value?.let { linkedPhotos.put(url, it) }
             }
         }
-        value = photos.get(url)
-        if (value == null && url.isNotBlank()) {
-            value = withContext(Dispatchers.IO) { runCatching { loadPhoto(url) }.getOrNull() }
-            value?.let { photos.put(url, it) }
-        }
     }
-    val bitmap = photo
-    if (bitmap != null) {
-        Image(bitmap.asImageBitmap(), null, modifier = modifier, contentScale = ContentScale.Crop)
-    } else {
-        Image(painterResource(drawable), null, modifier = modifier, contentScale = ContentScale.Crop)
+    Crossfade(photo, modifier, animationSpec = tween(ShortMotion), label = "Foto de la parcela") { bitmap ->
+        if (bitmap != null) {
+            Image(bitmap.asImageBitmap(), null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Image(painterResource(drawable), null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
     }
 }
 

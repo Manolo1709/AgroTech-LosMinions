@@ -39,6 +39,164 @@ def login(client, username, password):
     return {"Authorization": "Bearer " + response.json()["access_token"]}
 
 
+def test_auth_revokes_only_the_current_session_and_revokes_all_on_password_change(client):
+    admin = login(client, "admin", "admin123")
+    response = client.post("/api/users", headers=admin, json={
+        "username": "sesiones", "password": "inicial-2026", "role": "tecnico",
+    })
+    path = f"/api/users/{response.json()['id']}"
+    first = login(client, "sesiones", "inicial-2026")
+    second = login(client, "sesiones", "inicial-2026")
+    assert first != second
+    assert client.post("/api/auth/logout", headers=first).status_code == 204
+    assert client.get("/api/catalog", headers=first).status_code == 401
+    assert client.get("/api/catalog", headers=second).status_code == 200
+    assert client.patch(path, headers=admin, json={"password": "renovada-2026"}).status_code == 200
+    assert client.get("/api/catalog", headers=second).status_code == 401
+    third = login(client, "sesiones", "renovada-2026")
+    assert client.patch(path, headers=admin, json={"role": "agricultor"}).status_code == 200
+    assert client.patch(path, headers=admin, json={"role": "tecnico"}).status_code == 200
+    assert client.get("/api/catalog", headers=third).status_code == 401
+
+
+def test_private_agenda_and_request_validation(client, monkeypatch):
+    monkeypatch.setattr(config, "PUBLIC_READ", False)
+    assert client.get("/api/agenda").status_code == 401
+    assert client.get("/api/dashboard").status_code == 401
+    admin = login(client, "admin", "admin123")
+    data = client.get("/api/agenda", headers=admin)
+    assert data.status_code == 200 and data.headers["cache-control"] == "private, no-store"
+    assert set(data.json()) == {"irrigations", "treatments", "forecast_changes"}
+    error = client.post("/api/auth/login", json={"username": "admin", "password": "x" * 73, "campo": "extra"})
+    assert error.status_code == 422 and "x" * 73 not in error.text
+    assert client.post("/api/auth/login", content=" " * (256 * 1024 + 1)).status_code == 413
+    assert client.options("/api/auth/login", headers={
+        "Origin": "https://example.org", "Access-Control-Request-Method": "POST",
+    }).headers.get("access-control-allow-origin") is None
+
+
+def test_watering_response_distinguishes_sensors_and_insufficient_data(client, engine):
+    from backend.models import ParcelEvent, Sensor
+
+    start = utcnow() - timedelta(hours=5)
+    with Session(engine) as session:
+        event = ParcelEvent(parcel_id=1, kind="riego", timestamp=start, mm=8)
+        session.add(event)
+        session.add(Sensor(id="hs-test", parcel_id=1, type="humedad_suelo", unit="%"))
+        for minutes, value in [(-50, 18.0), (-10, 20.0), (45, 25.0), (90, 27.0)]:
+            session.add(SensorData(sensor_id="hs001", timestamp=start + timedelta(minutes=minutes), value=value))
+        session.commit()
+        key = event.id
+    admin = login(client, "admin", "admin123")
+    response = client.get(f"/api/parcels/1/watering-response/{key}", headers=admin)
+    assert response.status_code == 200 and response.json()["status"] == "ready"
+    sensors = {item["id"]: item for item in response.json()["sensors"]}
+    assert (sensors["hs001"]["before"], sensors["hs001"]["after"], sensors["hs001"]["status"]) == (19, 26, "up")
+    assert sensors["hs-test"]["status"] == "insufficient"
+    assert client.get(f"/api/parcels/2/watering-response/{key}", headers=admin).status_code == 404
+
+
+def test_agenda_compares_two_forecasts_for_the_same_future_hours(client, engine):
+    import json
+    from backend.models import Parcel, RainForecast
+    from backend.schemas import iso
+
+    now = utcnow()
+    base = now.replace(minute=0, second=0, microsecond=0)
+    admin = login(client, "admin", "admin123")
+    plan = client.post("/api/parcels/1/irrigations", headers=admin,
+                       json={"start": iso(base + timedelta(hours=15)), "mm": 8})
+    assert plan.status_code == 201
+    with Session(engine) as session:
+        parcel = session.get(Parcel, 1)
+        key = f"{parcel.lat:.4f},{parcel.lon:.4f}"
+        for hours_ago, amount in [(7, 0.1), (1, 0.8)]:
+            hours = {iso(base + timedelta(hours=n)): amount for n in range(1, 25)}
+            session.add(RainForecast(parcel_id=1, coordinates=key, captured_at=now - timedelta(hours=hours_ago),
+                                     hours_json=json.dumps(hours)))
+        session.commit()
+    warning, = client.get("/api/agenda", headers=admin).json()["forecast_changes"]
+    assert warning["irrigation_id"] == plan.json()["id"]
+    assert warning["current_mm"] - warning["previous_mm"] >= 4
+    assert warning["to_time"] == iso(base + timedelta(hours=15))
+    assert client.get("/api/agenda?parcel_id=2", headers=admin).json()["forecast_changes"] == []
+
+
+def test_field_review_is_idempotent_and_shared_only_with_authorized_users(client, engine):
+    from uuid import uuid4
+    from backend.models import AccessGrant
+    from backend.schemas import iso
+
+    admin = login(client, "admin", "admin123")
+    accounts = {}
+    for name in ("lector1", "lector2"):
+        created = client.post("/api/users", headers=admin, json={
+            "username": name, "password": "inicial-2026", "role": "agricultor",
+        })
+        accounts[name] = (created.json()["id"], login(client, name, "inicial-2026"))
+    with Session(engine) as session:
+        alert = Alert(sensor_id="hs001", type="LOW", message="Revisar el sensor")
+        session.add(alert)
+        session.add(AccessGrant(parcel_id=1, user_id=accounts["lector1"][0], role="revisor"))
+        session.commit()
+        base = f"/api/alerts/{alert.id}/reviews"
+    path = f"{base}/{uuid4()}"
+    data = {"note": "Revisado en campo", "reviewed_at": iso(utcnow() - timedelta(days=1))}
+    assert client.put(path, headers=accounts["lector2"][1], json=data).status_code == 403
+    assert client.put(path, headers=accounts["lector1"][1], json=data).status_code == 200
+    assert client.put(path, headers=accounts["lector1"][1], json=data).status_code == 200
+    review, = client.get(base, headers=admin).json()
+    assert review["note"] == "Revisado en campo" and review["author"] == "lector1"
+    assert client.get(base, headers=accounts["lector2"][1]).status_code == 403
+
+
+def test_production_does_not_accept_seeded_passwords(client, monkeypatch):
+    monkeypatch.setattr(config, "PRODUCTION", True)
+    local = {"username": "admin", "password": "admin123"}
+    assert client.post("/api/auth/login", json=local).status_code == 401
+
+
+def test_export_and_email_follow_parcel_access(client, engine, monkeypatch):
+    from backend import alert_email
+    from backend.models import AccessGrant
+
+    monkeypatch.setattr(config, "PUBLIC_READ", False)
+    monkeypatch.setattr(alert_email, "configured", lambda: True)
+    sent = []
+    monkeypatch.setattr(alert_email, "send", lambda address, subject, body: sent.append((address, body)))
+    admin = login(client, "admin", "admin123")
+    for name in ("campo1", "campo2"):
+        created = client.post("/api/users", headers=admin, json={
+            "username": name, "password": "inicial-2026", "role": "agricultor",
+        })
+        assert created.status_code == 201
+        account = login(client, name, "inicial-2026")
+        settings = client.put("/api/me/correo", headers=account, json={
+            "email": f"{name}@example.org", "avisos_email": True,
+        })
+        assert settings.status_code == 200 and settings.json()["parcel_scoped"] is True
+        if name == "campo1":
+            reader = account
+            with Session(engine) as session:
+                session.add(AccessGrant(parcel_id=1, user_id=created.json()["id"], role="lector"))
+                session.commit()
+
+    with Session(engine) as session:
+        session.add(SensorData(sensor_id="hs001", value=12.5))
+        session.add(Alert(sensor_id="hs001", type="LOW", message="Dato de una parcela"))
+        session.commit()
+        alert_email.deliver(session)
+        alert_email.deliver(session)
+
+    csv = "/api/parcels/1/export.csv?days=1"
+    assert client.get(csv).status_code == 401
+    export = client.get(csv, headers=reader)
+    assert export.status_code == 200 and "hs001;humedad_suelo;%;12,5" in export.text
+    assert client.get("/api/parcels/2/export.csv", headers=reader).status_code == 403
+    assert len(sent) == 1 and sent[0][0] == "campo1@example.org"
+    assert "Dato de una parcela" not in sent[0][1]
+
+
 def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkeypatch):
     monkeypatch.setattr(config, "PUBLIC_READ", False)
     assert client.get("/api/dashboard").status_code == 401
@@ -221,6 +379,20 @@ def test_new_parcel_tools_keep_access_and_diary_consistent(client, engine, monke
     assert client.post(journal, json=note, headers=writer).status_code == 201
     assert client.post(journal, json={"kind": "riego", "mm": 10}, headers=writer).status_code == 201
     assert client.get(journal, headers=viewer).json()[0]["title"] == "Riego de 10 mm"
+
+    treatments = "/api/parcels/1/treatments"
+    record = {"product": "  Producto de prueba ", "applied_on": "2026-11-18", "next_on": "2026-11-28"}
+    assert client.get(treatments).status_code == 401
+    assert client.get(treatments, headers=outsider).status_code == 403
+    assert client.put(treatments, headers=viewer, json=record).status_code == 403
+    saved = client.put(treatments, headers=writer, json=record)
+    assert saved.status_code == 200 and saved.json()["product"] == "Producto de prueba"
+    assert client.put(treatments, headers=writer, json=dict(record, next_on="2026-11-01")).status_code == 422
+    assert client.put(treatments, headers=writer, json=dict(record, product="producto de prueba", next_on=None)).status_code == 200
+    visible_treatments = client.get(treatments, headers=viewer).json()
+    assert [(row["id"], row["applied_on"], row["next_on"]) for row in visible_treatments] == [
+        (saved.json()["id"], "2026-11-18", None),
+    ]
 
     plans = "/api/parcels/1/irrigations"
     request = {"start": (utcnow() + timedelta(hours=1)).isoformat(), "mm": 8}

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -51,6 +52,7 @@ internal fun LoginScreen(
     val dark = preferredDark ?: isSystemInDarkTheme()
     val focus = LocalFocusManager.current
     val activity = LocalContext.current as? Activity
+    val browser = LocalUriHandler.current
     val serverCooldown = cooldown?.takeIf { it.server == address.trim().trimEnd('/') }
     val waitSeconds by produceState(serverCooldown?.remainingSeconds() ?: 0L, serverCooldown) {
         value = serverCooldown?.remainingSeconds() ?: 0L
@@ -155,6 +157,12 @@ internal fun LoginScreen(
                             }
                             if (note.isNotBlank()) Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             BigButton(if (busy) "Entrando…" else "Entrar", canEnter, enter)
+                            if (address.trim().trimEnd('/') == "https://tilth.es") TextButton(
+                                onClick = {
+                                    runCatching { browser.openUri("https://tilth.es/entrar.html") }
+                                        .onFailure { note = "No se pudo abrir Tilth en el navegador." }
+                                }, enabled = !busy,
+                            ) { Text("Entrar con Google en la web") }
                             if (openDemo != null) OutlinedButton(
                                 onClick = openDemo, enabled = !busy, shape = TilthShape,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
+from math import nan
 from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, select
@@ -100,7 +101,7 @@ def predictions_for_parcels(session: Session, visible_parcel_ids: set[int] | Non
             "parcel_name": parcel.name,
             "crop": parcel.crop,
             "soil_type": parcel.soil_type,
-            "status": "no_weather",
+            "status": "ready_fallback",
             "predicted_soil_moisture_pct": None,
             "weather_date": None,
             "prediction_date": None,
@@ -109,10 +110,17 @@ def predictions_for_parcels(session: Session, visible_parcel_ids: set[int] | Non
             "synthetic_current_soil_moisture_pct": SYNTHETIC_CURRENT_SOIL_PCT,
         }
         if selected is None:
-            predictions.append(base)
-            continue
-
-        source, weather_day, weather_features = selected
+            source = "training_median_fallback"
+            weather_day = None
+            weather_features = {
+                "openmeteo_temperature_mean_c": nan,
+                "openmeteo_relative_humidity_mean_pct": nan,
+                "openmeteo_precipitation_sum_mm": nan,
+                "openmeteo_solar_radiation_mean_wm2": nan,
+                "openmeteo_et0_sum_mm": nan,
+            }
+        else:
+            source, weather_day, weather_features = selected
         features = {
             "kc": parcel.kc,
             "simulated_soil_moisture_current_end_of_day_pct": SYNTHETIC_CURRENT_SOIL_PCT,
@@ -123,12 +131,12 @@ def predictions_for_parcels(session: Session, visible_parcel_ids: set[int] | Non
         }
         prediction = predict_soil_moisture(features, model_name=MODEL_NAME)
         base.update({
-            "status": "ready",
+            "status": "ready" if weather_day is not None else "ready_fallback",
             "predicted_soil_moisture_pct": prediction["predicted_next_day_soil_moisture_pct"],
-            "weather_date": weather_day.isoformat(),
-            "prediction_date": (weather_day + timedelta(days=1)).isoformat(),
-            "weather_source": f"open_meteo_{source}",
-            "weather_features": weather_features,
+            "weather_date": weather_day.isoformat() if weather_day else None,
+            "prediction_date": ((weather_day or today) + timedelta(days=1)).isoformat(),
+            "weather_source": source if source == "training_median_fallback" else f"open_meteo_{source}",
+            "weather_features": weather_features if weather_day else None,
         })
         predictions.append(base)
 

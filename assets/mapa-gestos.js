@@ -31,10 +31,11 @@
   function porFotograma(aplicar) {
     var pendiente = null, raf = 0;
     return function (cambio) {
-      if (!pendiente) pendiente = { dx: 0, dy: 0, zoom: 0, giro: 0, inclina: 0, x: 0, y: 0 };
+      if (!pendiente) pendiente = { dx: 0, dy: 0, zoom: 0, giro: 0, inclina: 0, x: 0, y: 0, suave: false };
       pendiente.dx += cambio.dx || 0; pendiente.dy += cambio.dy || 0; pendiente.zoom += cambio.zoom || 0;
       pendiente.giro += cambio.giro || 0; pendiente.inclina += cambio.inclina || 0;
       pendiente.x = cambio.x; pendiente.y = cambio.y;
+      if (cambio.suave) pendiente.suave = true;
       if (!raf) raf = requestAnimationFrame(function () { var p = pendiente; pendiente = null; raf = 0; aplicar(p); });
     };
   }
@@ -81,19 +82,35 @@
     cont.addEventListener("gestureend", function (e) { e.preventDefault(); });
   }
 
-  function maplibre(mapa) {
-    var cont = mapa.getCanvasContainer();
+  // Con la rueda del ratón, cada paso de zoom se anima (unos 180 ms) en lugar de saltar de golpe, y varios
+  // pasos seguidos se suman sobre el destino anterior, no sobre donde va el mapa a medio camino.
+  var DURACION_RUEDA = 180;
+  function salida(t) { return 1 - Math.pow(1 - t, 3); }
+
+  // opciones.sinGiro: el mapa se queda siempre con el norte arriba (Mayúsculas o girar con los dedos no lo giran)
+  function maplibre(mapa, opciones) {
+    var sinGiro = !!(opciones && opciones.sinGiro);
+    var cont = mapa.getCanvasContainer(), destino = null, hastaDestino = 0;
     mapa.getContainer().tilthMapa = mapa;   // para depurar y para las pruebas
     mapa.scrollZoom.disable();
 
     var aplicar = porFotograma(function (p) {
+      if (sinGiro) p.giro = 0;
+      if (p.suave && p.zoom && !p.giro && !p.inclina) {
+        var base = (destino !== null && Date.now() < hastaDestino) ? destino : mapa.getZoom();
+        destino = Math.max(mapa.getMinZoom(), Math.min(mapa.getMaxZoom(), base + p.zoom));
+        hastaDestino = Date.now() + DURACION_RUEDA;
+        mapa.easeTo({ zoom: destino, around: mapa.unproject([p.x, p.y]), duration: DURACION_RUEDA, easing: salida, essential: true });
+        return;
+      }
+      destino = null;
       if (p.dx || p.dy) mapa.panBy([p.dx, p.dy], { duration: 0 });
       if (p.zoom || p.giro || p.inclina) {
-        var opciones = { duration: 0, around: mapa.unproject([p.x, p.y]) };
-        if (p.zoom) opciones.zoom = mapa.getZoom() + p.zoom;
-        if (p.giro) opciones.bearing = mapa.getBearing() + p.giro;
-        if (p.inclina) opciones.pitch = Math.max(0, Math.min(mapa.getMaxPitch(), mapa.getPitch() + p.inclina));
-        mapa.easeTo(opciones);
+        var o = { duration: 0, around: mapa.unproject([p.x, p.y]) };
+        if (p.zoom) o.zoom = mapa.getZoom() + p.zoom;
+        if (p.giro) o.bearing = mapa.getBearing() + p.giro;
+        if (p.inclina) o.pitch = Math.max(0, Math.min(mapa.getMaxPitch(), mapa.getPitch() + p.inclina));
+        mapa.easeTo(o);
       }
     });
 
@@ -104,7 +121,7 @@
       else if (e.shiftKey) {
         // De lado gira, arriba/abajo inclina (macOS convierte el vertical en horizontal con Mayúsculas: entonces gira)
         aplicar({ giro: e.deltaX * 0.25, inclina: -e.deltaY * 0.25, x: q.x, y: q.y });
-      } else if (esRaton(e)) aplicar({ zoom: -e.deltaY * ZOOM_RATON * (e.deltaMode === 1 ? 33 : 1), x: q.x, y: q.y });
+      } else if (esRaton(e)) aplicar({ zoom: -e.deltaY * ZOOM_RATON * (e.deltaMode === 1 ? 33 : 1), x: q.x, y: q.y, suave: true });
       else aplicar({ dx: e.deltaX, dy: e.deltaY, x: q.x, y: q.y });
     }, { passive: false });
 
@@ -114,7 +131,7 @@
     cont.addEventListener("gesturechange", function (e) {
       e.preventDefault();
       var q = punto(cont, e);
-      aplicar({ zoom: z0 + Math.log2(e.scale) - mapa.getZoom(), giro: b0 - e.rotation - mapa.getBearing(), x: q.x, y: q.y });
+      aplicar({ zoom: z0 + Math.log2(e.scale) - mapa.getZoom(), giro: sinGiro ? 0 : b0 - e.rotation - mapa.getBearing(), x: q.x, y: q.y });
     });
     cont.addEventListener("gestureend", function (e) { e.preventDefault(); });
   }

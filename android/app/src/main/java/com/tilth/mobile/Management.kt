@@ -48,7 +48,7 @@ private fun ManageUsers(api: TilthApi, username: String, enabled: Boolean, submi
         HorizontalDivider(color = FieldLine)
         Text(user.string("username"), style = MaterialTheme.typography.titleMedium)
         Text(roleName(user.string("role")), color = InkMuted)
-        OutlinedButton(onClick = { selected = user }, enabled = enabled) { Text("Editar cuenta") }
+        FieldAction(onClick = { selected = user }, enabled = enabled) { Text("Editar cuenta") }
     }
     val account = selected
     if (account != null || creating) {
@@ -137,7 +137,7 @@ private fun ManageBackups(api: TilthApi, enabled: Boolean, submit: Submit) {
         val name = copy.string("name")
         Text(name, style = MaterialTheme.typography.titleMedium)
         Text(localTime(copy.string("created")), color = InkMuted)
-        OutlinedButton(enabled = enabled && !downloading, onClick = {
+        FieldAction(enabled = enabled && !downloading, onClick = {
             fileName = name
             destination.launch(name)
         }) { Text("Descargar") }

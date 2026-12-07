@@ -14,8 +14,13 @@ from backend.models import AccessGrant, Holding, Parcel, ParcelAccess, User
 from backend.security import create_token
 
 
-def _headers(username, role="agricultor"):
-    return {"Authorization": f"Bearer {create_token(username, role)}"}
+def _headers(user):
+    return {"Authorization": f"Bearer {create_token(user)}"}
+
+
+def _platform(engine):
+    with Session(engine) as session:
+        return _headers(session.exec(select(User).where(User.username == "admin")).one())
 
 
 def _account(engine, username, *, email_google="", role="agricultor", email=""):
@@ -23,7 +28,7 @@ def _account(engine, username, *, email_google="", role="agricultor", email=""):
         user = User(username=username, password_hash="unused", role=role, email_google=email_google, email=email)
         session.add(user)
         session.commit()
-        return user.id, _headers(username, role)
+        return user.id, _headers(user)
 
 
 def _post(client, path, headers, body, status=201):
@@ -126,7 +131,7 @@ def test_admin_de_grupo_no_puede_ampliar_su_ambito(client, engine, monkeypatch):
     view = client.get("/api/organization", headers=delegate).json()
     assert [p["id"] for p in view["parcels"]] == [inside]
     assert view["group_parcels"] == [{"group_id": group, "parcel_id": inside}]
-    assert client.get(f"/api/parcels/{foreign}/sensors", headers=_headers("admin", "admin")).status_code == 200
+    assert client.get(f"/api/parcels/{foreign}/sensors", headers=_platform(engine)).status_code == 200
     service_key = "private-service-test"
     monkeypatch.setattr(config, "M2M_API_KEY_SHA256", hashlib.sha256(service_key.encode()).hexdigest())
     dashboard = client.get("/api/dashboard", headers={"X-API-Key": service_key}).json()
@@ -136,7 +141,7 @@ def test_admin_de_grupo_no_puede_ampliar_su_ambito(client, engine, monkeypatch):
 def test_ultimo_admin_y_cuenta_borrada(client, engine):
     uid, owner = _account(engine, "titular")
     other_id, other = _account(engine, "cotitular")
-    platform = _headers("admin", "admin")
+    platform = _platform(engine)
     holding = _holding(client, owner, "Finca")
     path = f"/api/access/holding/{holding}"
     creator = client.get(path, headers=owner).json()[0]["id"]
