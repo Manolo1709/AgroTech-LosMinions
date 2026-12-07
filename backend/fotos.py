@@ -1,7 +1,8 @@
 # AgroTech - Monitorización de parcelas
 # Copyright (C) 2026 Los Minions
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Fotos de las fincas: se guardan como ficheros y, si no hay foto, se dibuja una ilustración del cultivo."""
+"""Fotos de las fincas: se guardan como ficheros. Si la finca no tiene foto propia se usa una foto de archivo
+de su cultivo (assets/cultivos/, créditos en assets/cultivos/CREDITOS.md) y, si tampoco está, una ilustración."""
 
 import hashlib
 from pathlib import Path
@@ -58,6 +59,26 @@ def leer(parcel_id: int) -> Optional[tuple[bytes, str]]:
         if ruta.is_file():
             return ruta.read_bytes(), mime
     return None
+
+
+# Fotos de archivo, una por cultivo conocido (assets/cultivos/<cultivo>.jpg). "otro" y los cultivos que no
+# están en la lista usan la foto general de un campo.
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+
+
+def foto_cultivo(cultivo: str) -> Optional[str]:
+    """Ruta pública (/cultivos/olivo.jpg) de la foto de archivo del cultivo, o None si no está el fichero."""
+    from backend.cultivos import CULTIVOS
+    nombre = f"cultivos/{cultivo}.jpg" if cultivo in CULTIVOS and cultivo != "otro" else "campo.jpg"
+    if not (ASSETS / nombre).is_file():
+        nombre = "campo.jpg"
+    return "/" + nombre if (ASSETS / nombre).is_file() else None
+
+
+def leer_cultivo(cultivo: str) -> Optional[bytes]:
+    """Bytes JPEG de la foto de archivo del cultivo, o None."""
+    publica = foto_cultivo(cultivo)
+    return (ASSETS / publica.lstrip("/")).read_bytes() if publica else None
 
 
 def ilustracion(cultivo: str, nombre: str) -> str:

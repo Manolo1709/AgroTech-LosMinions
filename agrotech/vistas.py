@@ -424,7 +424,7 @@ def foto_parcela(p, respaldo=None) -> rx.Var:
 def _destacada() -> rx.Component:
     p = Panel.destacada
     return rx.link(
-        rx.el.div(class_name="destacada-foto", style={"background_image": foto_parcela(p, ruta("/campo.jpg"))}),
+        rx.el.div(class_name="destacada-foto", style={"background_image": foto_parcela(p)}),
         rx.el.div(
             rx.el.p(
                 rx.match(p["estado"], ("alerta", "La que más atención necesita"), ("vigilar", "Para vigilar hoy"), "Todo en su punto"),

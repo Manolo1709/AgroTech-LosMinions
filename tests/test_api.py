@@ -765,9 +765,9 @@ def test_fotos_de_las_fincas(client, tmp_path, monkeypatch):
 
     monkeypatch.setattr(config, "FOTOS_DIR", str(tmp_path))
     admin = _admin(client)
-    # Sin foto: una ilustración, sin pedir token.
+    # Sin foto: la foto de archivo de su cultivo, sin pedir token.
     r = client.get("/api/parcels/1/photo")
-    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.content.startswith(b"\xff\xd8\xff")
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 50
     assert client.post("/api/parcels/1/photo", content=png).status_code == 401
     r = client.post("/api/parcels/1/photo", content=png, headers=admin)
@@ -778,9 +778,9 @@ def test_fotos_de_las_fincas(client, tmp_path, monkeypatch):
     assert client.post("/api/parcels/1/photo", content=b"<script>alert(1)</script>", headers=admin).status_code == 415
     assert client.post("/api/parcels/1/photo", content=b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024), headers=admin).status_code == 413
     assert client.post("/api/parcels/99/photo", content=png, headers=admin).status_code == 404
-    # Quitarla devuelve la ilustración.
+    # Quitarla vuelve a la foto de archivo.
     assert client.delete("/api/parcels/1/photo", headers=admin).status_code == 204
-    assert client.get("/api/parcels/1/photo").headers["content-type"].startswith("image/svg+xml")
+    assert client.get("/api/parcels/1/photo").headers["content-type"] == "image/jpeg"
 
 
 def test_diario_de_la_parcela(client, auth):
@@ -1229,3 +1229,17 @@ def test_registro_con_google_se_puede_apagar_y_tiene_tope(client, monkeypatch):
     assert client.post("/api/auth/google/registro", json={"credential": "x"}).status_code == 403
     # el inicio de sesion normal con Google sigue sin crear cuentas
     assert client.post("/api/auth/google", json={"credential": "x"}).status_code == 403
+
+
+
+
+def test_foto_de_archivo_por_cultivo():
+    from backend import fotos
+    from backend.cultivos import CULTIVOS
+    for cultivo in CULTIVOS:
+        ruta = fotos.foto_cultivo(cultivo)
+        assert ruta is not None and (fotos.ASSETS / ruta.lstrip("/")).is_file()
+        if cultivo != "otro" and (fotos.ASSETS / "cultivos" / f"{cultivo}.jpg").is_file():
+            assert ruta == f"/cultivos/{cultivo}.jpg"
+    # Un cultivo que no está en la lista (o un intento de salir de la carpeta) usa la foto general
+    assert fotos.foto_cultivo("../../etc/passwd") == "/campo.jpg"

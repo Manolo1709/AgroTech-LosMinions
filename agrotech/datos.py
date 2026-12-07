@@ -252,7 +252,11 @@ NOMBRE_CORTO = {"humedad_suelo": "Suelo", "temperatura": "Temperatura", "luminos
 
 
 def ilustracion(cultivo: str, nombre: str) -> str:
-    """El dibujo del cultivo de backend/fotos.py como data: URI (no necesita sesión, a diferencia de la foto)."""
+    """Fondo de respaldo de una parcela (no necesita sesión, a diferencia de la foto): la foto de archivo de su
+    cultivo y, si no está, el dibujo de backend/fotos.py como data: URI."""
+    stock = fotos.foto_cultivo(cultivo)
+    if stock:
+        return ruta(stock)
     return "data:image/svg+xml;charset=utf-8," + quote(fotos.ilustracion(cultivo, nombre))
 
 
@@ -302,7 +306,8 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
                 "id": str(p.id),
                 "nombre": p.name,
                 "ilustracion": ilustracion(p.crop, p.name),
-                "meta": f"{area}{p.location}",
+                # Qué hay plantado, delante de la superficie y el sitio ("Olivo · 3,1 ha · Costa Tropical")
+                "meta": (f"{cultivo.split(' (')[0]} · " if p.crop != "otro" else "") + f"{area}{p.location}",
                 "zona": p.zone,
                 "busqueda": normalizar(f"{p.name} {p.location} {p.zone} {cultivo}"),
                 "estado": peor,
