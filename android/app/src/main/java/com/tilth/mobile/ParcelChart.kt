@@ -96,6 +96,8 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         else -> now
     }
     val periodStart = (if (forecast) now else periodEnd).minus(hours, ChronoUnit.HOURS)
+    var leftAxis by remember(id) { mutableStateOf<String?>(null) }
+    var rightAxis by remember(id) { mutableStateOf<String?>(null) }
     val from = zoom?.first ?: periodStart
     val to = zoom?.second ?: periodEnd
     val watering = rememberWateringLog(api, parcel, offline, from, to.plusMillis(1), retry)
@@ -133,6 +135,24 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
     HistoryChoice(period, listOf("6 h", "24 h", "7 d", "30 d", "Con previsión").map { it to it }) {
         period = it
         zoom = null
+    }
+    fun scale(factor: Double) {
+        val duration = Duration.between(from, to).seconds
+        val window = (duration * factor).toLong().coerceIn(120, 45L * 86400)
+        val center = from.plusSeconds(duration / 2)
+        zoom = center.minusSeconds(window / 2) to center.plusSeconds(window / 2)
+    }
+    fun shift(direction: Long) {
+        val step = (Duration.between(from, to).seconds / 2).coerceAtLeast(60) * direction
+        zoom = from.plusSeconds(step) to to.plusSeconds(step)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldAction(onClick = { scale(.5) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("Acercar") }
+        FieldAction(onClick = { scale(2.0) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("Alejar") }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldAction(onClick = { shift(-1) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("‹ Anterior") }
+        FieldAction(onClick = { shift(1) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("Siguiente ›") }
     }
     if (zoom != null) TextButton(onClick = { zoom = null }) { Text("Restablecer escala") }
     if (offline) {
@@ -196,11 +216,26 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         if (showWatering && watering.error) TextButton(onClick = { retry++ }) { Text("Reintentar carga de riegos") }
         if (showWatering && watering.partial) Text("El historial de riegos mostrado puede estar incompleto.", color = InkMuted)
     }
-    Text("Arrastra sobre un tramo para ampliarlo. Cada unidad tiene su propia escala.", style = MaterialTheme.typography.bodySmall)
-    for ((unit, range) in ranges) Text(
+    val units = ranges.keys.toList()
+    val left = leftAxis?.takeIf { it in units } ?: units.firstOrNull()
+    val right = rightAxis?.takeIf { it != left && it in units } ?: units.firstOrNull { it != left }
+    if (left != null && units.size > 1) {
+        HistoryChoice("Eje izquierdo · $left", units.map { it to it }) {
+            leftAxis = it
+            if (rightAxis == it) rightAxis = left
+        }
+        HistoryChoice("Eje derecho · $right", units.filter { it != left }.map { it to it }) { rightAxis = it }
+    }
+    Text("Arrastra sobre un tramo para ampliarlo. Cada unidad tiene su propia escala.",
+        style = MaterialTheme.typography.bodySmall)
+    for ((unit, range) in ranges.filterKeys { it != left && it != right }) Text(
         "${displayNumber(range.first)} a ${displayNumber(range.second)} $unit",
         style = MaterialTheme.typography.labelMedium, color = InkMuted,
     )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(left?.let { "${displayNumber(ranges.getValue(it).second)} $it" }.orEmpty(), color = InkMuted)
+        Text(right?.let { "${displayNumber(ranges.getValue(it).second)} $it" }.orEmpty(), color = InkMuted)
+    }
     var dragStart by remember(from, to) { mutableFloatStateOf(0f) }
     var dragEnd by remember(from, to) { mutableFloatStateOf(0f) }
     var dragging by remember(from, to) { mutableStateOf(false) }
@@ -278,6 +313,10 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
             val right = maxOf(dragStart, dragEnd).coerceIn(0f, size.width)
             drawRect(Forest.copy(alpha = .16f), Offset(left, 0f), Size(right - left, size.height))
         }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(left?.let { "${displayNumber(ranges.getValue(it).first)} $it" }.orEmpty(), color = InkMuted)
+        Text(right?.let { "${displayNumber(ranges.getValue(it).first)} $it" }.orEmpty(), color = InkMuted)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(localTime(from.toString()), style = MaterialTheme.typography.labelSmall)

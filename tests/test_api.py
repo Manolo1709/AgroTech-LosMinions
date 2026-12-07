@@ -97,6 +97,15 @@ def test_alertas_low_high_y_reconocer(client, auth):
     assert len(client.get("/api/alerts", params={"acknowledged": False}).json()) == 2
 
 
+def test_buscar_avisos_por_titulo_antes_del_limite(client, auth):
+    client.post("/api/sensors/hs001/data", json={"value": 10}, headers=auth)
+    client.post("/api/sensors/t001/data", json={"value": 40}, headers=auth)
+    found = client.get("/api/alerts", params={"q": "RIEGO RECOMENDADO", "limit": 1}, headers=auth)
+    assert found.status_code == 200
+    assert [row["sensor_id"] for row in found.json()] == ["hs001"]
+    percent = client.get("/api/alerts", params={"q": "%"}, headers=auth).json()
+    assert [row["sensor_id"] for row in percent] == ["hs001"]
+
 def test_estado_ok_vigilar_alerta(client, auth):
     # Rango bueno de temperatura 16-28 ºC, umbrales de alerta 5-35 ºC.
     casos = {22: "ok", 31: "vigilar", 12: "vigilar", 40: "alerta", 2: "alerta"}

@@ -1,5 +1,7 @@
 package com.tilth.mobile
 
+import android.content.ClipData
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -9,6 +11,9 @@ import android.text.TextPaint
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.core.content.FileProvider
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,41 +40,47 @@ internal fun ParcelExport(api: TilthApi?, parcel: JSONObject, generated: String,
     var requestedDays by rememberSaveable { mutableIntStateOf(7) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    fun save(uri: android.net.Uri, pdf: Boolean) {
+    var preview by remember(id) { mutableStateOf<List<ReportLine>?>(null) }
+    fun perform(success: String, work: suspend () -> Unit) {
         scope.launch {
             busy = true
             message = ""
-            val period = requestedDays
             try {
-                withContext(Dispatchers.IO) {
-                    val temp = java.io.File.createTempFile("tilth-", if (pdf) ".pdf" else ".csv", context.cacheDir)
-                    try {
-                        temp.outputStream().use { output ->
-                            if (pdf) writeReport(api, parcel, generated, period, output)
-                            else if (api != null) api.downloadParcelCsv(id, period, output)
-                            else writeDemoCsv(parcel, generated, period, output)
-                        }
-                        context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
-                            temp.inputStream().use { it.copyTo(output) }
-                        } ?: error("No se pudo abrir el archivo de destino.")
-                    } finally {
-                        temp.delete()
-                    }
-                }
-                message = if (pdf) "Informe guardado." else "CSV guardado."
+                work()
+                message = success
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (problem: Exception) {
                 message = if (problem is ApiError && problem.status == 404) "El servidor todavía no ofrece esta descarga."
-                    else problem.message ?: "No se pudo guardar el archivo."
+                    else problem.message ?: "No se pudo preparar el archivo."
             } finally { busy = false }
         }
     }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) save(uri, false)
+        if (uri != null) perform("CSV guardado.") {
+            val period = requestedDays
+            withContext(Dispatchers.IO) {
+                val temp = java.io.File.createTempFile("tilth-", ".csv", context.cacheDir)
+                try {
+                    temp.outputStream().use { output ->
+                        if (api == null) writeDemoCsv(parcel, generated, period, output)
+                        else api.downloadParcelCsv(id, period, output)
+                    }
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
+                        temp.inputStream().use { it.copyTo(output) }
+                    } ?: error("No se pudo abrir el archivo de destino.")
+                } finally { temp.delete() }
+            }
+        }
     }
     val pdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri != null) save(uri, true)
+        val lines = preview
+        if (uri != null && lines != null) perform("Informe guardado.") {
+            withContext(Dispatchers.IO) {
+                context.contentResolver.openOutputStream(uri, "wt")?.use { writeReport(lines, it) }
+                    ?: error("No se pudo abrir el archivo de destino.")
+            }
+        }
     }
     PanelHeading("Descargar datos e informe")
     Text(parcel.string("name"), style = MaterialTheme.typography.titleLarge)
@@ -80,11 +91,69 @@ internal fun ParcelExport(api: TilthApi?, parcel: JSONObject, generated: String,
     FieldAction(onClick = { requestedDays = days; csv.launch("tilth-parcela-$id.csv") }, enabled = !offline && !busy) {
         Text("Descargar CSV")
     }
-    FieldAction(onClick = { requestedDays = days; pdf.launch("tilth-informe-$id.pdf") }, enabled = !offline && !busy) {
-        Text("Guardar informe PDF")
-    }
+    FieldAction(onClick = {
+        val period = days
+        perform("") { preview = reportLines(api, parcel, generated, period) }
+    }, enabled = !offline && !busy) { Text("Abrir informe PDF") }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (message.isNotBlank()) Text(message)
+    if (message.isNotBlank() && preview == null) Text(message)
+    preview?.let { lines ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) { preview = null; message = "" } },
+            title = { Text("Informe de Tilth", color = Forest) },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    for (line in lines) {
+                        if (line.cells.isEmpty()) Text(line.text,
+                            style = if (line.heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+                            color = if (line.heading) Forest else MaterialTheme.colorScheme.onSurface)
+                        else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                for ((index, cell) in line.cells.withIndex()) Text(cell,
+                                    modifier = Modifier.weight(if (index == 0) 2f else 1f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (line.heading) Forest else MaterialTheme.colorScheme.onSurface)
+                            }
+                            HorizontalDivider(color = FieldLine)
+                        }
+                    }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (message.isNotBlank()) Text(message)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = { pdf.launch("tilth-informe-$id.pdf") }) { Text("Guardar") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(enabled = !busy, onClick = { preview = null; message = "" }) { Text("Cerrar") }
+                    TextButton(enabled = !busy, onClick = {
+                        perform("") {
+                            val file = withContext(Dispatchers.IO) {
+                                val directory = java.io.File(context.cacheDir, "shared-reports")
+                                check(directory.isDirectory || directory.mkdirs())
+                                val expiry = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+                                directory.listFiles()?.filter { it.lastModified() < expiry }?.forEach { it.delete() }
+                                java.io.File.createTempFile("tilth-informe-$id-", ".pdf", directory).apply {
+                                    try { outputStream().use { writeReport(lines, it) } }
+                                    catch (problem: Exception) { delete(); throw problem }
+                                }
+                            }
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.reports", file)
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/pdf"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                clipData = ClipData.newRawUri("Informe de Tilth", uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Compartir informe"))
+                        }
+                    }) { Text("Compartir") }
+                }
+            },
+        )
+    }
 }
 
 private fun writeDemoCsv(parcel: JSONObject, generated: String, days: Int, output: OutputStream) {
@@ -103,9 +172,11 @@ private fun writeDemoCsv(parcel: JSONObject, generated: String, days: Int, outpu
     writer.flush()
 }
 
-private data class ReportLine(val text: String, val heading: Boolean = false)
+private data class ReportLine(
+    val text: String = "", val heading: Boolean = false, val cells: List<String> = emptyList(),
+)
 
-private suspend fun writeReport(api: TilthApi?, parcel: JSONObject, generated: String, days: Int, output: OutputStream) {
+private suspend fun reportLines(api: TilthApi?, parcel: JSONObject, generated: String, days: Int): List<ReportLine> {
     val end = fieldClock(api, generated)
     val start = end.minus(days.toLong(), ChronoUnit.DAYS)
     val id = parcel.optInt("id")
@@ -122,7 +193,7 @@ private suspend fun writeReport(api: TilthApi?, parcel: JSONObject, generated: S
         val series = api?.request("/parcels/$id/series?from=$start&to=$end&points=260&weather=false") as? JSONObject
         Triple(series, advice.await(), history.await())
     }
-    val lines = buildList {
+    return buildList {
         add(ReportLine("Tilth · Informe de parcela", true))
         add(ReportLine(parcel.string("name"), true))
         add(ReportLine(listOfNotNull(parcel.string("location").takeIf(String::isNotBlank),
@@ -136,18 +207,19 @@ private suspend fun writeReport(api: TilthApi?, parcel: JSONObject, generated: S
         }
         add(ReportLine("Sensores", true))
         if (data != null) {
+            add(ReportLine(heading = true, cells = listOf("Sensor", "Media", "Mín.", "Máx.", "Lecturas")))
             for (sensor in data.objects("series")) {
                 val samples = sensor.objects("points").filter { it.optInt("n") > 0 && it.optDouble("avg").isFinite() }
                 val count = samples.sumOf { it.optInt("n").toLong() }
                 val unit = sensor.string("unit")
-                val detail = if (count == 0L) "Sin lecturas"
-                else {
+                val label = "${sensor.string("label")} · $unit"
+                val cells = if (count == 0L) listOf(label, "–", "–", "–", "0") else {
                     val mean = samples.sumOf { it.optDouble("avg") * it.optInt("n") } / count
                     val min = samples.minOf { it.optDouble("min") }
                     val max = samples.maxOf { it.optDouble("max") }
-                    "${displayNumber(mean)} $unit de media · ${displayNumber(min)} a ${displayNumber(max)} $unit · $count lecturas"
+                    listOf(label, displayNumber(mean), displayNumber(min), displayNumber(max), count.toString())
                 }
-                add(ReportLine("${sensor.string("label")} (${sensor.string("sensor_id")}) · $detail"))
+                add(ReportLine(cells = cells))
             }
         } else for (sensor in parcel.objects("sensors")) {
             val last = sensor.optJSONObject("last")
@@ -169,30 +241,46 @@ private suspend fun writeReport(api: TilthApi?, parcel: JSONObject, generated: S
                 entry.string("text")).filter(String::isNotBlank).joinToString(" · ")))
         }
     }
+}
+
+private fun writeReport(lines: List<ReportLine>, output: OutputStream) {
     val document = PdfDocument()
     try {
         var index = 1
-        var page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, index).create())
-        var y = 44f
+        fun startPage() = document.startPage(PdfDocument.PageInfo.Builder(595, 842, index).create()).also {
+            val ink = android.graphics.Paint().apply { color = Color.rgb(45, 80, 60) }
+            it.canvas.drawRect(44f, 35f, 551f, 40f, ink)
+        }
+        var page = startPage()
+        var y = 54f
         for (line in lines) {
             val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.rgb(29, 56, 47)
-                textSize = if (line.heading) 21f else 13f
+                textSize = if (line.cells.isNotEmpty()) 11f else if (line.heading) 21f else 13f
                 typeface = if (line.heading) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             }
-            val layout = StaticLayout.Builder.obtain(line.text, 0, line.text.length, paint, 507)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
-            if (y + layout.height > 798) {
+            val widths = if (line.cells.isEmpty()) listOf(507) else listOf(187, 80, 80, 80, 80)
+            val layout = line.cells.ifEmpty { listOf(line.text) }.mapIndexed { position, value ->
+                StaticLayout.Builder.obtain(value, 0, value.length, paint, widths[position] - 5)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
+            }
+            val height = layout.maxOf { it.height }
+            if (y + height > 798) {
                 document.finishPage(page)
-                page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, ++index).create())
-                y = 44f
+                index++
+                page = startPage()
+                y = 54f
             }
             val canvas = page.canvas
-            canvas.save()
-            canvas.translate(44f, y)
-            layout.draw(canvas)
-            canvas.restore()
-            y += layout.height + if (line.heading) 9 else 7
+            var x = 44f
+            for ((position, cell) in layout.withIndex()) {
+                canvas.save()
+                canvas.translate(x, y)
+                cell.draw(canvas)
+                canvas.restore()
+                x += widths[position]
+            }
+            y += height + if (line.heading) 9 else 7
         }
         document.finishPage(page)
         document.writeTo(output)

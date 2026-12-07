@@ -32,6 +32,19 @@ def test_crea_parcelas_y_sensores_una_sola_vez(engine):
         assert s.get(Parcel, 104).indoor_cover is True
 
 
+def test_datos_de_ejemplo_respetan_ids_de_fincas_existentes(engine):
+    with Session(engine) as session:
+        session.add(Parcel(id=101, name="Finca de produccion"))
+        session.add(Sensor(id="r102s", parcel_id=1, type="humedad_suelo", unit="%"))
+        session.commit()
+        datos_reales.crear(session)
+        assert not datos_reales.estado(session)["parcelas"][0]["existe"]
+        datos_reales.actualizar(session, falso, AHORA)
+        assert not session.exec(select(SensorData).where(SensorData.sensor_id == "r102s")).all()
+        assert datos_reales.borrar(session) == len(datos_reales.PARCELAS) - 1
+        assert session.get(Parcel, 101).name == "Finca de produccion"
+        assert session.get(Sensor, "r102s").parcel_id == 1
+
 def test_actualizar_guarda_horas_pasadas_sin_repetir(engine):
     with Session(engine) as s:
         datos_reales.crear(s)

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -36,12 +37,23 @@ private val linkedPhotos = ParcelPhotoCache()
 
 @Composable
 internal fun ParcelPhoto(api: TilthApi?, parcel: JSONObject, modifier: Modifier, version: String = "") {
+    val context = LocalContext.current
+    val crop = parcel.string("crop")
+    val fallbackPath = crop.takeIf { it.matches(Regex("[a-z_]+")) }?.let { "cultivos/$it.jpg" }
     val url = parcel.string("photo_url")
     val drawable = if (parcel.string("demo_photo") == "mountains") R.drawable.tilth_mountains else R.drawable.tilth_field
     val revision = parcel.string("photo_revision")
     val id = parcel.optInt("id")
     val cache = LocalParcelPhotos.current
-    val cacheKey = "$id:$revision"
+    val cacheKey = "$id:$revision:$url:$crop"
+    val fallback by produceState<Bitmap?>(null, fallbackPath) {
+        value = null
+        if (fallbackPath == null) return@produceState
+        value = linkedPhotos.get(fallbackPath) ?: withContext(Dispatchers.IO) {
+            runCatching { context.assets.open(fallbackPath).use { decodePhoto(it.readBytes()) } }.getOrNull()
+        }
+        value?.let { linkedPhotos.put(fallbackPath, it) }
+    }
     val photo by key(api, id) {
         val cached = if (api != null) cache?.get(cacheKey) else null
         produceState(cached, url, revision, version) {
@@ -79,7 +91,7 @@ internal fun ParcelPhoto(api: TilthApi?, parcel: JSONObject, modifier: Modifier,
             }
         }
     }
-    Crossfade(photo, modifier, animationSpec = tween(ShortMotion), label = "Foto de la parcela") { bitmap ->
+    Crossfade(photo ?: fallback, modifier, animationSpec = tween(ShortMotion), label = "Foto de la parcela") { bitmap ->
         if (bitmap != null) {
             Image(bitmap.asImageBitmap(), null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {

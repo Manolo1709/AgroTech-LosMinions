@@ -52,21 +52,49 @@ def id_sensor(pid: int, tipo: str) -> str:
     return f"r{pid}{SENSORES[tipo][0]}"
 
 
+def _parcela_ejemplo(session: Session, pid: int, nombre: str, zona: str) -> Optional[Parcel]:
+    parcela = session.get(Parcel, pid)
+    if parcela is None:
+        return None
+    if parcela.open_meteo_example:
+        return parcela
+    # Reconoce registros anteriores a la columna sin confundirlos con fincas normales.
+    if parcela.name == nombre and parcela.location == _ubicacion(zona):
+        return parcela
+    return None
+
+
+def _ubicacion(zona: str) -> str:
+    return f"Datos reales de ejemplo · {zona}"
+
+
+def _sensor_ejemplo(session: Session, pid: int, tipo: str) -> Optional[Sensor]:
+    sensor = session.get(Sensor, id_sensor(pid, tipo))
+    if sensor is not None and sensor.parcel_id == pid and sensor.type == tipo and ETIQUETA in sensor.description:
+        return sensor
+    return None
+
+
 def crear(session: Session) -> None:
     """Crea lo que falte de las parcelas y sensores de ejemplo (no toca lo que ya existe)."""
     for pid, nombre, ha, lat, lon, zona, cultivo, suelo, invernadero in PARCELAS:
         if session.get(Parcel, pid) is None:
             session.add(
                 Parcel(
-                    id=pid, name=nombre, location=f"Datos reales de ejemplo · {zona}", zone=zona, area_ha=ha,
+                    id=pid, name=nombre, location=_ubicacion(zona), zone=zona, area_ha=ha, open_meteo_example=True,
                     lat=lat, lon=lon, polygon=json.dumps(rectangulo(lat, lon, ha)),
                     crop=cultivo, soil_type=suelo, kc=kc_de(cultivo), indoor_cover=invernadero,
                 )
             )
-    session.commit()
-    for pid, *_ in PARCELAS:
-        parcela = session.get(Parcel, pid)
-        poligono = json.loads(parcela.polygon)
+    session.flush()
+    for pid, nombre, _ha, lat, lon, zona, *_ in PARCELAS:
+        parcela = _parcela_ejemplo(session, pid, nombre, zona)
+        if parcela is None:
+            continue
+        if not parcela.open_meteo_example:
+            parcela.open_meteo_example = True
+            session.add(parcela)
+        poligono = json.loads(parcela.polygon) if parcela.polygon else rectangulo(lat, lon, _ha)
         for tipo in SENSORES:
             sid = id_sensor(pid, tipo)
             if session.get(Sensor, sid) is not None:
@@ -113,14 +141,16 @@ def actualizar(session: Session, bajar: Optional[Descarga] = None, ahora: Option
     bajar = bajar or descargar
     ahora = ahora or datetime.now(timezone.utc)
     n = 0
-    for pid, _n, _ha, lat, lon, *_ in PARCELAS:
+    for pid, nombre, _ha, lat, lon, zona, *_ in PARCELAS:
+        if _parcela_ejemplo(session, pid, nombre, zona) is None:
+            continue
         try:
             horas = bajar(lat, lon)["hourly"]
             tiempos = [datetime.fromisoformat(t).replace(tzinfo=timezone.utc) for t in horas["time"]]
         except Exception:
             continue
         for tipo, (_p, variable, factor) in SENSORES.items():
-            sensor = session.get(Sensor, id_sensor(pid, tipo))
+            sensor = _sensor_ejemplo(session, pid, tipo)
             if sensor is None:
                 continue
             ultima = _ultima(session, sensor.id)
@@ -134,9 +164,10 @@ def actualizar(session: Session, bajar: Optional[Descarga] = None, ahora: Option
 
 
 def estado(session: Session) -> dict:
-    ids = [p[0] for p in PARCELAS]
-    existentes = [pid for pid in ids if session.get(Parcel, pid) is not None]
-    sids = [id_sensor(pid, t) for pid in existentes for t in SENSORES]
+    existentes = {pid for pid, nombre, _ha, _lat, _lon, zona, *_ in PARCELAS
+                 if _parcela_ejemplo(session, pid, nombre, zona) is not None}
+    sids = [sensor.id for pid in existentes for tipo in SENSORES
+            if (sensor := _sensor_ejemplo(session, pid, tipo)) is not None]
     lecturas = session.exec(select(func.count(SensorData.id)).where(SensorData.sensor_id.in_(sids))).one() if sids else 0
     ultima = session.exec(select(func.max(SensorData.timestamp)).where(SensorData.sensor_id.in_(sids))).one() if sids else None
     return {
@@ -150,8 +181,8 @@ def estado(session: Session) -> dict:
 def borrar(session: Session) -> int:
     """Quita del todo las parcelas de ejemplo: lecturas, avisos, sensores, diario, riegos y fotos."""
     n = 0
-    for pid, *_ in PARCELAS:
-        if session.get(Parcel, pid) is None:
+    for pid, nombre, _ha, _lat, _lon, zona, *_ in PARCELAS:
+        if _parcela_ejemplo(session, pid, nombre, zona) is None:
             continue
         sensors = session.exec(select(Sensor.id).where(Sensor.parcel_id == pid)).all()
         for sensor_id in sensors:
@@ -163,8 +194,6 @@ def borrar(session: Session) -> int:
 
 def _vuelta() -> int:
     with Session(db.engine) as session:
-        if session.get(Parcel, PARCELAS[0][0]) is None:
-            return 0
         return actualizar(session)
 
 

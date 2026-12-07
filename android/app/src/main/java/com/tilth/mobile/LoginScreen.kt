@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -18,12 +19,12 @@ import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -39,7 +40,8 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun LoginScreen(
     server: String, busy: Boolean, message: String, cooldown: LoginCooldown?,
-    login: (String, String, String) -> Unit, openDemo: (() -> Unit)?,
+    login: (String, String, String) -> Unit,
+    googleLogin: (String, String, Boolean) -> Unit, openDemo: (() -> Unit)?,
 ) {
     var address by rememberSaveable(server) { mutableStateOf(server) }
     var username by rememberSaveable { mutableStateOf("") }
@@ -52,7 +54,11 @@ internal fun LoginScreen(
     val dark = preferredDark ?: isSystemInDarkTheme()
     val focus = LocalFocusManager.current
     val activity = LocalContext.current as? Activity
-    val browser = LocalUriHandler.current
+    val googleConfig by produceState<GoogleAccess?>(null, address) {
+        value = null
+        delay(300)
+        value = googleAccess(address)
+    }
     val serverCooldown = cooldown?.takeIf { it.server == address.trim().trimEnd('/') }
     val waitSeconds by produceState(serverCooldown?.remainingSeconds() ?: 0L, serverCooldown) {
         value = serverCooldown?.remainingSeconds() ?: 0L
@@ -108,6 +114,7 @@ internal fun LoginScreen(
                 TabRow(
                     selectedTabIndex = if (accessHelp) 1 else 0,
                     containerColor = Color.Transparent,
+                    modifier = Modifier.clip(TilthShape).background(MaterialTheme.colorScheme.surfaceVariant),
                     indicator = { positions ->
                         TabRowDefaults.SecondaryIndicator(
                             Modifier.tabIndicatorOffset(positions[if (accessHelp) 1 else 0]),
@@ -127,7 +134,19 @@ internal fun LoginScreen(
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text(if (showHelp) "Crea tu cuenta" else "Hola de nuevo",
                             style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+                        val google = googleConfig
+                        if (activity != null && google != null && (!showHelp || google.registration)) {
+                            GoogleAccessButton(activity, google.client, showHelp, !busy && waitSeconds == 0L,
+                                onError = { note = it }, onToken = { credential ->
+                                    focus.clearFocus()
+                                    note = ""
+                                    googleLogin(address, credential, showHelp)
+                                })
+                        }
                         if (showHelp) {
+                            ErrorText(message)
+                            ErrorText(note)
+
                             Text("Pide una cuenta a quien administra tu finca. Cuando la tengas, podrás ver las parcelas que te asigne.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             BigButton("Ir a iniciar sesión") { accessHelp = false }
@@ -157,12 +176,6 @@ internal fun LoginScreen(
                             }
                             if (note.isNotBlank()) Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             BigButton(if (busy) "Entrando…" else "Entrar", canEnter, enter)
-                            if (address.trim().trimEnd('/') == "https://tilth.es") TextButton(
-                                onClick = {
-                                    runCatching { browser.openUri("https://tilth.es/entrar.html") }
-                                        .onFailure { note = "No se pudo abrir Tilth en el navegador." }
-                                }, enabled = !busy,
-                            ) { Text("Entrar con Google en la web") }
                             if (openDemo != null) OutlinedButton(
                                 onClick = openDemo, enabled = !busy, shape = TilthShape,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
