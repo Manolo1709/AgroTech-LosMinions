@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from backend import config, copias as copias_bd
 from backend.weather import ingestion as weather_ingestion
 from backend.api.copias import router as backups_router
-from backend.api import correo, datos, exportar, field_reviews, gestion, google, mobile, routes, twin, usuarios, ws
+from backend.api import correo, datos, exportar, field_reviews, gestion, google, mobile, organization, routes, twin, usuarios, ws
 from backend.api.transport import ApiTransport
 from backend.db import init_db
 from backend.field_insights import forecast_worker
@@ -69,6 +69,7 @@ def create_api() -> FastAPI:
     app.include_router(routes.router)
     app.include_router(gestion.router)
     app.include_router(mobile.router)
+    app.include_router(organization.router)
     app.include_router(usuarios.router)
     app.include_router(backups_router)
     app.include_router(datos.router)

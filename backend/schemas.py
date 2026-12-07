@@ -38,6 +38,8 @@ class TokenOut(BaseModel):
 
 class ParcelOut(BaseModel):
     id: int
+    holding_id: int | None = None
+    role: str | None = None
     name: str
     location: str
     zone: str = ""
@@ -100,6 +102,7 @@ def _check_polygon(polygon):
 
 class ParcelIn(ApiInput):
     name: str = Field(min_length=1, max_length=80)
+    holding_id: int | None = Field(default=None, gt=0)
     location: str = Field("", max_length=120)
     zone: str = Field("", max_length=60)
     area_ha: Optional[float] = Field(None, gt=0, le=100000)
@@ -406,6 +409,7 @@ class MapSensor(BaseModel):
 class MapParcel(BaseModel):
     id: int
     name: str
+    can_edit_sensors: bool = False
     zone: str = ""
     crop: str = ""
     area_ha: Optional[float] = None

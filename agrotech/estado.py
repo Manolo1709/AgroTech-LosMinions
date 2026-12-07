@@ -11,9 +11,10 @@ from sqlmodel import Session
 from agrotech import datos
 from agrotech.rutas import ir_a_entrar
 from backend import config, db, limite, services
-from backend.access import revoke_session, token_user, visible_parcels
-from backend.models import Alert, Sensor
+from backend.access import PERSONAL_ROLES, permissions, revoke_session, token_user, visible_parcels
 from backend.authentication import authenticate
+from backend.models import Alert, Sensor
+from backend.organization import lock_permissions
 from backend.security import create_token, decode_token
 
 MAX_AVISOS = 6
@@ -105,10 +106,10 @@ class Panel(rx.State):
             return bool(user and user.role == "admin")
 
     @rx.var
-    def puede_editar(self) -> bool:
-        """Admin y técnico pueden cerrar avisos; el agricultor solo consulta."""
-        payload = decode_token(self.token) if self.token else None
-        return bool(payload and payload.get("role") in ("admin", "tecnico"))
+    def cuenta_personal(self) -> bool:
+        with Session(db.engine) as session:
+            user = token_user(session, self.token)
+            return bool(user and user.role in PERSONAL_ROLES)
 
     @rx.var
     def hay_avisos(self) -> bool:
@@ -206,12 +207,13 @@ class Panel(rx.State):
     def reconocer(self, aviso_id: int):
         if not self.con_sesion:
             return ir_a_entrar()
-        if not self.puede_editar:
-            return
         with Session(db.engine) as session:
-            alerta = session.get(Alert, aviso_id)
             user = token_user(session, self.token)
+            if user is None:
+                return ir_a_entrar()
+            lock_permissions(session, user)
+            alerta = session.get(Alert, aviso_id)
             sensor = session.get(Sensor, alerta.sensor_id) if alerta else None
-            if user and user.role in ("admin", "tecnico") and sensor and sensor.parcel_id in visible_parcels(session, user):
+            if sensor and permissions(session, user, sensor.parcel_id).get("review"):
                 services.mark_seen(session, user, alerta)
         self._recargar()

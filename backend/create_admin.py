@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from backend import db
 from backend.authentication import new_password_problem, valid_username
 from backend.models import User
+from backend.organization import migrate_legacy_access
 from backend.security import hash_password
 
 
@@ -37,6 +38,7 @@ def main() -> None:
         else:
             session.add(User(username=name, password_hash=hash_password(password), role="admin"))
         session.commit()
+        migrate_legacy_access(session)
 
 
 if __name__ == "__main__":

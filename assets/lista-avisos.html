@@ -46,7 +46,7 @@
   var BASE = location.port === "3000" ? "/" : location.pathname.replace(/[^\/]*$/, "");
   var COLOR = { LOW: "#e0553c", HIGH: "#e0553c", CAIDO: "#9a8ad6" };
   var el = function (i) { return document.getElementById(i); };
-  var avisos = [], nombres = {};
+  var avisos = [], nombres = {}, revisables = {};
   function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
   function cab(extra) { var h = extra || {}; if (token()) h.Authorization = "Bearer " + token(); return h; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -67,9 +67,12 @@
   function pinta() {
     var l = visibles(), abiertos = avisos.filter(function (a) { return !a.acknowledged; }).length;
     el("cuenta").textContent = l.length + " de " + avisos.length + " · " + abiertos + " sin ver";
-    el("todos").hidden = !(token() && abiertos);
+    var filtro = el("parcela").value;
+    el("todos").hidden = !avisos.some(function (a) {
+      return !a.acknowledged && revisables[a.parcel_id] && (!filtro || String(a.parcel_id) === filtro);
+    });
     el("lista").innerHTML = l.length ? l.map(function (a) {
-      var puede = token() && !a.acknowledged;
+      var puede = revisables[a.parcel_id] && !a.acknowledged;
       return '<li class="' + (a.acknowledged ? "vista" : "") + '"><span class="punto" style="background:' + (a.acknowledged ? "#6cc24a" : (COLOR[a.type] || "#e0553c")) + '"></span><div><div class="titulo">' + esc(a.title) +
         '</div><div class="sub">' + esc(a.message) + '</div><div class="sub"><a href="' + BASE + "parcela/" + a.parcel_id + '" target="_top">' + esc(nombres[a.parcel_id] || "Parcela " + a.parcel_id) + '</a></div></div>' +
         '<div class="cuando">' + fecha(a.timestamp) + (puede ? '<br><button class="pequeno" data-id="' + a.id + '" type="button">Visto</button>' : "") + "</div></li>";
@@ -84,7 +87,11 @@
         return r.json();
       })
     ]).then(function (res) {
-      nombres = {}; res[0].forEach(function (p) { nombres[p.id] = p.name; });
+      nombres = {}; revisables = {};
+      res[0].forEach(function (p) {
+        nombres[p.id] = p.name;
+        revisables[p.id] = ["revisor", "editor", "admin"].includes(p.role);
+      });
       var sel = el("parcela"), actual = sel.value;
       sel.innerHTML = '<option value="">Todas las parcelas</option>' + res[0].map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + "</option>"; }).join("");
       sel.value = actual;

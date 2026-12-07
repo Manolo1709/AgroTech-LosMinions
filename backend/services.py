@@ -300,7 +300,7 @@ def add_reading(
     session.refresh(row)
     if alert:
         session.refresh(alert)
-        notificar.avisar([alert], {sensor.id: sensor})
+        notificar.avisar([alert], {sensor.id: sensor}, session)
     return row, alert
 
 
@@ -558,7 +558,7 @@ def check_stale(session: Session, now: Optional[datetime] = None) -> list[Alert]
         session.commit()
         for a in nuevas:
             session.refresh(a)
-        notificar.avisar(nuevas, {s.id: s for s in sensores})
+        notificar.avisar(nuevas, {s.id: s for s in sensores}, session)
     return nuevas
 
 

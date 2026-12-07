@@ -20,7 +20,7 @@ import httpx
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from backend import db, mantenimiento
+from backend import db, mantenimiento, organization as org
 from backend.cultivos import kc_de
 from backend.models import Parcel, Sensor, SensorData
 from backend.seed import posicion_sensor, rectangulo
@@ -52,19 +52,32 @@ def id_sensor(pid: int, tipo: str) -> str:
     return f"r{pid}{SENSORES[tipo][0]}"
 
 
+def _parcelas_demo(session: Session) -> set[int]:
+    holding = org.find_default_holding(session)
+    if holding is None:
+        return set()
+    return {pid for pid, nombre, *_ in PARCELAS
+            if (parcela := session.get(Parcel, pid)) is not None
+            and parcela.holding_id == holding.id and parcela.name == nombre}
+
+
 def crear(session: Session) -> None:
     """Crea lo que falte de las parcelas y sensores de ejemplo (no toca lo que ya existe)."""
+    org.lock_permissions(session)
+    holding = org.default_holding(session)
+    if holding is None:
+        raise mantenimiento.ErrorGestion(409, "Primero crea la cuenta administradora de la plataforma")
     for pid, nombre, ha, lat, lon, zona, cultivo, suelo, invernadero in PARCELAS:
         if session.get(Parcel, pid) is None:
             session.add(
                 Parcel(
-                    id=pid, name=nombre, location=f"Datos reales de ejemplo · {zona}", zone=zona, area_ha=ha,
+                    id=pid, holding_id=holding.id, name=nombre, location=f"Datos reales de ejemplo · {zona}", zone=zona, area_ha=ha,
                     lat=lat, lon=lon, polygon=json.dumps(rectangulo(lat, lon, ha)),
                     crop=cultivo, soil_type=suelo, kc=kc_de(cultivo), indoor_cover=invernadero,
                 )
             )
     session.commit()
-    for pid, *_ in PARCELAS:
+    for pid in _parcelas_demo(session):
         parcela = session.get(Parcel, pid)
         poligono = json.loads(parcela.polygon)
         for tipo in SENSORES:
@@ -113,7 +126,10 @@ def actualizar(session: Session, bajar: Optional[Descarga] = None, ahora: Option
     bajar = bajar or descargar
     ahora = ahora or datetime.now(timezone.utc)
     n = 0
+    demo = _parcelas_demo(session)
     for pid, _n, _ha, lat, lon, *_ in PARCELAS:
+        if pid not in demo:
+            continue
         try:
             horas = bajar(lat, lon)["hourly"]
             tiempos = [datetime.fromisoformat(t).replace(tzinfo=timezone.utc) for t in horas["time"]]
@@ -121,7 +137,7 @@ def actualizar(session: Session, bajar: Optional[Descarga] = None, ahora: Option
             continue
         for tipo, (_p, variable, factor) in SENSORES.items():
             sensor = session.get(Sensor, id_sensor(pid, tipo))
-            if sensor is None:
+            if sensor is None or sensor.parcel_id != pid:
                 continue
             ultima = _ultima(session, sensor.id)
             for t, v in zip(tiempos, horas.get(variable, [])):
@@ -134,8 +150,7 @@ def actualizar(session: Session, bajar: Optional[Descarga] = None, ahora: Option
 
 
 def estado(session: Session) -> dict:
-    ids = [p[0] for p in PARCELAS]
-    existentes = [pid for pid in ids if session.get(Parcel, pid) is not None]
+    existentes = _parcelas_demo(session)
     sids = [id_sensor(pid, t) for pid in existentes for t in SENSORES]
     lecturas = session.exec(select(func.count(SensorData.id)).where(SensorData.sensor_id.in_(sids))).one() if sids else 0
     ultima = session.exec(select(func.max(SensorData.timestamp)).where(SensorData.sensor_id.in_(sids))).one() if sids else None
@@ -150,9 +165,7 @@ def estado(session: Session) -> dict:
 def borrar(session: Session) -> int:
     """Quita del todo las parcelas de ejemplo: lecturas, avisos, sensores, diario, riegos y fotos."""
     n = 0
-    for pid, *_ in PARCELAS:
-        if session.get(Parcel, pid) is None:
-            continue
+    for pid in _parcelas_demo(session):
         sensors = session.exec(select(Sensor.id).where(Sensor.parcel_id == pid)).all()
         for sensor_id in sensors:
             mantenimiento.delete_sensor(session, sensor_id)
@@ -163,7 +176,7 @@ def borrar(session: Session) -> int:
 
 def _vuelta() -> int:
     with Session(db.engine) as session:
-        if session.get(Parcel, PARCELAS[0][0]) is None:
+        if not _parcelas_demo(session):
             return 0
         return actualizar(session)
 

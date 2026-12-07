@@ -12,7 +12,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from backend import config, services
-from backend.models import Alert, EmailDelivery, ParcelAccess, Sensor, User, utcnow
+from backend.access import PERSONAL_ROLES
+from backend.models import AccessGrant, Alert, EmailDelivery, GroupParcel, Parcel, ParcelGroup, Sensor, User, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -47,16 +48,22 @@ def deliver(session):
     if not configured():
         return
     cutoff = utcnow() - timedelta(days=1)
-    granted = select(ParcelAccess.user_id).where(
-        ParcelAccess.user_id == User.id, ParcelAccess.parcel_id == Sensor.parcel_id,
-    ).exists()
+    groups = (select(GroupParcel.group_id).join(ParcelGroup, ParcelGroup.id == GroupParcel.group_id)
+              .where(GroupParcel.parcel_id == Parcel.id, ParcelGroup.holding_id == Parcel.holding_id)
+              .correlate(Parcel))
+    granted = (select(AccessGrant.id).where(
+        AccessGrant.user_id == User.id,
+        or_(AccessGrant.parcel_id == Parcel.id, AccessGrant.holding_id == Parcel.holding_id,
+            col(AccessGrant.group_id).in_(groups)),
+    ).correlate(User, Parcel).exists())
     delivered = select(EmailDelivery.alert_id).where(
         EmailDelivery.alert_id == Alert.id, EmailDelivery.user_id == User.id,
     ).exists()
-    query = select(Alert, User).select_from(Alert).join(Sensor).join(
+    query = select(Alert, User).select_from(Alert).join(Sensor).join(Parcel).join(
         User, col(User.email_enabled_at) <= Alert.timestamp,
     ).where(Alert.timestamp >= cutoff, col(Alert.resolved).is_(False),
-            col(User.avisos_email).is_(True), or_(User.role == "admin", granted),
+            col(User.avisos_email).is_(True), col(User.role).in_(PERSONAL_ROLES),
+            or_(User.role == "admin", granted),
             ~delivered, ~services.seen_condition(User))
     rows = session.exec(query.order_by(Alert.timestamp).limit(30)).all()
     for alert, user in rows:
