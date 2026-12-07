@@ -223,13 +223,13 @@ def test_migracion_legacy_idempotente_y_sin_resucitar_accesos(tmp_path):
     engine = db.make_engine("sqlite:///" + (tmp_path / "legacy.db").as_posix())
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT, role TEXT)"))
-        conn.execute(text("CREATE TABLE parcels (id INTEGER PRIMARY KEY, name TEXT)"))
+        conn.execute(text("CREATE TABLE parcels (id INTEGER PRIMARY KEY, name TEXT, crop TEXT, kc FLOAT)"))
         conn.execute(text("""CREATE TABLE parcel_access (
             user_id INTEGER, parcel_id INTEGER, edit_parcel BOOLEAN, edit_limits BOOLEAN, link_sensors BOOLEAN,
             PRIMARY KEY (user_id, parcel_id))"""))
         conn.execute(text("""INSERT INTO users VALUES (1,'administrador','x','admin'), (2,'tec','x','tecnico'),
                      (3,'ana','x','agricultor'), (4,'juan','x','agricultor'), (5,'otra-admin','x','admin')"""))
-        conn.execute(text("INSERT INTO parcels VALUES (8,'Olivas'),(9,'Almendros')"))
+        conn.execute(text("INSERT INTO parcels VALUES (8,'Olivas','olivo',NULL),(9,'Almendros','almendro',0.61)"))
         conn.execute(text("INSERT INTO parcel_access VALUES (2,8,0,0,0),(3,9,0,1,0),(4,9,0,0,0)"))
 
     db.init_db(engine)
@@ -237,6 +237,9 @@ def test_migracion_legacy_idempotente_y_sin_resucitar_accesos(tmp_path):
     with Session(engine) as session:
         holding = session.exec(select(Holding)).one()
         assert {p.holding_id for p in session.exec(select(Parcel))} == {holding.id}
+        from backend.cultivos import kc_de
+        assert session.get(Parcel, 8).kc == kc_de("olivo")
+        assert session.get(Parcel, 9).kc == 0.61
         grants = session.exec(select(AccessGrant)).all()
         assert {(g.user_id, g.parcel_id, g.holding_id, g.role) for g in grants} == {
             (1, None, holding.id, "admin"), (5, None, holding.id, "admin"),

@@ -8,6 +8,7 @@ from backend.access import (
     DEFAULT_HOLDING, PERSONAL_ROLES, ROLE_RANK, Role, Scope, direct_rank,
     grant_query, parcel_rank, parcel_ranks, require_parcel, scope_column, visible_parcels,
 )
+from backend.cultivos import kc_de
 from backend.models import (
     AccessGrant, FolderParcel, GroupParcel, Holding, Parcel, ParcelAccess,
     ParcelGroup, PersonalFolder, User,
@@ -76,6 +77,8 @@ def legacy_role(user: User, flags: bool) -> Role:
 
 def migrate_legacy_access(session: Session) -> None:
     lock_permissions(session)
+    for parcel in session.exec(select(Parcel).where(col(Parcel.kc).is_(None))):
+        parcel.kc = kc_de(parcel.crop)
     orphans = list(session.exec(select(Parcel).where(col(Parcel.holding_id).is_(None))))
     if orphans:
         holding = default_holding(session)
