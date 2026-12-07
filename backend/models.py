@@ -60,6 +60,7 @@ class Parcel(SQLModel, table=True):
     location: str = ""
     zone: str = ""
     photo_url: Optional[str] = None
+    open_meteo_example: Optional[bool] = None
     area_ha: Optional[float] = None  # superficie en hectáreas (opcional)
     # Posición en el mapa (opcional). El contorno es una lista JSON de [lat, lon].
     lat: Optional[float] = None

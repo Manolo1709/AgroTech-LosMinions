@@ -32,7 +32,7 @@ private enum class AlertOrder(val label: String) {
 }
 
 private data class AlertQuery(
-    val filter: String, val parcel: Int, val kind: String, val days: Int, val limit: Int, val retry: Int,
+    val filter: String, val parcel: Int, val kind: String, val days: Int, val limit: Int, val retry: Int, val query: String,
 )
 
 @Composable
@@ -48,6 +48,11 @@ internal fun AlertsSection(
     val parcels = dashboard?.objects("parcels").orEmpty().associateBy { it.optInt("id") }
     var parcelFilter by rememberSaveable { mutableStateOf(0) }
     var order by rememberSaveable { mutableStateOf(AlertOrder.Date) }
+    var search by rememberSaveable { mutableStateOf("") }
+    val query by produceState("", search) {
+        delay(300)
+        value = search.trim()
+    }
     var kind by remember { mutableStateOf("") }
     var days by remember { mutableStateOf(0) }
     val kinds = mapOf("" to "Todos los avisos", "LOW" to "Lectura baja", "HIGH" to "Lectura alta", "OFFLINE" to "Sensor sin lecturas")
@@ -61,7 +66,7 @@ internal fun AlertsSection(
     var loadError by remember { mutableStateOf(false) }
     var successfulQuery by remember { mutableStateOf<AlertQuery?>(null) }
     val requestLimit = if (order == AlertOrder.Date) limit else 1000
-    val currentQuery = AlertQuery(filter, parcelFilter, kind, days, requestLimit, retry)
+    val currentQuery = AlertQuery(filter, parcelFilter, kind, days, requestLimit, retry, query)
     val refreshingInBackground = successfulQuery == currentQuery
     var confirmation by remember { mutableStateOf(false) }
     val acknowledged = remember { mutableStateMapOf<Int, JSONObject>() }
@@ -77,6 +82,7 @@ internal fun AlertsSection(
             val url = buildString {
                 append("/alerts?limit=$requestLimit")
                 if (filter != "history") append("&acknowledged=${filter == "seen"}")
+                if (query.isNotBlank()) append("&q=${android.net.Uri.encode(query)}")
                 if (!sharedServer) {
                     if (parcelFilter > 0) append("&parcel_id=$parcelFilter")
                     if (filter == "history" && kind.isNotEmpty()) append("&kind=$kind")
@@ -96,6 +102,8 @@ internal fun AlertsSection(
     }
 
     FieldReveal(90) { PanelHeading("Alertas") }
+    OutlinedTextField(search, { search = it.take(100); limit = 40 }, label = { Text("Buscar en los avisos") },
+        singleLine = true, shape = FieldRounded, modifier = Modifier.fillMaxWidth())
     val sampleParcel = active.firstOrNull()?.optInt("parcel_id")?.takeIf { it > 0 }
     if (testNotification != null && sampleParcel != null) {
         FieldAction(onClick = { testNotification(sampleParcel) }) { Text("Probar notificación") }
@@ -151,9 +159,13 @@ internal fun AlertsSection(
             val candidates = (source.map {
                 if (it.optBoolean("acknowledged")) it else acknowledged[it.optInt("id")] ?: it
             } + acknowledged.values).distinctBy { it.optInt("id") }
+            val term = parcelSearchKey(query)
             val matching = candidates.filter { a ->
+                val matchesSearch = term.isBlank() || listOf(a.string("title"), a.string("message"),
+                    a.string("sensor_id"), parcels[a.optInt("parcel_id")]?.string("name").orEmpty())
+                    .any { parcelSearchKey(it).contains(term) }
                 val leavingActive = shownFilter == "active" && a.optInt("id") in leaving
-                (parcelFilter == 0 || a.optInt("parcel_id") == parcelFilter) &&
+                matchesSearch && (parcelFilter == 0 || a.optInt("parcel_id") == parcelFilter) &&
                     (leavingActive || shownFilter == "history" || a.optBoolean("acknowledged") == (shownFilter == "seen")) &&
                     (shownFilter != "history" || kind.isEmpty() || alertKind(a) == kind) &&
                     (shownFilter != "history" || cutoff == null ||

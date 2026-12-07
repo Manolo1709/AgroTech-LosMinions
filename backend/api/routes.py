@@ -9,10 +9,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
 
-from backend import config, field_insights, historial, limite, mapa, programados, riego, services, tiempo
+from backend import config, field_insights, historial, limite, mapa, programados, riego, services, texto, tiempo
 from backend.access import ROLE_RANK, parcel_rank, parcel_ranks, permissions, require_parcel, revoke_session, visible_parcels
 from backend.authentication import authenticate
 from backend.mantenimiento import parcel_to_out
@@ -470,11 +471,26 @@ def list_alerts(
     date_from: datetime | None = Query(None, alias="from"),
     date_to: datetime | None = Query(None, alias="to"),
     limit: int = Query(100, ge=1, le=1000),
+    search: str | None = Query(None, alias="q", max_length=100),
     session: Session = Depends(get_session),
     user=Depends(reader),
 ):
     visible = visible_parcels(session, user, demo=config.PUBLIC_READ)
     q = select(Alert, Sensor).join(Sensor, Sensor.id == Alert.sensor_id).where(Sensor.parcel_id.in_(visible))
+    if search and search.strip():
+        term = search.strip().lower()
+        titles = [and_(Alert.type == alert_type, Sensor.type == kind)
+                  for (alert_type, kind), title in texto.TITLES.items() if term in title.lower()]
+        if term in "sensor sin lecturas":
+            titles.append(Alert.type == "OFFLINE")
+        if term in "sensor sin señal":
+            titles.append(Alert.type == services.STALE_TYPE)
+        q = q.join(Parcel, Parcel.id == Sensor.parcel_id).where(or_(
+            func.lower(Alert.message).contains(term, autoescape=True),
+            func.lower(Sensor.id).contains(term, autoescape=True),
+            func.lower(Parcel.name).contains(term, autoescape=True),
+            *titles,
+        ))
     if parcel_id is not None:
         q = q.where(Sensor.parcel_id == parcel_id)
     if kind == "OFFLINE":

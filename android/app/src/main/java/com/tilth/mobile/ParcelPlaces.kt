@@ -33,7 +33,7 @@ private fun cleanPlace(value: String) = value.trim().replace(whitespace, " ")
 internal fun placeKey(value: String): String =
     Normalizer.normalize(cleanPlace(value).lowercase(Locale.ROOT), Normalizer.Form.NFC)
 
-private fun searchKey(value: String): String =
+internal fun parcelSearchKey(value: String): String =
     Normalizer.normalize(placeKey(value), Normalizer.Form.NFD).replace(accents, "")
 
 internal fun placeOptions(values: Iterable<String>): List<String> = values
@@ -83,8 +83,8 @@ internal fun ParcelChoice(
     var draft by rememberSaveable { mutableStateOf("") }
     val selectedLabel = choices.firstOrNull { it.first == selected }?.second ?: selected.ifBlank { emptyLabel }
     val close = { dialog = "" }
-    val search = searchKey(query)
-    val visible = remember(choices, search) { choices.filter { searchKey(it.second).contains(search) } }
+    val search = parcelSearchKey(query)
+    val visible = remember(choices, search) { choices.filter { parcelSearchKey(it.second).contains(search) } }
     FieldAction(onClick = { query = ""; dialog = "list" }, enabled = enabled,
         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

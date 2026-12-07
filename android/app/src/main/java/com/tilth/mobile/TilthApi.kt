@@ -107,7 +107,9 @@ class TilthApi(server: String, private val token: String = "") {
             readTimeoutMillis = 60_000) { it.readLimited(8 * 1024 * 1024) }
 
     fun execute(path: String, method: String, body: JSONObject?): Any {
-        val text = transfer(path, method, body?.toString()?.toByteArray(Charsets.UTF_8), "application/json") {
+        val timeout = if (path == "/datos-reales" && method == "POST") 60_000 else 8000
+        val text = transfer(path, method, body?.toString()?.toByteArray(Charsets.UTF_8), "application/json",
+            readTimeoutMillis = timeout) {
             it.readLimited(8 * 1024 * 1024).toString(Charsets.UTF_8)
         }
         return when {

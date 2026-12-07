@@ -132,6 +132,7 @@ internal fun ParcelsMapSection(
     var confirmationId by rememberSaveable { mutableStateOf<Int?>(null) }
     var incidentsOnly by rememberSaveable { mutableStateOf(false) }
     var placing by remember { mutableStateOf<JSONObject?>(null) }
+    var pendingExpanded by rememberSaveable { mutableStateOf(false) }
     var sensorToMove by remember { mutableStateOf<JSONObject?>(null) }
     var mapData by remember { mutableStateOf(emptyMap<Int, JSONObject>()) }
     val ids = parcels.map { it.optInt("id") }.toSet()
@@ -265,6 +266,11 @@ internal fun ParcelsMapSection(
             }
         }
     }
+    val pending = plots.flatMap { plot ->
+        val item = parcels.firstOrNull { it.optInt("id") == plot.id }
+        plot.sensors.filter { coordinates(it.optDouble("lat"), it.optDouble("lon")) == null }
+            .mapNotNull { sensor -> item?.let { it to sensor } }
+    }
     if (sheet.isNotEmpty()) ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = FieldPaper) {
         if (sheet == "layers") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 22.dp),
@@ -277,6 +283,23 @@ internal fun ParcelsMapSection(
                             mode = value
                             if (value == "Mapa 3D") chooseBasemap(Basemap.Satellite)
                         }, label = { Text(label) })
+                    }
+                }
+                if (canPlaceSensors) {
+                    FieldAction(onClick = { pendingExpanded = !pendingExpanded }, enabled = pending.isNotEmpty()) {
+                        Text(if (pendingExpanded) "Ocultar sensores pendientes" else "Sensores sin colocar · ${pending.size}")
+                    }
+                    if (pendingExpanded) LazyColumn(Modifier.heightIn(max = 200.dp)) {
+                        items(pending) { (item, sensor) ->
+                            TextButton(onClick = {
+                                focus(item.optInt("id"))
+                                placing = item
+                                sensorToMove = sensor
+                                sheet = ""
+                            }, enabled = !offline) {
+                                Text("${item.string("name")} · ${sensorLabel(sensor.string("type"))}")
+                            }
+                        }
                     }
                 }
                 val crops = parcels.map { it.string("crop") }.filter(String::isNotEmpty).distinct().sortedBy(::cropName)
@@ -292,15 +315,17 @@ internal fun ParcelsMapSection(
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 PanelHeading("Parcelas")
-                OutlinedTextField(query, { query = it }, label = { Text("Buscar por nombre o localidad") },
+                OutlinedTextField(query, { query = it }, label = { Text("Buscar por nombre, cultivo o localidad") },
                     singleLine = true, shape = FieldRounded, modifier = Modifier.fillMaxWidth())
                 FieldAction(onClick = {
                     select(null); previewId = null; confirmationId = null; recenter++; sheet = ""
                 }, enabled = plots.isNotEmpty()) {
                     Text("Encuadrar todas")
                 }
+                val search = parcelSearchKey(query)
                 val matches = filtered.filter {
-                    it.string("name").contains(query.trim(), true) || it.string("location").contains(query.trim(), true)
+                    listOf(it.string("name"), it.string("location"), it.string("zone"), cropName(it.string("crop")))
+                        .any { value -> parcelSearchKey(value).contains(search) }
                 }
                 if (matches.isEmpty()) Text("No hay parcelas que coincidan.", color = InkMuted)
                 LazyColumn(Modifier.heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
