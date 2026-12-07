@@ -15,6 +15,11 @@
   button { min-height: 36px; padding: 0 12px; background: transparent; color: var(--cal); border: 1px solid #f4f3e866; border-radius: 3px; font: 500 12px "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
   button:hover { border-color: var(--cal); }
   button[aria-pressed=true] { background: var(--cal); color: var(--noche); border-color: var(--cal); }
+  .modo { display: inline-flex; }
+  .modo button { border-radius: 0; }
+  .modo button:first-child { border-radius: 3px 0 0 3px; }
+  .modo button:last-child { border-radius: 0 3px 3px 0; border-left: 0; }
+  #mapa.sigpac .maplibregl-canvas { cursor: pointer; }
   #mapa { flex: 1 1 auto; min-height: 200px; background: var(--noche); }
   #mapa .maplibregl-canvas { cursor: crosshair; }
   .estado { flex: 0 0 auto; padding: 8px 10px; font: 12px "JetBrains Mono", monospace; color: var(--muted); background: var(--panel); border-top: 1px solid var(--linea); }
@@ -28,23 +33,34 @@
   <form class="barra" id="buscador" role="search">
     <input id="q" type="search" placeholder="Busca un pueblo o una dirección" aria-label="Buscar un lugar">
     <button type="submit">Buscar</button>
-    <button type="button" id="deshacer">Deshacer punto</button>
+    <span class="modo" role="group" aria-label="Cómo marcar la parcela">
+      <button type="button" id="modoSigpac" aria-pressed="true" title="Pincha en los recintos oficiales del SIGPAC">SIGPAC</button>
+      <button type="button" id="modoMano" aria-pressed="false" title="Marca el contorno punto a punto">A mano</button>
+    </span>
+    <button type="button" id="deshacer">Deshacer</button>
     <button type="button" id="borrar">Borrar contorno</button>
     <button type="button" id="verCalles" aria-pressed="false" title="Cambia la foto aérea por el mapa de calles">Calles</button>
     <button type="button" id="ampliar" aria-pressed="false" hidden title="Ocupa casi toda la pantalla para marcar con más comodidad (Esc para cerrar)">Ampliar</button>
   </form>
   <div id="mapa"></div>
-  <div class="estado" id="estado" role="status">Pincha en el mapa para marcar la parcela. Con 3 o más puntos se dibuja el contorno y se calculan las hectáreas.</div>
+  <div class="estado" id="estado" role="status">Pincha en tu recinto del SIGPAC para marcar la parcela; si son varios, pincha en todos. Acércate si no ves los lindes.</div>
 </div>
 <script src="maplibre/maplibre-gl.js"></script>
 <script src="mapa-gestos.js"></script>
 <script src="mapa-base.js"></script>
+<script src="sigpac.js"></script>
 <script>
 (function () {
   var params = new URLSearchParams(location.search);
   var form = window.frameElement ? window.frameElement.closest("form") : null;
   var estado = document.getElementById("estado");
-  var TEXTO_INICIAL = "Pincha en el mapa para marcar la parcela. Con 3 o más puntos se dibuja el contorno y se calculan las hectáreas.";
+  var TEXTOS = {
+    sigpac: "Pincha en tu recinto del SIGPAC para marcar la parcela; si son varios, pincha en todos. Acércate si no ves los lindes.",
+    mano: "Pincha en el mapa para marcar la parcela. Con 3 o más puntos se dibuja el contorno y se calculan las hectáreas."
+  };
+  var modo = "sigpac";
+  var recintos = [];          // recintos SIGPAC elegidos: { clave, props, anillo: [[lon, lat], ...] }
+  function textoInicial() { return TEXTOS[modo]; }
 
   function campo(nombre) { return form ? form.querySelector('[name="' + nombre + '"]') : null; }
   function escribir(nombre, valor) {
@@ -92,7 +108,7 @@
     dibujaContorno();
     if (!puntos.length) {
       escribir("lat", ""); escribir("lon", ""); escribir("polygon", "");
-      estado.textContent = TEXTO_INICIAL;
+      estado.textContent = textoInicial();
       return;
     }
     var c = puntos.length >= 3 ? centro(puntos) : puntos[0];
@@ -102,7 +118,8 @@
       var ha = area(puntos);
       escribir("polygon", JSON.stringify(puntos.map(function (p) { return [redondea(p[0], 6), redondea(p[1], 6)]; })));
       escribir("area", String(redondea(ha, 2)));
-      estado.textContent = "Contorno de " + puntos.length + " puntos · " + redondea(ha, 2).toString().replace(".", ",") + " ha. Arrastra los puntos para ajustarlo.";
+      estado.textContent = recintos.length ? textoRecintos(ha)
+        : "Contorno de " + puntos.length + " puntos · " + redondea(ha, 2).toString().replace(".", ",") + " ha. Arrastra los puntos para ajustarlo.";
     } else {
       escribir("polygon", "");
       estado.textContent = "Posición marcada. Añade al menos " + (3 - puntos.length) + " punto(s) más para dibujar el contorno.";
@@ -111,6 +128,8 @@
 
   function dibujaMarcadores() {
     marcadores.forEach(function (m) { m.remove(); });
+    marcadores = [];
+    if (modo !== "mano") return;   // con SIGPAC el contorno sale de los recintos; los puntos se tocan en "A mano"
     marcadores = puntos.map(function (p, i) {
       var e = document.createElement("div");
       e.className = "vertice";
@@ -122,9 +141,77 @@
     });
   }
 
-  mapa.on("click", function (e) { puntos.push([e.lngLat.lat, e.lngLat.lng]); dibujaMarcadores(); actualizar(); });
-  document.getElementById("deshacer").addEventListener("click", function () { puntos.pop(); dibujaMarcadores(); actualizar(); });
-  document.getElementById("borrar").addEventListener("click", function () { puntos = []; dibujaMarcadores(); actualizar(); });
+  // ---- SIGPAC: pinchar en recintos ------------------------------------------------------------------
+  var aviso = "";
+  function ha(n) { return redondea(n, 2).toString().replace(".", ","); }
+  function textoRecintos(hectareas) {
+    var t = recintos.length === 1
+      ? "Recinto SIGPAC " + TilthSigpac.referencia(recintos[0].props) + " · " + TilthSigpac.uso(recintos[0].props) + " · " + ha(hectareas) + " ha."
+      : recintos.length + " recintos SIGPAC · " + ha(hectareas) + " ha.";
+    return t + (aviso ? " " + aviso : " Pincha en otro recinto para sumarlo o en uno elegido para quitarlo.");
+  }
+  function recintosAPuntos() {
+    var res = TilthSigpac.unir(recintos.map(function (r) { return r.anillo; }));
+    var anillo = TilthSigpac.simplificar(res.anillo, 300);
+    aviso = res.sueltos ? "Hay recintos que no se tocan con el resto: solo se guarda el contorno más grande." : "";
+    puntos = anillo.map(function (p) { return [p[1], p[0]]; });
+    dibujaMarcadores();
+    actualizar();
+  }
+  var pidiendo = false;
+  function elegirRecinto(e) {
+    if (mapa.getZoom() < TilthSigpac.ZOOM_MIN) {
+      mapa.easeTo({ center: e.lngLat, zoom: 16.5, duration: 500 });
+      estado.textContent = "Acercando: pincha ahora en el recinto.";
+      return;
+    }
+    if (pidiendo) return;
+    pidiendo = true;
+    estado.textContent = "Buscando el recinto en el SIGPAC…";
+    TilthSigpac.recintoEn(e.lngLat.lng, e.lngLat.lat).then(function (r) {
+      pidiendo = false;
+      if (!r) { estado.textContent = "Ahí no hay ningún recinto del SIGPAC. Prueba en otro sitio o márcala a mano."; return; }
+      if (!recintos.length && puntos.length) puntos = [];   // se empieza de cero: el contorno anterior se sustituye
+      var i = recintos.findIndex(function (x) { return x.clave === r.clave; });
+      if (i >= 0) recintos.splice(i, 1); else recintos.push(r);
+      recintosAPuntos();
+    }).catch(function () {
+      pidiendo = false;
+      estado.textContent = "No se ha podido consultar el SIGPAC ahora mismo. Inténtalo otra vez o márcala a mano.";
+    });
+  }
+  function ponerModo(m) {
+    modo = m;
+    document.getElementById("modoSigpac").setAttribute("aria-pressed", m === "sigpac" ? "true" : "false");
+    document.getElementById("modoMano").setAttribute("aria-pressed", m === "mano" ? "true" : "false");
+    document.getElementById("mapa").classList.toggle("sigpac", m === "sigpac");
+    if (m === "mano") recintos = [];   // a partir de aquí el contorno se edita a mano
+    if (listo) TilthSigpac.resaltar(mapa, null);
+    dibujaMarcadores();
+    if (puntos.length < 3) estado.textContent = textoInicial();
+    else if (m === "mano") estado.textContent = "Contorno de " + puntos.length + " puntos · " + ha(area(puntos)) + " ha. Arrastra los puntos para ajustarlo.";
+  }
+  document.getElementById("modoSigpac").addEventListener("click", function () { ponerModo("sigpac"); });
+  document.getElementById("modoMano").addEventListener("click", function () { ponerModo("mano"); });
+
+  mapa.on("click", function (e) {
+    if (modo === "sigpac") { elegirRecinto(e); return; }
+    puntos.push([e.lngLat.lat, e.lngLat.lng]); dibujaMarcadores(); actualizar();
+  });
+  mapa.on("mousemove", function (e) {
+    if (modo !== "sigpac" || !listo) return;
+    TilthSigpac.resaltar(mapa, TilthSigpac.bajoPuntero(mapa, e.point));
+  });
+  mapa.on("mouseout", function () { if (listo) TilthSigpac.resaltar(mapa, null); });
+  mapa.on("zoomend", function () {
+    if (modo === "sigpac" && puntos.length < 3)
+      estado.textContent = mapa.getZoom() < TilthSigpac.ZOOM_MIN ? "Acércate para ver los recintos del SIGPAC (o pincha y te acerco)." : textoInicial();
+  });
+  document.getElementById("deshacer").addEventListener("click", function () {
+    if (modo === "sigpac" && recintos.length) { recintos.pop(); recintosAPuntos(); return; }
+    puntos.pop(); dibujaMarcadores(); actualizar();
+  });
+  document.getElementById("borrar").addEventListener("click", function () { recintos = []; puntos = []; dibujaMarcadores(); actualizar(); });
   document.getElementById("verCalles").addEventListener("click", function () {
     var on = this.getAttribute("aria-pressed") !== "true";
     this.setAttribute("aria-pressed", on ? "true" : "false");
@@ -190,6 +277,7 @@
 
   // ---- Capas y estado inicial ---------------------------------------------------------------------------
   mapa.on("load", function () {
+    TilthSigpac.capas(mapa, TilthBase.antesDeNombres);
     mapa.addSource("contorno", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     mapa.addLayer({ id: "contorno-relleno", type: "fill", source: "contorno", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#6cc24a", "fill-opacity": 0.28 } }, TilthBase.antesDeNombres);
     mapa.addLayer({ id: "contorno-borde", type: "line", source: "contorno", layout: { "line-join": "round" }, paint: { "line-color": "#6cc24a", "line-width": 2.5 } }, TilthBase.antesDeNombres);
@@ -206,13 +294,14 @@
       var b = new maplibregl.LngLatBounds();
       puntos.forEach(function (p) { b.extend([p[1], p[0]]); });
       mapa.fitBounds(b, { maxZoom: 17, padding: 40, duration: 0 });
-      estado.textContent = "Contorno de " + puntos.length + " puntos · " + redondea(area(puntos), 2).toString().replace(".", ",") + " ha. Arrastra los puntos para ajustarlo.";
+      estado.textContent = "Contorno guardado de " + redondea(area(puntos), 2).toString().replace(".", ",") + " ha. Pincha en un recinto del SIGPAC para cambiarlo o usa «A mano» para ajustar los puntos.";
     } else if (tieneCentro) {
       puntos = [[lat0, lon0]];
       dibujaMarcadores();
-      estado.textContent = "Posición guardada. Pincha para añadir puntos y dibujar el contorno.";
+      estado.textContent = "Posición guardada. Pincha en tu recinto del SIGPAC para dibujar el contorno.";
     }
   } catch (e) { /* contorno guardado no válido: se ignora */ }
+  document.getElementById("mapa").classList.add("sigpac");
   setTimeout(function () { mapa.resize(); }, 150);
 })();
 </script>
