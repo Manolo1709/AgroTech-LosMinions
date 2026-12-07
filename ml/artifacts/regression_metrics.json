@@ -1,0 +1,52 @@
+{
+  "dataset_rows": 48,
+  "train_rows": 32,
+  "test_rows": 16,
+  "train_dates": [
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03"
+  ],
+  "test_dates": [
+    "2026-12-04",
+    "2026-12-05"
+  ],
+  "features": [
+    "kc",
+    "simulated_soil_moisture_current_end_of_day_pct",
+    "openmeteo_temperature_mean_c",
+    "openmeteo_relative_humidity_mean_pct",
+    "openmeteo_precipitation_sum_mm",
+    "openmeteo_solar_radiation_mean_wm2",
+    "openmeteo_et0_sum_mm",
+    "crop",
+    "soil_type",
+    "indoor_cover"
+  ],
+  "target": "simulated_soil_moisture_next_day_end_pct",
+  "evaluation_warning": "Holdout de solo dos fechas (una semana total y etiquetas sintéticas). Métricas diagnósticas/demostrativas, no validación temporal representativa ni agronómica.",
+  "metrics": {
+    "persistence_baseline": {
+      "mae": 0.999375000000001,
+      "rmse": 1.5005311559577845,
+      "r2": 0.43815277646052586
+    },
+    "linear_regression": {
+      "mae": 0.8704158572726977,
+      "rmse": 1.581427089968047,
+      "r2": 0.37593970415459066
+    },
+    "ridge": {
+      "mae": 0.8355175196327984,
+      "rmse": 1.5669306392293214,
+      "r2": 0.3873283991330717
+    },
+    "random_forest": {
+      "mae": 1.0957735631613748,
+      "rmse": 1.6217433165513249,
+      "r2": 0.34371506036372457
+    }
+  },
+  "artifact_training": "Cada pipeline final se ajustó con todas las filas disponibles para demo; métricas usan holdout temporal aparte."
+}
