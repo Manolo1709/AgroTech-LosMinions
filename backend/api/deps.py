@@ -64,6 +64,15 @@ def dashboard_access(
     return reader(creds, session)
 
 
+def m2m_only(api_key: str | None = Header(default=None, alias="X-API-Key")) -> M2MPrincipal:
+    """Autentica llamadas de servicio sin aceptar JWT de usuarios como sustituto."""
+    expected_hash = config.M2M_API_KEY_SHA256
+    supplied_hash = hashlib.sha256((api_key or "").encode("utf-8")).hexdigest()
+    if not api_key or not expected_hash or not hmac.compare_digest(supplied_hash, expected_hash):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "API Key no válida", {"WWW-Authenticate": "ApiKey"})
+    return M2MPrincipal()
+
+
 def writer(user: User = Depends(current_user)) -> User:
     """Quien puede apuntar datos o cerrar avisos: admin y técnico; el agricultor solo consulta."""
     if user.role not in ("admin", "tecnico"):
