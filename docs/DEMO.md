@@ -24,26 +24,24 @@ En producción, cambiar las contraseñas antes (Gestión → Usuarios).
 5. Diario: apuntar una nota y un riego de 10 mm; aparecen junto a los avisos de los sensores.
 
 ## 3. Mapa (2 min)
-1. /mapa: parcelas coloreadas por estado, satélite o calles, filtro por sitio y buscador.
+1. /mapa: parcelas coloreadas por estado, satélite (con los nombres de pueblos y ciudades) o calles, zoom fluido, filtro por sitio y buscador.
 2. Activar «Sensores» (hace falta acercar) y «Humedad»: el suelo seco se ve en tonos marrones.
 3. «Colocar sensores» (admin): arrastrar un sensor o colocar uno sin posición.
 4. Pinchar una parcela: foto, estado y enlace a su ficha.
 
-## 4. Riego programado (1 min)
-1. En la ficha, «Riegos programados»: programar 8 mm para dentro de 2 minutos.
-2. Cuando llegue la hora, la válvula (aquí, una llamada a mano) lo recoge y lo cierra:
-   ```
-   curl -H "Authorization: Bearer $TOKEN" https://tilth.es/api/parcels/1/irrigations/due
-   curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-        -d '{"mm": 7.5}' https://tilth.es/api/irrigations/ID/done
-   ```
-3. El riego queda como «Hecho» y apuntado en el diario.
-4. Aclarar que Tilth no abre válvulas: lo hace un controlador que consulta esta API.
+## 4. Gemelo digital (1 min)
+1. En la ficha, justo bajo la foto: la finca flotando en 3D, con foto aérea y relieve reales del IGN y sus árboles en su sitio.
+2. Girar arrastrando, acercar con la rueda; «Finca», «Aérea» y «General» cambian de vista. «Relieve» lo exagera.
+3. Pinchar un sensor: valor, estado y cuánto hace que mandó datos. «Tiempo» pone el del día.
+4. Admin: «Colocar sensores», pinchar un sensor y luego el sitio del terreno donde está.
+5. Aclarar que los datos del IGN son CC BY 4.0 y que la primera carga de una finca tarda unos segundos.
 
 ## 5. Administración (1 min)
 - Gestión → Usuarios: crear un `agricultor` (solo consulta) y un técnico.
 - Gestión → Copias de seguridad: «Hacer copia ahora» y descargarla.
 - Avisos por Telegram (opcional): AGRO_TELEGRAM_TOKEN y AGRO_TELEGRAM_CHAT.
+- Avisos por correo (opcional): AGRO_SMTP_HOST, AGRO_SMTP_PORT, AGRO_SMTP_USER, AGRO_SMTP_PASSWORD, AGRO_SMTP_FROM y AGRO_SMTP_SEGURIDAD (starttls, ssl o ninguna) en el .env del servidor. Cada usuario activa su correo en la página de Avisos.
+- Entrar con Google (opcional): AGRO_GOOGLE_CLIENT_ID (ID de cliente de Google Cloud, aplicación web, con el origen https://tilth.es autorizado). El administrador pone la cuenta de Google de cada usuario en Gestión → Usuarios.
 
 ## Si algo falla en directo
 - Sin tiempo ni riego: Open-Meteo no responde; la app sigue con los sensores y lo dice.

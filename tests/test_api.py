@@ -765,9 +765,9 @@ def test_fotos_de_las_fincas(client, tmp_path, monkeypatch):
 
     monkeypatch.setattr(config, "FOTOS_DIR", str(tmp_path))
     admin = _admin(client)
-    # Sin foto: una ilustración, sin pedir token.
+    # Sin foto: la foto de archivo de su cultivo, sin pedir token.
     r = client.get("/api/parcels/1/photo")
-    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.content.startswith(b"\xff\xd8\xff")
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 50
     assert client.post("/api/parcels/1/photo", content=png).status_code == 401
     r = client.post("/api/parcels/1/photo", content=png, headers=admin)
@@ -778,9 +778,9 @@ def test_fotos_de_las_fincas(client, tmp_path, monkeypatch):
     assert client.post("/api/parcels/1/photo", content=b"<script>alert(1)</script>", headers=admin).status_code == 415
     assert client.post("/api/parcels/1/photo", content=b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024), headers=admin).status_code == 413
     assert client.post("/api/parcels/99/photo", content=png, headers=admin).status_code == 404
-    # Quitarla devuelve la ilustración.
+    # Quitarla vuelve a la foto de archivo.
     assert client.delete("/api/parcels/1/photo", headers=admin).status_code == 204
-    assert client.get("/api/parcels/1/photo").headers["content-type"].startswith("image/svg+xml")
+    assert client.get("/api/parcels/1/photo").headers["content-type"] == "image/jpeg"
 
 
 def test_diario_de_la_parcela(client, auth):
@@ -1074,3 +1074,167 @@ def test_lectura_con_fecha_en_el_futuro_se_rechaza(client, auth):
     assert r.status_code == 422
     assert client.post("/api/sensors/t001/data", json={"value": 20}, headers=auth).status_code == 201
     assert client.post("/api/sensors/t001/data", json={"value": 69.9}, headers=auth).status_code == 201
+
+
+def test_correo_cada_usuario_decide_y_valida(client, auth):
+    assert client.get("/api/me/correo").status_code == 401
+    r = client.get("/api/me/correo", headers=auth).json()
+    assert r == {"email": "", "avisos_email": False, "servidor_configurado": False, "parcel_scoped": True}
+    assert client.put("/api/me/correo", json={"email": "esto no", "avisos_email": True}, headers=auth).status_code == 422
+    assert client.put("/api/me/correo", json={"email": "", "avisos_email": True}, headers=auth).status_code == 422
+    ok = client.put("/api/me/correo", json={"email": " ana@ejemplo.es ", "avisos_email": True}, headers=auth).json()
+    assert ok["email"] == "ana@ejemplo.es" and ok["avisos_email"] is True
+    # sin servidor configurado, la prueba lo dice claro
+    assert client.post("/api/me/correo/prueba", headers=auth).status_code == 409
+
+
+def test_alerta_nueva_va_por_correo_solo_a_quien_lo_pidio(client, auth, engine, monkeypatch):
+    from backend import alert_email, config
+    from backend.models import Alert, User, utcnow
+    from sqlmodel import Session
+
+    enviados = []
+    monkeypatch.setattr(config, "SMTP_HOST", "smtp.prueba")
+    monkeypatch.setattr(config, "SMTP_FROM", "tilth@prueba")
+    monkeypatch.setattr(alert_email, "send", lambda *mensaje: enviados.append(mensaje))
+    client.put("/api/me/correo", json={"email": "tec@ejemplo.es", "avisos_email": True}, headers=auth)
+    with Session(engine) as session:
+        session.add(User(username="otro", password_hash="x", role="agricultor",
+                         email="sin-acceso@ejemplo.es", avisos_email=True, email_enabled_at=utcnow()))
+        session.add(Alert(sensor_id="t001", type="HIGH", message="Temperatura alta", value=41))
+        session.commit()
+        alert_email.deliver(session)
+        alert_email.deliver(session)
+    assert [mensaje[0] for mensaje in enviados] == ["tec@ejemplo.es"]
+    assert "Temperatura alta" not in enviados[0][2]
+
+
+def test_correo_caido_no_rompe_la_lectura(client, auth, monkeypatch):
+    from backend import config, notificar
+
+    monkeypatch.setattr(config, "SMTP_HOST", "no-existe.invalid")
+    monkeypatch.setattr(config, "SMTP_FROM", "tilth@prueba")
+    client.put("/api/me/correo", json={"email": "tec@ejemplo.es", "avisos_email": True}, headers=auth)
+    assert client.post("/api/sensors/t001/data", json={"value": 60}, headers=auth).status_code == 201
+    assert client.post("/api/me/correo/prueba", headers=auth).status_code == 502
+
+
+def _admin_h(client):
+    r = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    return {"Authorization": "Bearer " + r.json()["access_token"]}
+
+
+def test_google_solo_entra_quien_el_admin_dio_de_alta(client, monkeypatch):
+    from backend import config
+    from backend.api import google
+
+    h = _admin_h(client)
+    assert client.get("/api/auth/google/config").json()["client_id"] == ""
+    assert client.post("/api/auth/google", json={"credential": "x"}).status_code == 404  # sin configurar
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    monkeypatch.setattr(google, "verificar", lambda c: {"email": "Ana@Ejemplo.es", "email_verified": "true"})
+    # nadie tiene esa cuenta todavía
+    assert client.post("/api/auth/google", json={"credential": "x"}).status_code == 403
+    # el admin da de alta la cuenta (en minúsculas) y una segunda persona no puede repetirla
+    u = client.post("/api/users", json={"username": "ana", "password": "claveclave1", "role": "tecnico", "email_google": " ANA@ejemplo.es "}, headers=h)
+    assert u.status_code == 201 and u.json()["email_google"] == "ana@ejemplo.es"
+    r = client.post("/api/users", json={"username": "otra", "password": "claveclave1", "email_google": "ana@ejemplo.es"}, headers=h)
+    assert r.status_code == 409
+    ok = client.post("/api/auth/google", json={"credential": "x"})
+    assert ok.status_code == 200 and ok.json()["role"] == "tecnico"
+    # con el token entra y su correo de avisos queda puesto (un técnico no lo recibe hasta que lo pida)
+    me = client.get("/api/me/correo", headers={"Authorization": "Bearer " + ok.json()["access_token"]}).json()
+    assert me["email"] == "ana@ejemplo.es" and me["avisos_email"] is False
+
+
+def test_google_credencial_falsa_y_admin_recibe_avisos(client, monkeypatch):
+    from backend import config
+    from backend.api import google
+
+    h = _admin_h(client)
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    uid = next(u["id"] for u in client.get("/api/users", headers=h).json() if u["username"] == "admin")
+    assert client.patch(f"/api/users/{uid}", json={"email_google": "jefe@ejemplo.es"}, headers=h).status_code == 200
+
+    def falso(c):
+        raise ValueError("no vale")
+
+    monkeypatch.setattr(google, "verificar", falso)
+    assert client.post("/api/auth/google", json={"credential": "mala"}).status_code == 401
+    monkeypatch.setattr(google, "verificar", lambda c: {"email": "jefe@ejemplo.es", "email_verified": "true"})
+    tok = client.post("/api/auth/google", json={"credential": "buena"}).json()["access_token"]
+    me = client.get("/api/me/correo", headers={"Authorization": "Bearer " + tok}).json()
+    assert me["email"] == "jefe@ejemplo.es" and me["avisos_email"] is True  # al administrador le llegan los fallos
+    assert client.patch(f"/api/users/{uid}", json={"email_google": "esto no"}, headers=h).status_code == 422
+
+
+def test_exportar_csv_de_una_parcela(client, auth):
+    import io
+
+    client.post("/api/sensors/t001/data", json={"value": 21.5}, headers=auth)
+    client.post("/api/sensors/hs001/data", json={"value": 33}, headers=auth)
+    client.post("/api/sensors/t002/data", json={"value": 99.9 - 80}, headers=auth)  # otra parcela: no debe salir
+    r = client.get("/api/parcels/1/export.csv?days=2", headers=auth)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/csv")
+    assert "tilth-parcela-1-" in r.headers["content-disposition"]
+    filas = [f for f in r.content.decode("utf-8-sig").splitlines()]
+    assert filas[0] == "fecha_utc;sensor;tipo;unidad;valor"
+    cuerpo = [f.split(";") for f in filas[1:]]
+    assert {f[1] for f in cuerpo} == {"t001", "hs001"}
+    assert ["t001", "temperatura"] == next(f[1:3] for f in cuerpo if f[1] == "t001")
+    assert next(f[4] for f in cuerpo if f[1] == "t001") == "21,5"  # coma decimal, para Excel en español
+    assert client.get("/api/parcels/999/export.csv", headers=auth).status_code == 404
+    assert client.get("/api/parcels/1/export.csv?days=90", headers=auth).status_code == 422
+
+
+def test_registrarse_con_google_crea_usuario_de_solo_consulta(client, monkeypatch):
+    from backend import config
+    from backend.api import google
+
+    assert client.get("/api/auth/google/config").json() == {"client_id": "", "registro": False}
+    assert client.post("/api/auth/google/registro", json={"credential": "x"}).status_code == 404
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    monkeypatch.setattr(config, "GOOGLE_REGISTRO", True)
+    assert client.get("/api/auth/google/config").json()["registro"] is True
+    monkeypatch.setattr(google, "verificar", lambda c: {"email": "Nuevo.Agri@Ejemplo.es", "email_verified": "true"})
+    r = client.post("/api/auth/google/registro", json={"credential": "x"})
+    assert r.status_code == 200 and r.json()["nuevo"] is True and r.json()["role"] == "agricultor"
+    h = {"Authorization": "Bearer " + r.json()["access_token"]}
+    # solo consulta y sin parcelas: no ve nada y no puede escribir
+    assert client.get("/api/parcels", headers=h).json() == []
+    assert client.post("/api/sensors/t001/data", json={"value": 20}, headers=h).status_code == 403
+    # la segunda vez es el mismo usuario, no uno nuevo
+    again = client.post("/api/auth/google/registro", json={"credential": "x"})
+    assert again.status_code == 200 and again.json()["nuevo"] is False
+    usuarios = client.get("/api/users", headers=_admin_h(client)).json()
+    assert [u["username"] for u in usuarios].count("nuevo.agri") == 1
+
+
+def test_registro_con_google_se_puede_apagar_y_tiene_tope(client, monkeypatch):
+    from backend import config
+    from backend.api import google
+
+    monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    monkeypatch.setattr(google, "verificar", lambda c: {"email": "otra@ejemplo.es", "email_verified": "true"})
+    monkeypatch.setattr(config, "GOOGLE_REGISTRO", False)
+    assert client.post("/api/auth/google/registro", json={"credential": "x"}).status_code == 404
+    monkeypatch.setattr(config, "GOOGLE_REGISTRO", True)
+    monkeypatch.setattr(config, "GOOGLE_REGISTRO_MAX", 1)
+    assert client.post("/api/auth/google/registro", json={"credential": "x"}).status_code == 403
+    # el inicio de sesion normal con Google sigue sin crear cuentas
+    assert client.post("/api/auth/google", json={"credential": "x"}).status_code == 403
+
+
+
+
+def test_foto_de_archivo_por_cultivo():
+    from backend import fotos
+    from backend.cultivos import CULTIVOS
+    for cultivo in CULTIVOS:
+        ruta = fotos.foto_cultivo(cultivo)
+        assert ruta is not None and (fotos.ASSETS / ruta.lstrip("/")).is_file()
+        if cultivo != "otro" and (fotos.ASSETS / "cultivos" / f"{cultivo}.jpg").is_file():
+            assert ruta == f"/cultivos/{cultivo}.jpg"
+    # Un cultivo que no está en la lista (o un intento de salir de la carpeta) usa la foto general
+    assert fotos.foto_cultivo("../../etc/passwd") == "/campo.jpg"

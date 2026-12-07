@@ -39,14 +39,14 @@ def parcel_twin(parcel_id: int, sens: float = Query(1.0, ge=0.3, le=4.0),
 
 
 @router.get("/{parcel_id}/gemelo/ortofoto")
-def twin_orthophoto(parcel_id: int, ancho: int = Query(2048, ge=256, le=gemelo.TEXTURA_PX),
+def twin_orthophoto(parcel_id: int, ancho: int = Query(gemelo.TEXTURA_PX, ge=256, le=gemelo.TEXTURA_PX),
                     session: Session = Depends(get_session), user=Depends(reader)):
     _, outline = _parcel_geometry(session, user, parcel_id, demo=config.PUBLIC_READ)
     try:
         image = gemelo.ortofoto_jpeg(gemelo.Zona(outline), ancho)
     except gemelo.ServicioIGN as problem:
         raise HTTPException(502, str(problem)) from problem
-    return Response(image, media_type="image/jpeg")
+    return Response(image, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 class SensorPosition(ApiInput):

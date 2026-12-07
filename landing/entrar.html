@@ -72,6 +72,12 @@ h1{margin:0;font-weight:400;font-size:34px;letter-spacing:-.03em}
 .btn:active{transform:scale(.97)}
 .btn-google{border:1px solid var(--borde);background:#fff;color:#1f1f1f}
 .btn-google .g{width:22px;height:22px;border-radius:50%;border:1.5px dashed #747775;display:flex;align-items:center;justify-content:center;font:500 12px/1 var(--sans);color:#747775}
+.btn-google{transition:transform .16s var(--ease-out),background-color .2s ease,border-color .2s ease,box-shadow .2s ease}
+.btn-google .glogo{width:22px;height:22px;display:flex;flex:none}
+.btn-google.encima{background:#f6f6f3;border-color:#a9a89c;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.gwrap{position:relative;border-radius:var(--r);overflow:hidden}
+.gwrap .btn{width:100%}
+.gcaja{position:absolute;left:0;top:0;width:400px;height:40px;opacity:.01;transform-origin:0 0;z-index:2;overflow:hidden;cursor:pointer}
 .btn-google .pronto{font:500 12px/1 var(--acento);color:#5e5d55;background:#ecebe1;border-radius:999px;padding:4px 8px}
 .btn-principal{background:var(--accion);color:var(--sobre-accion)}
 .btn-principal[disabled]{cursor:progress}
@@ -191,6 +197,7 @@ addEventListener('pageswap',function(e){
       <div class="panel" id="panelEntrar" role="tabpanel" aria-labelledby="tabEntrar">
         <h1>Hola de nuevo</h1>
         <button type="button" class="btn btn-google" data-google><span class="g" aria-hidden="true">G</span>Continuar con Google<span class="pronto">Pronto</span></button>
+        <div id="gsiBoton" style="display:none;justify-content:center;min-height:44px"></div>
         <div class="o">o con tu usuario</div>
         <form id="formEntrar" novalidate>
           <div class="fila">
@@ -216,6 +223,7 @@ addEventListener('pageswap',function(e){
           <p class="sub">Gratis. Verás las parcelas que te asigne quien las administra.</p>
         </div>
         <button type="button" class="btn btn-google" data-google><span class="g" aria-hidden="true">G</span>Registrarse con Google<span class="pronto">Pronto</span></button>
+        <div id="gsiRegistro" style="display:none;justify-content:center;min-height:44px"></div>
         <div class="o">o con tu correo</div>
         <form id="formRegistro" novalidate>
           <div class="fila"><label for="nombre">Nombre</label><input id="nombre" name="nombre" autocomplete="name" required></div>
@@ -242,9 +250,9 @@ addEventListener('pageswap',function(e){
   // Dónde vive la app Reflex (deploy/nginx.conf: AGRO_FRONTEND_PATH=/app) y dónde guarda el token
   var APP='/app/',API='/api/auth/login',CLAVE_TOKEN='tilth_token';
   // Si la app nos manda aquí desde una página concreta (?siguiente=/app/gestion), volvemos a ella al entrar.
-  // Solo se aceptan rutas de la propia app, nunca otra web.
+  // Solo se aceptan rutas de la propia app (que empiecen por APP), nunca otra web.
   var sig=new URLSearchParams(location.search).get('siguiente');
-  if(sig&&/^\/app(\/|$)/.test(sig)&&sig.indexOf('//')<0)APP=sig;
+  if(sig&&sig.indexOf(APP)===0&&!/\/\/|\\/.test(sig))APP=sig;
   var raiz=document.getElementById('tema'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---- Tema: sigue al sistema; el botón lo fija y se recuerda ---- */
@@ -293,6 +301,46 @@ addEventListener('pageswap',function(e){
   [].forEach.call(document.querySelectorAll('[data-google]'),function(b){
     b.addEventListener('click',function(){avisa('Entrar con Google llegará pronto. De momento, entra con tu usuario y contraseña.');});
   });
+  /* ---- Entrar con Google: si el servidor tiene su ID de cliente, el boton oficial sustituye a la maqueta ---- */
+  var gsi=document.getElementById('gsiBoton'),btnG=document.querySelector('#panelEntrar [data-google]');
+  var gsiReg=document.getElementById('gsiRegistro'),btnReg=document.querySelector('#panelRegistro [data-google]'),conRegistro=false;
+  function entraGoogle(resp){
+    var registrando=conRegistro&&!paneles[1].hidden;
+    avisa(registrando?'Creando tu cuenta.':'Entrando con Google.');
+    fetch(registrando?'/api/auth/google/registro':'/api/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:resp.credential})})
+      .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(typeof d.detail==='string'?d.detail:'No se pudo entrar con Google.');return d;});})
+      .then(function(d){
+        if(!d.access_token||!guardar(CLAVE_TOKEN,d.access_token))throw new Error('No se pudo guardar la sesion en este navegador.');
+        avisa(d.nuevo?'Cuenta creada. Un administrador tiene que darte acceso a las parcelas.':'Dentro.');florece();
+        setTimeout(function(){location.href=APP;},reduce?200:(d.nuevo?2200:900));
+      })
+      .catch(function(e){avisa(e.message);});
+  }
+  /* Boton de Google con el aspecto de la web: el oficial va encima, invisible, y recibe los clics */
+  var LOGO='<svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  function vistoso(btn,caja,tipo){
+    var w=document.createElement('div');w.className='gwrap';
+    btn.parentNode.insertBefore(w,btn);w.appendChild(btn);w.appendChild(caja);
+    var g=btn.querySelector('.g');if(g){g.className='glogo';g.innerHTML=LOGO;}
+    var p=btn.querySelector('.pronto');if(p)p.remove();
+    caja.removeAttribute('style');caja.className='gcaja';
+    google.accounts.id.renderButton(caja,{theme:'outline',size:'large',text:tipo,locale:'es',width:400});
+    function ajusta(){var an=w.clientWidth,al=w.clientHeight;if(an&&al)caja.style.transform='scale('+(an/400)+','+(al/40)+')';}
+    if(window.ResizeObserver)new ResizeObserver(ajusta).observe(w);else addEventListener('resize',ajusta);
+    ajusta();
+    w.addEventListener('mouseenter',function(){btn.classList.add('encima');});
+    w.addEventListener('mouseleave',function(){btn.classList.remove('encima');});
+  }
+  fetch('/api/auth/google/config').then(function(r){return r.ok?r.json():null;}).then(function(c){
+    if(!c||!c.client_id)return;
+    var sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
+    sc.onload=function(){
+      google.accounts.id.initialize({client_id:c.client_id,callback:entraGoogle});
+      vistoso(btnG,gsi,'continue_with');
+      if(c.registro){conRegistro=true;vistoso(btnReg,gsiReg,'signup_with');}
+    };
+    document.head.appendChild(sc);
+  }).catch(function(){});
   document.getElementById('olvido').addEventListener('click',function(){avisa('Pide a quien administra tu finca que te ponga una contraseña nueva.');});
 
   /* ---- Mostrar / ocultar contraseña ---- */

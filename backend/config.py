@@ -6,6 +6,9 @@
 import os
 from secrets import token_urlsafe
 
+from dotenv import load_dotenv
+
+load_dotenv()
 # Motor de base de datos. Por defecto SQLite en un fichero local.
 # Para PostgreSQL/MySQL basta con cambiar la URL, p. ej.:
 #   postgresql+psycopg://usuario:clave@localhost/agrotech
@@ -43,8 +46,22 @@ BACKUP_HOURS = float(os.getenv("AGRO_BACKUP_HOURS", "0"))
 # Minutos sin lecturas a partir de los cuales un sensor se considera caído.
 STALE_MINUTES = int(os.getenv("AGRO_STALE_MINUTES", "30"))
 
+# Tilth remoto es la fuente de parcelas, sensores y lecturas para la ingesta.
+TILTH_API_URL = os.getenv("TILTH_API_URL", "https://tilth.es/api/dashboard")
+TILTH_API_KEY = os.getenv("TILTH_API_KEY", "")
+# SHA-256 hexadecimal de la misma clave, configurado en el servidor Tilth.
+M2M_API_KEY_SHA256 = os.getenv("AGRO_M2M_API_KEY_SHA256", "").strip().lower()
+
+# Se activa automáticamente cuando hay token, salvo que se fuerce explícitamente.
+WEATHER_INGEST_ENABLED = os.getenv(
+    "AGRO_WEATHER_INGEST_ENABLED", "1" if TILTH_API_KEY else "0"
+) == "1"
+WEATHER_INGEST_SECONDS = int(os.getenv("AGRO_WEATHER_INGEST_SECONDS", "900"))
+
 # Carpeta donde se guardan las fotos de las fincas (en Docker, dentro del volumen de datos).
 FOTOS_DIR = os.getenv("AGRO_FOTOS_DIR", "fotos")
+# Caché en disco de lo que se descarga del IGN para el gemelo digital (foto aérea y relieve).
+GEMELO_DIR = os.getenv("AGRO_GEMELO_DIR", "gemelo-cache")
 FOTO_MAX_BYTES = 5 * 1024 * 1024
 
 # Avisos por Telegram (opcional): se activan si están las dos variables. El token lo da @BotFather y
@@ -52,10 +69,19 @@ FOTO_MAX_BYTES = 5 * 1024 * 1024
 TELEGRAM_TOKEN = os.getenv("AGRO_TELEGRAM_TOKEN", "")
 TELEGRAM_CHAT = os.getenv("AGRO_TELEGRAM_CHAT", "")
 
+# Avisos por correo (opcional): con AGRO_SMTP_HOST, cada usuario puede activarlos en la página de Avisos.
+# AGRO_SMTP_SEGURIDAD: "starttls" (puerto 587), "ssl" (puerto 465) o "ninguna".
 SMTP_HOST = os.getenv("AGRO_SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("AGRO_SMTP_PORT", "587"))
 SMTP_USER = os.getenv("AGRO_SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("AGRO_SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("AGRO_SMTP_FROM", "") or SMTP_USER
 SMTP_SEGURIDAD = os.getenv("AGRO_SMTP_SEGURIDAD", "starttls")
-GEMELO_DIR = os.getenv("AGRO_GEMELO_DIR", "gemelo-cache")
+
+# "Continuar con Google": ID de cliente de Google Cloud (tipo "Aplicación web"). Sin él, el botón no aparece.
+GOOGLE_CLIENT_ID = os.getenv("AGRO_GOOGLE_CLIENT_ID", "")
+
+# Registrarse con Google: cualquiera con cuenta de Google puede crearse un usuario de solo consulta, sin acceso a
+# ninguna parcela hasta que el administrador se lo dé. Con "0" solo entran los usuarios dados de alta por el admin.
+GOOGLE_REGISTRO = os.getenv("AGRO_GOOGLE_REGISTRO", "0") == "1"
+GOOGLE_REGISTRO_MAX = int(os.getenv("AGRO_GOOGLE_REGISTRO_MAX", "500"))  # tope de usuarios en total

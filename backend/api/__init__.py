@@ -15,9 +15,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend import config, copias as copias_bd, datos_reales
+from backend import config, copias as copias_bd
+from backend.weather import ingestion as weather_ingestion
 from backend.api.copias import router as backups_router
-from backend.api import correo, datos, exportar, field_reviews, gestion, mobile, routes, twin, usuarios, ws
+from backend.api import correo, datos, exportar, field_reviews, gestion, google, mobile, routes, twin, usuarios, ws
 from backend.api.transport import ApiTransport
 from backend.db import init_db
 from backend.field_insights import forecast_worker
@@ -27,7 +28,11 @@ from backend.notifications import worker
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    tasks = [asyncio.create_task(worker()), asyncio.create_task(datos_reales.vigilar()), asyncio.create_task(forecast_worker())]
+    # La ingesta productiva de sensores ahora viene del dashboard autenticado
+    # de Tilth; no iniciar en paralelo el generador/poller local de demostración.
+    tasks = [asyncio.create_task(worker()), asyncio.create_task(forecast_worker())]
+    if config.WEATHER_INGEST_ENABLED:
+        tasks.append(asyncio.create_task(weather_ingestion.vigilar(config.WEATHER_INGEST_SECONDS)))
     if config.BACKUP_HOURS > 0:
         tasks.append(asyncio.create_task(copias_bd.vigilar()))
     try:
@@ -71,5 +76,6 @@ def create_api() -> FastAPI:
     app.include_router(correo.router)
     app.include_router(field_reviews.router)
     app.include_router(twin.router)
+    app.include_router(google.router)
     app.include_router(ws.router)
     return app

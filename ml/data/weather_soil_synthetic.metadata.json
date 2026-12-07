@@ -1,0 +1,27 @@
+{
+  "rows": 48,
+  "parcels": 8,
+  "label": "simulated_soil_moisture_next_day_end_pct",
+  "meteorology": "Open-Meteo reanalysis + IFAPA daily observations when assigned/available",
+  "excluded": [
+    "Tilth sensor observations",
+    "Open-Meteo forecasts",
+    "Arduino",
+    "all irrigation data"
+  ],
+  "label_rule": "soil_next = clamp(soil_current + rain_mm*rain_factor - ET0_mm*Kc*0.35 - drainage, 5, 95)",
+  "synthetic_parameters": {
+    "initial_soil_pct": 55.0,
+    "rain_factor_outdoor": 0.35,
+    "rain_factor_indoor": 0.2,
+    "et0_conversion": 0.35,
+    "drainage_limits_by_soil_pct": {
+      "arenoso": 65,
+      "franco_arenoso": 70,
+      "franco": 75,
+      "franco_arcilloso": 80,
+      "arcilloso": 85
+    }
+  },
+  "disclaimer": "Synthetic labels from a simplified balance, not measured soil moisture; not validated for agronomic decisions."
+}

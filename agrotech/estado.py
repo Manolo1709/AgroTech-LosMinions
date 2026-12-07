@@ -27,6 +27,8 @@ class Panel(rx.State):
     n_vigilar: int = 0
     n_alerta: int = 0
     actualizado: str = ""
+    # Hasta que llegan los primeros datos se enseña un esqueleto, no una pantalla vacía
+    cargando: bool = True
     # "todas" o el id de una parcela
     seleccion: str = "todas"
     # Buscador y filtro por zona ("todas" = sin filtrar)
@@ -70,6 +72,22 @@ class Panel(rx.State):
     def resumen_busqueda(self) -> str:
         n, total = len(self.visibles), len(self.parcelas)
         return f"{n} de {total} fincas" if self.filtrando else f"{total} fincas"
+
+    @rx.var
+    def hay_parcelas(self) -> bool:
+        return len(self.parcelas) > 0
+
+    @rx.var
+    def destacada(self) -> datos.TarjetaParcela:
+        """La parcela que más atención necesita: la tarjeta grande de la portada."""
+        if not self.parcelas:
+            return datos.PARCELA_VACIA
+        return max(self.parcelas, key=lambda p: datos.GRAVEDAD.get(p["estado"], 0))
+
+    @rx.var
+    def hoy(self) -> str:
+        """'martes, 1 de diciembre' (hora de la península)."""
+        return datos.fecha_larga()
 
     @rx.var
     def usuario(self) -> str:
@@ -120,9 +138,13 @@ class Panel(rx.State):
         self.n_vigilar = t["n_vigilar"]
         self.n_alerta = t["n_alerta"]
         self.actualizado = datetime.now().strftime("%H:%M:%S")
+        self.cargando = False
 
     @rx.event
     def cargar(self):
+        # Sin sesión y sin lectura pública no hay nada que enseñar: directo a la pantalla de entrar
+        if not self.con_sesion and not config.PUBLIC_READ:
+            return ir_a_entrar(self.router.page.path)
         self._recargar()
 
     @rx.event
@@ -178,7 +200,7 @@ class Panel(rx.State):
         self.token = ""
         self.seleccion = "todas"
         self._recargar()
-        return rx.redirect("/")
+        return ir_a_entrar()  # al cerrar sesión se vuelve a la pantalla de entrar
 
     @rx.event
     def reconocer(self, aviso_id: int):

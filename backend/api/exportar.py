@@ -4,14 +4,14 @@ import csv
 import io
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlmodel import Session, select
 
 from backend import config, db, services
 from backend.access import require_parcel
 from backend.api.deps import reader
-from backend.models import Sensor, SensorData
+from backend.models import Parcel, Sensor, SensorData
 
 router = APIRouter(prefix="/api", tags=["exportar"])
 
@@ -46,6 +46,8 @@ def _lines(parcel_id: int, start: datetime):
 @router.get("/parcels/{parcel_id}/export.csv")
 def export_csv(parcel_id: int, days: int = Query(7, ge=1, le=31),
                session: Session = Depends(db.get_session), user=Depends(reader)):
+    if session.get(Parcel, parcel_id) is None:
+        raise HTTPException(404, "Parcela no encontrada")
     require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     now = datetime.now(timezone.utc)
     filename = f"tilth-parcela-{parcel_id}-{now:%Y%m%d}.csv"

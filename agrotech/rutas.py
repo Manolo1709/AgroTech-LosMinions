@@ -16,11 +16,11 @@ def ruta(destino: str) -> str:
     return f"{PREFIJO}{destino}" if PREFIJO else destino
 
 
-# Login: en producción (con la landing delante y la app en /app) se entra por la página de la
-# landing, landing/entrar.html, que pide el token a /api/auth/login y lo guarda en localStorage
-# ("tilth_token"), el mismo sitio de donde lo lee la app. Sin prefijo (reflex run en local, sin la
-# landing) se usa la página /entrar de la propia app.
-LOGIN_EN_LANDING = bool(PREFIJO)
+# Login: siempre es la página de entrar de la landing (landing/entrar.html), que pide el token a
+# /api/auth/login y lo guarda en localStorage ("tilth_token"), el mismo sitio de donde lo lee la app.
+# En producción la sirve nginx en /entrar.html. En local (reflex run, sin la landing delante) la app
+# sirve una copia en /entrar.html, preparada por preparar_login_local() en agrotech.py.
+LOGIN_EN_LANDING = True
 
 
 def url_entrar(siguiente: str = "") -> str:

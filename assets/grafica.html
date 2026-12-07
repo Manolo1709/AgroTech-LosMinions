@@ -30,6 +30,7 @@
   .pie { padding: 6px 12px 10px; font-size: 12px; color: var(--muted); min-height: 32px; }
   #aviso { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--muted); padding: 1rem; }
 </style>
+<link rel="stylesheet" href="campo-panel.css">
 </head>
 <body>
 <div class="barra" role="toolbar" aria-label="Escala de tiempo y zoom">
@@ -65,7 +66,12 @@
   var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
   var ZONA = "Europe/Madrid";
   var H = 3600e3, D = 24 * H;
-  var COLORES = { humedad_suelo: "#4fa3c7", temperatura: "#e5734a", luminosidad: "#e8b04a", humedad_ambiente: "#6cc24a" };
+  // Colores del lienzo: salen de las variables CSS (campo-panel.css los pone en claro)
+  var CSSV = getComputedStyle(document.documentElement);
+  function cv(n, d) { var v = CSSV.getPropertyValue(n).trim(); return v || d; }
+  function alfa(hex, aa) { return /^#[0-9a-f]{6}$/i.test(hex) ? hex + aa : hex; }
+  var LZ = { fondo: cv("--noche", "#13140e"), texto: cv("--cal", "#f4f3e8"), tenue: cv("--muted", "#a3a297"), linea: cv("--linea", "#33342b") };
+  var COLORES = { humedad_suelo: "#2f87ad", temperatura: "#d2603a", luminosidad: "#b9850f", humedad_ambiente: "#4f9a35" };
   var EXTRA = ["#b98ae0", "#e06fa0", "#8fd0c4", "#c9c26a"];
   var RANGOS = { "6h": [6 * H, 0], "24h": [24 * H, 0], "7d": [7 * D, 0], "30d": [30 * D, 0], "prev": [24 * H, 3 * D] };
 
@@ -241,18 +247,18 @@
 
     // Fondo de la zona de datos y previsión
     var ahora = Date.now(), x0 = M.l, x1 = W - M.r;
-    ctx.fillStyle = "#13140e"; ctx.fillRect(x0, M.t, x1 - x0, Hh - M.t - M.b);
+    ctx.fillStyle = LZ.fondo; ctx.fillRect(x0, M.t, x1 - x0, Hh - M.t - M.b);
     if (ahora < vista.b) {
       var xa = Math.max(x0, xDe(ahora));
-      ctx.fillStyle = "#f4f3e80d"; ctx.fillRect(xa, M.t, x1 - xa, Hh - M.t - M.b);
-      ctx.fillStyle = "#a3a297"; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "right";
+      ctx.fillStyle = alfa(LZ.texto, "0d"); ctx.fillRect(xa, M.t, x1 - xa, Hh - M.t - M.b);
+      ctx.fillStyle = LZ.tenue; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "right";
       ctx.fillText("PREVISIÓN", x1 - 6, M.t + 13);
     }
 
     // Rejilla y eje del tiempo
     var st = paso(), off = offsetZona(vista.a) * 60e3;
     var t = Math.ceil((vista.a + off) / st) * st - off;
-    ctx.strokeStyle = "#33342b"; ctx.lineWidth = 1; ctx.fillStyle = "#a3a297"; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "center";
+    ctx.strokeStyle = LZ.linea; ctx.lineWidth = 1; ctx.fillStyle = LZ.tenue; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "center";
     var ultimoDia = "";
     for (; t <= vista.b; t += st) {
       var x = Math.round(xDe(t)) + 0.5;
@@ -260,13 +266,13 @@
       var clave = fmtClave.format(new Date(t));
       var etiqueta = st >= D ? fmtDia.format(new Date(t)) : fmtHora.format(new Date(t));
       ctx.fillText(etiqueta, x, Hh - M.b + 16);
-      if (st < D && clave !== ultimoDia) { ctx.fillStyle = "#f4f3e8"; ctx.fillText(fmtDia.format(new Date(t)), x, Hh - M.b + 30); ctx.fillStyle = "#a3a297"; ultimoDia = clave; }
+      if (st < D && clave !== ultimoDia) { ctx.fillStyle = LZ.texto; ctx.fillText(fmtDia.format(new Date(t)), x, Hh - M.b + 30); ctx.fillStyle = LZ.tenue; ultimoDia = clave; }
     }
     // Rejilla horizontal con la escala del eje izquierdo (o la primera visible)
     var ref = izq || act[0];
     for (var i = 0; i <= 4; i++) {
       var y = Math.round(M.t + (Hh - M.t - M.b) * i / 4) + 0.5;
-      ctx.strokeStyle = "#33342b"; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+      ctx.strokeStyle = LZ.linea; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
       if (izq) { ctx.fillStyle = izq.color; ctx.textAlign = "right"; ctx.fillText(num(vis(izq, izq.hi - (izq.hi - izq.lo) * i / 4), vis(izq, izq.hi - izq.lo) > 20 ? 0 : 1), x0 - 6, y + 4); }
       if (der) { ctx.fillStyle = der.color; ctx.textAlign = "left"; ctx.fillText(num(vis(der, der.hi - (der.hi - der.lo) * i / 4), vis(der, der.hi - der.lo) > 20 ? 0 : 1), x1 + 6, y + 4); }
     }
@@ -301,8 +307,9 @@
       }
       var pts = s.pts.filter(function (p) { return p.t >= vista.a - (vista.b - vista.a) * 0.05 && p.t <= vista.b + (vista.b - vista.a) * 0.05; });
       if (!pts.length) return;
-      if (s.tipo === "sensor" && pts.some(function (p) { return p.hi > p.lo; })) {
-        ctx.fillStyle = s.color + "22"; ctx.beginPath();
+      // Franja de mínimo a máximo: solo la del dato del eje izquierdo, que con varias a la vez no se lee nada
+      if (s.tipo === "sensor" && s.id === seleccionIzq && pts.some(function (p) { return p.hi > p.lo; })) {
+        ctx.fillStyle = s.color + "1a"; ctx.beginPath();
         pts.forEach(function (p, k) { var xx = xDe(p.t), yy = yDe(s, p.hi); k ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); });
         for (var k = pts.length - 1; k >= 0; k--) ctx.lineTo(xDe(pts[k].t), yDe(s, pts[k].lo));
         ctx.closePath(); ctx.fill();
@@ -323,7 +330,7 @@
     // Ahora
     if (ahora >= vista.a && ahora <= vista.b) {
       var xn = Math.round(xDe(ahora)) + 0.5;
-      ctx.strokeStyle = "#f4f3e8aa"; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = alfa(LZ.texto, "aa"); ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
       ctx.beginPath(); ctx.moveTo(xn, M.t); ctx.lineTo(xn, Hh - M.b); ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.restore();
@@ -332,18 +339,18 @@
     if (datos) datos.alerts.forEach(function (a) {
       var ta = ms(a.t); if (ta < vista.a || ta > vista.b) return;
       var xx = xDe(ta), yy = Hh - M.b - 2;
-      ctx.fillStyle = a.type === "CAIDO" ? "#a3a297" : "#e5734a";
+      ctx.fillStyle = a.type === "CAIDO" ? LZ.tenue : "#d2603a";
       ctx.beginPath(); ctx.moveTo(xx, yy - 9); ctx.lineTo(xx - 6, yy + 1); ctx.lineTo(xx + 6, yy + 1); ctx.closePath(); ctx.fill();
     });
 
     // Marco y selección
-    ctx.strokeStyle = "#33342b"; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, M.t + 0.5, x1 - x0, Hh - M.t - M.b);
+    ctx.strokeStyle = LZ.linea; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, M.t + 0.5, x1 - x0, Hh - M.t - M.b);
     if (brush) {
       var a = Math.min(brush.x0, brush.x1), b = Math.max(brush.x0, brush.x1);
-      ctx.fillStyle = "#f4f3e826"; ctx.fillRect(a, M.t, b - a, Hh - M.t - M.b);
-      ctx.strokeStyle = "#f4f3e8"; ctx.strokeRect(a + 0.5, M.t + 0.5, b - a, Hh - M.t - M.b);
+      ctx.fillStyle = alfa(LZ.texto, "1f"); ctx.fillRect(a, M.t, b - a, Hh - M.t - M.b);
+      ctx.strokeStyle = LZ.texto; ctx.strokeRect(a + 0.5, M.t + 0.5, b - a, Hh - M.t - M.b);
     } else if (cursor && cursor.x >= x0 && cursor.x <= x1) {
-      ctx.strokeStyle = "#f4f3e8aa"; ctx.beginPath(); ctx.moveTo(cursor.x + 0.5, M.t); ctx.lineTo(cursor.x + 0.5, Hh - M.b); ctx.stroke();
+      ctx.strokeStyle = alfa(LZ.texto, "aa"); ctx.beginPath(); ctx.moveTo(cursor.x + 0.5, M.t); ctx.lineTo(cursor.x + 0.5, Hh - M.b); ctx.stroke();
       act.forEach(function (s) { var p = cercano(s, tDe(cursor.x)); if (p) { ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(xDe(p.t), yDe(s, p.v), 4, 0, 6.3); ctx.fill(); } });
     }
   }
@@ -373,7 +380,7 @@
       if (!visibles[s.id]) return;
       var p = cercano(s, t); if (!p) return; hay = true;
       html += "<br><i style='background:" + s.color + "'></i>" + s.nombre + ": <b>" + num(vis(s, p.v), 1) + " " + uni(s) + "</b>" +
-        (p.hi != null && p.hi > p.lo ? " <span style='color:#a3a297'>(" + num(vis(s, p.lo)) + "–" + num(vis(s, p.hi)) + ")</span>" : "");
+        (p.hi != null && p.hi > p.lo ? " <span style='color:" + LZ.tenue + "'>(" + num(vis(s, p.lo)) + "–" + num(vis(s, p.hi)) + ")</span>" : "");
     });
     if (datos) datos.alerts.forEach(function (a) { if (Math.abs(xDe(ms(a.t)) - cursor.x) < 8) { hay = true; html += "<br><span style='color:#e5734a'>▲ " + a.title + "</span> · " + a.sensor_id.toUpperCase(); } });
     if (!hay) { tip.style.display = "none"; return; }

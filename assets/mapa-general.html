@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mapa de las parcelas</title>
-<link rel="stylesheet" href="leaflet/leaflet.css">
+<link rel="stylesheet" href="maplibre/maplibre-gl.css">
 <style>
   :root { --noche:#13140e; --panel:#1b1c15; --linea:#33342b; --cal:#f4f3e8; --muted:#a3a297; --verde:#6cc24a; --ambar:#e0b341; --rojo:#e0553c; --gris:#8b8a80; --violeta:#9a8ad6; }
   * { box-sizing: border-box; }
@@ -27,11 +27,15 @@
   .pie i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
   .aviso { position: absolute; z-index: 800; left: 50%; top: 12px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--linea); padding: 8px 14px; border-radius: 3px; font-size: 13px; display: none; max-width: 90%; }
   .sensor { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #13140e; box-shadow: 0 0 0 1px var(--cal); color: #13140e; font: 700 11px "JetBrains Mono", monospace; display: flex; align-items: center; justify-content: center; }
-  .leaflet-popup-content { font: 13px Inter, system-ui, sans-serif; color: #1c1d16; line-height: 1.45; }
-  .leaflet-popup-content a { color: #2d6a14; font-weight: 600; }
+  .maplibregl-popup-content { font: 13px Inter, system-ui, sans-serif; color: #1c1d16; line-height: 1.45; }
+  .maplibregl-popup-content a { color: #2d6a14; font-weight: 600; }
+  .tip { pointer-events: none; }
+  .tip .maplibregl-popup-content { padding: 4px 9px; font-size: 12px; font-weight: 600; }
+  #mapa { background: var(--noche); }
   .leyenda-humedad { display: inline-block; width: 90px; height: 8px; border-radius: 2px; vertical-align: 0; background: linear-gradient(90deg, #a1673a, #d9c26a, #5fb0d6, #1f5fae); margin: 0 5px; }
   @media (max-width: 640px) { .lado { position: absolute; right: 0; top: 0; bottom: 0; z-index: 900; } }
 </style>
+<link rel="stylesheet" href="campo-panel.css">
 </head>
 <body>
 <div class="app">
@@ -40,6 +44,7 @@
     <div class="zonas" id="zonas" role="group" aria-label="Sitios"></div>
     <button type="button" id="verHumedad" aria-pressed="false">Humedad</button>
     <button type="button" id="verSensores" aria-pressed="true">Sensores</button>
+    <button type="button" id="verCalles" aria-pressed="false" title="Cambia la foto aérea por el mapa de calles">Calles</button>
     <button type="button" id="editar" aria-pressed="false" hidden>Colocar sensores</button>
   </div>
   <div class="cuerpo">
@@ -53,7 +58,9 @@
   </div>
   <div class="pie" id="pie" role="status"></div>
 </div>
-<script src="leaflet/leaflet.js"></script>
+<script src="maplibre/maplibre-gl.js"></script>
+<script src="mapa-gestos.js"></script>
+<script src="mapa-base.js"></script>
 <script>
 (function () {
   var params = new URLSearchParams(location.search);
@@ -63,17 +70,14 @@
   var TEXTOS = { ok: "Todo bien", vigilar: "A vigilar", alerta: "Alerta", sin_senal: "Sensor sin señal", sin_datos: "Sin datos" };
   var LETRAS = { temperatura: "T", humedad_suelo: "H", luminosidad: "L", humedad_ambiente: "A" };
   var NOMBRES = { temperatura: "Temperatura", humedad_suelo: "Humedad del suelo", luminosidad: "Luminosidad", humedad_ambiente: "Humedad del aire" };
+  var TRANSPARENTE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
   var el = function (id) { return document.getElementById(id); };
-  var datos = [], zona = "", texto = "", editando = false, colocando = null, primeraVez = true;
+  var datos = [], zona = "", texto = "", editando = false, colocando = null, primeraVez = true, listo = false;
+  var marcadores = [], sensoresVisibles = null;
 
-  var mapa = L.map("mapa", { zoomControl: true }).setView([36.74, -3.65], 12);
-  var satelite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    { maxZoom: 19, attribution: "Imágenes © Esri, Maxar, Earthstar Geographics" });
-  var calles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© colaboradores de OpenStreetMap" });
-  satelite.addTo(mapa);
-  L.control.layers({ "Satélite": satelite, "Calles": calles }, null, { position: "topright" }).addTo(mapa);
-  var capaParcelas = L.layerGroup().addTo(mapa), capaSensores = L.layerGroup().addTo(mapa);
+  var mapa = TilthBase.crear({ container: "mapa" });
+  var tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "tip", offset: 10 });
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function num(v, d) { return v == null ? "—" : (+v).toLocaleString("es-ES", { maximumFractionDigits: d == null ? 1 : d }); }
@@ -122,65 +126,80 @@
     if (p.soil_moisture != null) h += "<br>Humedad del suelo: " + num(p.soil_moisture, 0) + " %";
     return h + '<br><a href="' + BASE + "parcela/" + p.id + '" target="_top">Ver la parcela →</a>';
   }
+  function cargarFoto(ventana, p) {
+    var img = ventana.getElement().querySelector("img[data-foto]");
+    if (!img) return;
+    fetch(API + "/parcels/" + p.id + "/photo?format=image", { headers: cabeceras() })
+      .then(function (r) { return r.ok ? r.blob() : null; })
+      .then(function (blob) {
+        if (!blob) { img.style.display = "none"; return; }   // sin foto, sin hueco en blanco
+        if (!img.isConnected) return;
+        var url = URL.createObjectURL(blob);
+        img.onload = img.onerror = function () { URL.revokeObjectURL(url); };
+        img.src = url;
+      })
+      .catch(function () {});
+  }
+
+  // Contorno de la parcela como anillo [lon, lat]; sin contorno, un círculo de 90 m alrededor de su punto
+  function anillo(p) {
+    if (p.polygon && p.polygon.length >= 3) {
+      var r = p.polygon.map(function (q) { return [q[1], q[0]]; });
+      var a = r[0], z = r[r.length - 1];
+      if (a[0] !== z[0] || a[1] !== z[1]) r.push([a[0], a[1]]);
+      return r;
+    }
+    if (p.lat != null && p.lon != null) {
+      var dLat = 90 / 111320, dLon = 90 / (111320 * Math.cos(p.lat * Math.PI / 180)), c = [];
+      for (var i = 0; i <= 48; i++) { var ang = i / 48 * 2 * Math.PI; c.push([p.lon + dLon * Math.cos(ang), p.lat + dLat * Math.sin(ang)]); }
+      return c;
+    }
+    return null;
+  }
 
   function dibujar(ajustar) {
-    capaParcelas.clearLayers(); capaSensores.clearLayers();
-    var lista = visibles(), limites = [];
+    var lista = visibles(), limites = null, trozos = [];
     lista.forEach(function (p) {
-      var color = COLORES[p.state] || COLORES.sin_datos, capa = null;
-      if (p.polygon && p.polygon.length >= 3) {
-        capa = L.polygon(p.polygon, { color: color, weight: 2.5, fillColor: color, fillOpacity: 0.28 });
-        limites.push(capa.getBounds());
-      } else if (p.lat != null && p.lon != null) {
-        capa = L.circle([p.lat, p.lon], { radius: 90, color: color, weight: 2.5, fillColor: color, fillOpacity: 0.28 });
-        limites.push(capa.getBounds());
-      }
-      if (capa) {
-        capa.bindPopup(popup(p)).bindTooltip(esc(p.name), { sticky: true });
-        capa.on("popupopen", function (event) {
-          var img = event.popup.getElement().querySelector("img[data-foto]");
-          if (!img) return;
-          fetch(API + "/parcels/" + p.id + "/photo?format=image", { headers: cabeceras() })
-            .then(function (r) { return r.ok ? r.blob() : null; })
-            .then(function (blob) {
-              if (!blob || !img.isConnected) return;
-              var url = URL.createObjectURL(blob);
-              img.onload = img.onerror = function () { URL.revokeObjectURL(url); };
-              img.src = url;
-            })
-            .catch(function () {});
-        });
-        capa.addTo(capaParcelas);
-      }
+      var r = anillo(p);
+      if (!r) return;
+      trozos.push({ type: "Feature", properties: { id: p.id, color: COLORES[p.state] || COLORES.sin_datos }, geometry: { type: "Polygon", coordinates: [r] } });
+      r.forEach(function (c) { if (!limites) limites = new maplibregl.LngLatBounds(c, c); else limites.extend(c); });
+    });
+    pie(lista); sinColocar();
+    if (!listo) return;
+    mapa.getSource("parcelas").setData({ type: "FeatureCollection", features: trozos });
+    ponerSensores(lista);
+    pintarHumedad();
+    if ((ajustar || primeraVez) && limites) {
+      mapa.fitBounds(limites, { padding: 60, maxZoom: 16, duration: primeraVez ? 0 : 900, essential: true });
+      primeraVez = false;
+    }
+  }
+
+  // ---- Sensores (con el mapa muy alejado se amontonan: solo se ven desde cierto zoom, o al colocarlos) ----
+  function ponerSensores(lista) {
+    marcadores.forEach(function (m) { m.remove(); }); marcadores = []; sensoresVisibles = null;
+    lista.forEach(function (p) {
       p.sensors.forEach(function (s) {
         if (s.lat == null || s.lon == null) return;
         var c = s.stale ? COLORES.sin_senal : (COLORES[s.state] || COLORES.sin_datos);
-        var icono = L.divIcon({ className: "", html: '<div class="sensor" style="background:' + c + '">' + (LETRAS[s.type] || "S") + "</div>", iconSize: [22, 22], iconAnchor: [11, 11] });
-        var m = L.marker([s.lat, s.lon], { icon: icono, draggable: editando, title: s.id });
-        m.bindTooltip(esc(NOMBRES[s.type] || s.type) + ": " + (s.value == null ? "sin datos" : num(s.value, 1) + " " + esc(s.unit)) + (s.stale ? " (sin señal)" : ""));
-        m.on("dragend", function () { guardarPosicion(s.id, m.getLatLng().lat, m.getLatLng().lng); });
-        m.addTo(capaSensores);
+        var e = document.createElement("div");
+        e.className = "sensor"; e.style.background = c; e.textContent = LETRAS[s.type] || "S";
+        e.title = (NOMBRES[s.type] || s.type) + ": " + (s.value == null ? "sin datos" : num(s.value, 1) + " " + s.unit) + (s.stale ? " (sin señal)" : "");
+        var m = new maplibregl.Marker({ element: e, draggable: editando }).setLngLat([s.lon, s.lat]).addTo(mapa);
+        m.on("dragend", function () { var q = m.getLngLat(); guardarPosicion(s.id, q.lat, q.lng); });
+        marcadores.push(m);
       });
     });
-    if (ajustar || primeraVez) {
-      if (limites.length) {
-        var b = limites[0]; limites.forEach(function (x) { b = b.extend(x); });
-        mapa.fitBounds(b, { padding: [40, 40], maxZoom: 16 });
-      }
-      primeraVez = false;
-    }
-    humedad.redraw();
     mostrarSensores();
-    pie(lista);
-    sinColocar();
   }
-
-  // Con el mapa muy alejado los sensores se amontonan: solo se ven desde cierto zoom (o al colocarlos).
   function mostrarSensores() {
     var quiero = el("verSensores").getAttribute("aria-pressed") === "true" && (editando || mapa.getZoom() >= 15);
-    if (quiero) mapa.addLayer(capaSensores); else mapa.removeLayer(capaSensores);
+    if (quiero === sensoresVisibles) return;
+    sensoresVisibles = quiero;
+    marcadores.forEach(function (m) { m.getElement().style.display = quiero ? "" : "none"; });
   }
-  mapa.on("zoomend", mostrarSensores);
+  mapa.on("zoom", mostrarSensores);
 
   function pie(lista) {
     var cuenta = {};
@@ -194,6 +213,7 @@
   }
 
   // ---- Mapa de humedad (interpolación por distancia inversa) ----------------------
+  // Una sola imagen sobre la zona de los sensores, georreferenciada: se mueve y escala con el mapa sin recalcular.
   function puntosDeHumedad() {
     var pts = [];
     visibles().forEach(function (p) {
@@ -217,31 +237,65 @@
     }
     return PARADAS[PARADAS.length - 1][1];
   }
-  var Humedad = L.GridLayer.extend({
-    createTile: function (c) {
-      var t = document.createElement("canvas"); t.width = t.height = 256;
-      var pts = puntosDeHumedad();
-      if (!pts.length) return t;
-      var z = c.z, ctx = t.getContext("2d"), PASO = 8;
-      var px = pts.map(function (p) { var q = mapa.project([p.lat, p.lon], z); return { x: q.x - c.x * 256, y: q.y - c.y * 256, v: p.v, lat: p.lat }; });
-      // Hasta 700 m de un sensor; más lejos no hay dato que inventar.
-      var m_px = 700 / (156543.03 * Math.cos(pts[0].lat * Math.PI / 180) / Math.pow(2, z));
-      for (var y = 0; y < 256; y += PASO) for (var x = 0; x < 256; x += PASO) {
-        var sw = 0, sv = 0, cerca = 1e9;
-        for (var i = 0; i < px.length; i++) {
-          var d = Math.sqrt(Math.pow(px[i].x - x - PASO / 2, 2) + Math.pow(px[i].y - y - PASO / 2, 2)) + 1;
-          if (d < cerca) cerca = d;
-          var w = 1 / (d * d); sw += w; sv += w * px[i].v;
-        }
-        if (cerca > m_px) continue;
-        var col = colorHumedad(sv / sw);
-        ctx.fillStyle = "rgba(" + col.join(",") + "," + (0.6 * (1 - cerca / m_px)).toFixed(2) + ")";
-        ctx.fillRect(x, y, PASO, PASO);
+  var ALCANCE_M = 700;   // hasta 700 m de un sensor; más lejos no hay dato que inventar
+  function pintarHumedad() {
+    if (!listo) return;
+    var activo = el("verHumedad").getAttribute("aria-pressed") === "true";
+    mapa.setLayoutProperty("humedad", "visibility", activo ? "visible" : "none");
+    if (!activo) return;
+    var pts = puntosDeHumedad(), fuente = mapa.getSource("humedad");
+    if (!pts.length) { fuente.updateImage({ url: TRANSPARENTE, coordinates: [[-3.7, 36.8], [-3.6, 36.8], [-3.6, 36.7], [-3.7, 36.7]] }); return; }
+    var MC = maplibregl.MercatorCoordinate;
+    var u = MC.fromLngLat([pts[0].lon, pts[0].lat]).meterInMercatorCoordinateUnits();
+    var mp = pts.map(function (p) { var c = MC.fromLngLat([p.lon, p.lat]); return { x: c.x, y: c.y, v: p.v }; });
+    var margen = ALCANCE_M * u, x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    mp.forEach(function (p) { x0 = Math.min(x0, p.x - margen); x1 = Math.max(x1, p.x + margen); y0 = Math.min(y0, p.y - margen); y1 = Math.max(y1, p.y + margen); });
+    var an = x1 - x0, al = y1 - y0;
+    var W = Math.max(8, Math.min(360, Math.ceil(an / (10 * u)))), H = Math.max(8, Math.min(360, Math.ceil(al / (10 * u))));
+    var cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    var ctx = cv.getContext("2d"), img = ctx.createImageData(W, H);
+    for (var j = 0; j < H; j++) for (var i = 0; i < W; i++) {
+      var x = x0 + (i + 0.5) / W * an, y = y0 + (j + 0.5) / H * al, sw = 0, sv = 0, cerca = 1e9;
+      for (var k = 0; k < mp.length; k++) {
+        var d = Math.sqrt(Math.pow(mp[k].x - x, 2) + Math.pow(mp[k].y - y, 2)) / u + 1;
+        if (d < cerca) cerca = d;
+        var w = 1 / (d * d); sw += w; sv += w * mp[k].v;
       }
-      return t;
+      if (cerca > ALCANCE_M) continue;
+      var col = colorHumedad(sv / sw), o = (j * W + i) * 4;
+      img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = Math.round(255 * 0.6 * (1 - cerca / ALCANCE_M));
     }
+    ctx.putImageData(img, 0, 0);
+    var esq = function (x, y) { var l = new MC(x, y, 0).toLngLat(); return [l.lng, l.lat]; };
+    fuente.updateImage({ url: cv.toDataURL("image/png"), coordinates: [esq(x0, y0), esq(x1, y0), esq(x1, y1), esq(x0, y1)] });
+  }
+
+  // ---- Capas que dependen del estilo ya cargado ------------------------------------
+  mapa.on("load", function () {
+    mapa.addSource("humedad", { type: "image", url: TRANSPARENTE, coordinates: [[-3.7, 36.8], [-3.6, 36.8], [-3.6, 36.7], [-3.7, 36.7]] });
+    mapa.addSource("parcelas", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    // Debajo de los nombres de los sitios, que se leen siempre por encima de todo
+    mapa.addLayer({ id: "humedad", type: "raster", source: "humedad", layout: { visibility: "none" }, paint: { "raster-opacity": 1, "raster-fade-duration": 0 } }, TilthBase.antesDeNombres);
+    mapa.addLayer({ id: "parcelas-relleno", type: "fill", source: "parcelas", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.28 } }, TilthBase.antesDeNombres);
+    mapa.addLayer({ id: "parcelas-borde", type: "line", source: "parcelas", layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2.5 } }, TilthBase.antesDeNombres);
+
+    function parcela(e) { var f = e.features && e.features[0]; if (!f) return null; var id = f.properties.id; return datos.filter(function (p) { return p.id === id; })[0] || null; }
+    mapa.on("mousemove", "parcelas-relleno", function (e) {
+      var p = parcela(e); if (!p) return;
+      mapa.getCanvas().style.cursor = (editando && colocando) ? "crosshair" : "pointer";
+      tip.setLngLat(e.lngLat).setHTML(esc(p.name)).addTo(mapa);
+    });
+    mapa.on("mouseleave", "parcelas-relleno", function () { mapa.getCanvas().style.cursor = (editando && colocando) ? "crosshair" : ""; tip.remove(); });
+    mapa.on("click", "parcelas-relleno", function (e) {
+      if (editando && colocando) return;
+      var p = parcela(e); if (!p) return;
+      tip.remove();
+      var v = new maplibregl.Popup({ maxWidth: "240px" }).setLngLat(e.lngLat).setHTML(popup(p)).addTo(mapa);
+      cargarFoto(v, p);
+    });
+    listo = true;
+    dibujar(false);
   });
-  var humedad = new Humedad({ opacity: 1, zIndex: 300, attribution: "" });
 
   // ---- Colocar sensores -----------------------------------------------------------
   function sensoresSinColocar() {
@@ -259,7 +313,8 @@
       if (colocando === x.s.id) b.setAttribute("aria-pressed", "true");
       b.addEventListener("click", function () {
         colocando = x.s.id; avisa("Pincha en el mapa donde está " + x.s.id + ".");
-        if (x.p.lat != null) mapa.setView([x.p.lat, x.p.lon], Math.max(mapa.getZoom(), 16));
+        mapa.getCanvas().style.cursor = "crosshair";
+        if (x.p.lat != null) mapa.easeTo({ center: [x.p.lon, x.p.lat], zoom: Math.max(mapa.getZoom(), 16), duration: 800, essential: true });
         sinColocar();
       });
       c.appendChild(b);
@@ -280,26 +335,31 @@
   mapa.on("click", function (e) {
     if (!editando || !colocando) return;
     var id = colocando; colocando = null;
-    guardarPosicion(id, e.latlng.lat, e.latlng.lng);
+    mapa.getCanvas().style.cursor = "";
+    guardarPosicion(id, e.lngLat.lat, e.lngLat.lng);
   });
   el("editar").addEventListener("click", function () {
     editando = !editando; colocando = null;
+    mapa.getCanvas().style.cursor = "";
     this.setAttribute("aria-pressed", editando ? "true" : "false");
     el("lado").classList.toggle("abierto", editando);
     if (editando) { el("verSensores").setAttribute("aria-pressed", "true"); }
-    dibujar(false); setTimeout(function () { mapa.invalidateSize(); }, 50);
+    dibujar(false); setTimeout(function () { mapa.resize(); }, 50);
   });
 
   // ---- Controles ------------------------------------------------------------------
   el("verHumedad").addEventListener("click", function () {
-    var on = this.getAttribute("aria-pressed") !== "true";
-    this.setAttribute("aria-pressed", on ? "true" : "false");
-    if (on) humedad.addTo(mapa); else mapa.removeLayer(humedad);
-    pie(visibles());
+    this.setAttribute("aria-pressed", this.getAttribute("aria-pressed") !== "true" ? "true" : "false");
+    pintarHumedad(); pie(visibles());
   });
   el("verSensores").addEventListener("click", function () {
     this.setAttribute("aria-pressed", this.getAttribute("aria-pressed") === "true" ? "false" : "true");
-    dibujar(false);
+    sensoresVisibles = null; mostrarSensores();
+  });
+  el("verCalles").addEventListener("click", function () {
+    var calles = this.getAttribute("aria-pressed") !== "true";
+    this.setAttribute("aria-pressed", calles ? "true" : "false");
+    TilthBase.calles(mapa, calles);
   });
   var tq;
   el("q").addEventListener("input", function () {
@@ -321,7 +381,7 @@
   if (tieneToken()) el("editar").hidden = false;
   cargar(true);
   setInterval(function () { if (!editando) cargar(false); }, 60000);
-  setTimeout(function () { mapa.invalidateSize(); }, 150);
+  setTimeout(function () { mapa.resize(); }, 150);
 })();
 </script>
 </body>

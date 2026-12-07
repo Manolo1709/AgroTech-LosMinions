@@ -22,6 +22,7 @@
   .maplibregl-popup-content { color: #1c1d16; font: 13px Inter, system-ui, sans-serif; line-height: 1.45; }
   .maplibregl-popup-content a { color: #2d6a14; font-weight: 600; }
 </style>
+<link rel="stylesheet" href="campo-panel.css">
 </head>
 <body>
 <div class="app">
@@ -29,12 +30,13 @@
     <button type="button" id="satelite" aria-pressed="true">Satélite</button>
     <button type="button" id="inclinar" aria-pressed="true">Inclinado</button>
     <button type="button" id="girar">Girar</button>
-    <span class="ayuda">Altura = humedad del suelo · Color = estado · Botón derecho para inclinar y girar</span>
+    <span class="ayuda">Altura = humedad del suelo · Color = estado · Dos dedos para mover, pellizca para el zoom, Mayúsculas + dos dedos para girar e inclinar</span>
   </div>
   <div style="position:relative;flex:1 1 auto;display:flex"><div id="mapa" style="flex:1"></div><div class="aviso" id="aviso" role="status"></div></div>
   <div class="pie" id="pie" role="status"></div>
 </div>
 <script src="maplibre/maplibre-gl.js"></script>
+<script src="mapa-gestos.js"></script>
 <script>
 (function () {
   var params = new URLSearchParams(location.search);
@@ -59,6 +61,7 @@
       layers: [{ id: "fondo-calles", type: "raster", source: "calles", layout: { visibility: "none" } }, { id: "fondo-sat", type: "raster", source: "sat" }] }
   });
   mapa.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+  TilthGestos.maplibre(mapa);
   var cargado = false, datos = [], primera = true;
 
   function geojson() {

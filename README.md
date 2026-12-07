@@ -139,6 +139,13 @@ En otra terminal, el simulador de sensores (envía una lectura de cada sensor ca
 python -m simulator.simulate                # --interval 2 --spike 0.1 para ver más alertas
 ```
 
+La ingesta sincroniza cada 15 minutos el dashboard de Tilth (requiere
+`TILTH_API_KEY`) y consulta Open-Meteo e IFAPA RIA según la cadencia de cada
+fuente. Ejecútala una vez con `python -m backend.weather.ingestion`; en
+producción configura `AGRO_WEATHER_INGEST_ENABLED=1`, `TILTH_API_URL` y
+`TILTH_API_KEY`. Guarda respuestas brutas y observaciones normalizadas;
+detalles en [docs/INGESTA_METEOROLOGICA.md](docs/INGESTA_METEOROLOGICA.md).
+
 Solo la API, sin la interfaz: `uvicorn backend.main:app --reload --port 8000`.
 
 Tests: `pytest`
@@ -179,7 +186,10 @@ y aplican los permisos de la cuenta. Los ejemplos siguientes usan el modo de dem
 | GET | `/api/parcels/{id}/series?from=&to=&points=&sensors=&weather=` | Todos los sensores de la parcela (y el tiempo exterior por horas) en una llamada, para una gráfica con zoom: el tramo se afina al acercar el rango. `to` puede ser futuro (previsión) |
 | GET | `/api/parcels/{id}/weather?days=7` | Previsión diaria de Open-Meteo en la posición de la parcela |
 | GET | `/api/parcels/{id}/irrigation` | Recomendación de riego (Open-Meteo + kc del cultivo + humedad del suelo): `decision` (`regar`, `esperar_lluvia`, `no_regar`, `sin_ubicacion`), `mm`, `litros_total`... |
-| GET/POST | `/api/parcels/{id}/irrigations` | Riegos programados de la parcela / programar uno (`start`, `mm`, `note`). Técnico o admin |
+| GET | `/api/parcels/{id}/gemelo` | Gemelo digital: relieve real (MDT del IGN), contorno, sensores y copas de los árboles detectadas en la foto aérea, en metros locales |
+| GET | `/api/parcels/{id}/gemelo/ortofoto` | Foto aérea (PNOA) de la zona del gemelo, en JPEG |
+| PUT | `/api/parcels/{id}/gemelo/sensores/{sensor_id}` | Coloca un sensor dentro de la finca (`x`, `z` en metros desde el centro). Solo admin |
+| GET/POST | `/api/parcels/{id}/irrigations` | Riegos programados de la parcela / programar uno (`start`, `mm`, `note`). Técnico o admin. Solo API: la ficha ya no los muestra |
 | GET | `/api/parcels/{id}/irrigations/due` | Para la válvula: los riegos pendientes que ya tocan (`due: true`) |
 | POST | `/api/irrigations/{id}/done` | La válvula avisa de que ha regado (`{"mm": 7.5}` opcional); queda apuntado en el diario |
 | DELETE | `/api/irrigations/{id}` | Cancela un riego pendiente |

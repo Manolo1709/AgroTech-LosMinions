@@ -2,6 +2,8 @@
 .web
 .states
 assets/external/
+# Copia local del login de la landing (la genera agrotech/agrotech.py al arrancar en local)
+assets/entrar.html
 reflex.lock
 
 # Python
@@ -31,4 +33,6 @@ venv/
 
 # Copias SQLite generadas por Tilth.
 /backups/
-/gemelo-cache/
+
+# caché de lo que se descarga del IGN para el gemelo digital
+gemelo-cache/

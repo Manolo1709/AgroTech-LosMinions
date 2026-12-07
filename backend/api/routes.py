@@ -8,6 +8,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, func, select
 
@@ -15,13 +16,15 @@ from backend import config, field_insights, historial, limite, mapa, programados
 from backend.access import require_parcel, revoke_session, visible_parcels
 from backend.authentication import authenticate
 from backend.mantenimiento import parcel_to_out
-from backend.api.deps import bearer, current_user, reader, writer
+from backend.api.deps import M2MPrincipal, bearer, dashboard_access, m2m_only, current_user, reader, writer
 from backend.db import get_session
 from backend.live import broadcaster
 from backend.models import Alert, AlertSeen, Parcel, ParcelTreatment, ScheduledIrrigation, Sensor, User
+from backend.ml_predictions import predictions_for_parcels
 from backend.schemas import (
     AgendaOut,
     AlertOut,
+    MLPredictionsOut,
     DashboardOut,
     DataIn,
     DataOut,
@@ -45,6 +48,44 @@ from backend.schemas import (
 from backend.security import create_token
 
 router = APIRouter(prefix="/api")
+
+
+class ArduinoReadingsIn(BaseModel):
+    parcel_id: int
+    temperature_c: float = Field(ge=-40, le=70)
+    humidity_percent: float = Field(ge=0, le=100)
+    light_raw: float = Field(ge=0, le=200000)
+
+
+@router.post("/m2m/arduino/readings", status_code=201, tags=["sensores reales"])
+async def post_arduino_readings(
+    body: ArduinoReadingsIn,
+    session: Session = Depends(get_session),
+    _service: M2MPrincipal = Depends(m2m_only),
+):
+    """Guarda únicamente los tres canales Arduino de la parcela datos-reales."""
+    parcel = session.get(Parcel, body.parcel_id)
+    if parcel is None or parcel.name.strip().casefold() != "datos-reales":
+        raise HTTPException(404, "La parcela datos-reales no existe")
+    channels = (
+        ("temperatura", body.temperature_c, "°C", "Temperatura ambiental"),
+        ("humedad_ambiente", body.humidity_percent, "%", "Humedad ambiental"),
+        ("luminosidad", body.light_raw, "ADC", "Lectura bruta del canal de luz Arduino"),
+    )
+    saved = []
+    for kind, value, unit, description in channels:
+        sensor_id = f"arduino-{parcel.id}-{kind}"
+        sensor = session.get(Sensor, sensor_id)
+        if sensor is None:
+            sensor = Sensor(id=sensor_id, parcel_id=parcel.id, type=kind, unit=unit, description=description,
+                            expected_seconds=30)
+            session.add(sensor)
+            session.flush()
+        if reason := services.validar_lectura(sensor, value):
+            raise HTTPException(422, reason)
+        row, _alert = services.add_reading(session, sensor, value, raw={"source": "arduino"})
+        saved.append({"sensor_id": sensor.id, "timestamp": row.timestamp.isoformat(), "value": row.value, "unit": unit})
+    return {"parcel": parcel.name, "readings": saved}
 
 
 @router.get("/health", tags=["sistema"])
@@ -374,9 +415,24 @@ def get_trend(
 
 
 @router.get("/dashboard", response_model=DashboardOut, tags=["resumen"])
-def get_dashboard(session: Session = Depends(get_session), user=Depends(reader)):
+def get_dashboard(session: Session = Depends(get_session), user=Depends(dashboard_access)):
     services.check_stale(session)
+    if isinstance(user, M2MPrincipal):
+        # La clave identifica al proceso AgroTech: necesita el dashboard global,
+        # pero no hereda privilegios de escritura ni altera permisos de usuarios.
+        visible = set(session.exec(select(Parcel.id)).all())
+        return services.dashboard(session, visible, None)
     return services.dashboard(session, visible_parcels(session, user, demo=config.PUBLIC_READ), user)
+
+
+@router.get("/ml/predictions", response_model=MLPredictionsOut, tags=["machine learning"])
+def get_ml_predictions(session: Session = Depends(get_session), user=Depends(reader)):
+    """Predicciones demostrativas para las parcelas que el usuario puede consultar."""
+    visible = visible_parcels(session, user, demo=config.PUBLIC_READ)
+    try:
+        return predictions_for_parcels(session, visible)
+    except FileNotFoundError as error:
+        raise HTTPException(503, "El modelo ML de demostración no está instalado") from error
 
 
 

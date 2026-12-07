@@ -83,7 +83,7 @@ def test_avisos_abiertos(session):
     assert len(avisos) == 1
     assert avisos[0]["titulo"] == "Riego recomendado" and avisos[0]["parcela"] == "Finca del sur"
     assert avisos[0]["hace"] == "ahora" and avisos[0]["tipo"] == "LOW"
-    assert "Finca del sur · Humedad del suelo al 16 %" in avisos[0]["mensaje"]
+    assert avisos[0]["mensaje"].startswith("Humedad del suelo al 16 %")
 
 
 def test_hace_y_palabras_de_estado():
@@ -207,7 +207,7 @@ def test_ficha_de_la_parcela(session, monkeypatch):
     assert f["riego_titulo"].startswith("Regar hoy") and f["grafica"].endswith("/grafica.html?parcel=1")
     assert [s["id"] for s in f["sensores"]] == ["hs001", "t001", "l001"]
     assert f["hay_tiempo"] and len(f["dias"]) == 2
-    assert f["dias"][0] == {"dia": "mar 1", "descripcion": "Despejado", "maxima": "21 º", "minima": "8 º", "lluvia": "Sin lluvia", "prob": "3 %"}
+    assert f["dias"][0] == {"dia": "mar 1", "icono": "sol", "descripcion": "Despejado", "maxima": "21°", "minima": "8°", "lluvia": "Sin lluvia", "prob": "3 %"}
     assert f["dias"][1]["lluvia"] == "6,5 mm" and f["dias"][1]["descripcion"] == "Lluvia"
 
 
@@ -236,5 +236,11 @@ def test_los_recursos_estaticos_no_se_llaman_como_una_ruta():
         if m and m.group(1):
             rutas.add(m.group(1))
     assert {"gestion", "mapa", "avisos"} <= rutas
-    choques = [p.name for p in (raiz / "assets").glob("*.html") if p.stem in rutas]
+    # Las copias locales que genera la app (fuera de git, p. ej. assets/entrar.html) no se exportan
+    ignorados = {l.strip() for l in (raiz / ".gitignore").read_text().splitlines()}
+    choques = [
+        p.name
+        for p in (raiz / "assets").glob("*.html")
+        if p.stem in rutas and f"assets/{p.name}" not in ignorados
+    ]
     assert choques == []

@@ -4,35 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mapa de la parcela</title>
-<link rel="stylesheet" href="leaflet/leaflet.css">
+<link rel="stylesheet" href="maplibre/maplibre-gl.css">
 <style>
   :root { --noche:#13140e; --panel:#1b1c15; --linea:#33342b; --cal:#f4f3e8; --muted:#a3a297; --verde:#6cc24a; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--noche); color: var(--cal); font-family: Inter, system-ui, sans-serif; }
+  .app { display: flex; flex-direction: column; height: 100%; }
   .barra { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; background: var(--panel); border-bottom: 1px solid var(--linea); align-items: center; }
   .barra input { flex: 1 1 180px; min-height: 36px; padding: 0 10px; background: var(--noche); color: var(--cal); border: 1px solid var(--linea); border-radius: 3px; font-size: 14px; }
   button { min-height: 36px; padding: 0 12px; background: transparent; color: var(--cal); border: 1px solid #f4f3e866; border-radius: 3px; font: 500 12px "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
   button:hover { border-color: var(--cal); }
-  #mapa { height: calc(100% - 96px); min-height: 220px; }
-  .estado { height: 52px; padding: 8px 10px; font: 12px "JetBrains Mono", monospace; color: var(--muted); background: var(--panel); border-top: 1px solid var(--linea); overflow: auto; }
-  .vertice { width: 14px; height: 14px; border-radius: 50%; background: var(--verde); border: 2px solid #13140e; box-shadow: 0 0 0 1px var(--cal); }
+  button[aria-pressed=true] { background: var(--cal); color: var(--noche); border-color: var(--cal); }
+  #mapa { flex: 1 1 auto; min-height: 200px; background: var(--noche); }
+  #mapa .maplibregl-canvas { cursor: crosshair; }
+  .estado { flex: 0 0 auto; padding: 8px 10px; font: 12px "JetBrains Mono", monospace; color: var(--muted); background: var(--panel); border-top: 1px solid var(--linea); }
+  .vertice { width: 16px; height: 16px; border-radius: 50%; background: var(--verde); border: 2px solid #13140e; box-shadow: 0 0 0 1px var(--cal); cursor: grab; }
+  .vertice:active { cursor: grabbing; }
 </style>
+<link rel="stylesheet" href="campo-panel.css">
 </head>
 <body>
-<form class="barra" id="buscador" role="search">
-  <input id="q" type="search" placeholder="Busca un pueblo o una dirección" aria-label="Buscar un lugar">
-  <button type="submit">Buscar</button>
-  <button type="button" id="deshacer">Deshacer punto</button>
-  <button type="button" id="borrar">Borrar contorno</button>
-</form>
-<div id="mapa"></div>
-<div class="estado" id="estado" role="status">Pincha en el mapa para marcar la parcela. Con 3 o más puntos se dibuja el contorno y se calculan las hectáreas.</div>
-<script src="leaflet/leaflet.js"></script>
+<div class="app">
+  <form class="barra" id="buscador" role="search">
+    <input id="q" type="search" placeholder="Busca un pueblo o una dirección" aria-label="Buscar un lugar">
+    <button type="submit">Buscar</button>
+    <button type="button" id="deshacer">Deshacer punto</button>
+    <button type="button" id="borrar">Borrar contorno</button>
+    <button type="button" id="verCalles" aria-pressed="false" title="Cambia la foto aérea por el mapa de calles">Calles</button>
+    <button type="button" id="ampliar" aria-pressed="false" hidden title="Ocupa casi toda la pantalla para marcar con más comodidad (Esc para cerrar)">Ampliar</button>
+  </form>
+  <div id="mapa"></div>
+  <div class="estado" id="estado" role="status">Pincha en el mapa para marcar la parcela. Con 3 o más puntos se dibuja el contorno y se calculan las hectáreas.</div>
+</div>
+<script src="maplibre/maplibre-gl.js"></script>
+<script src="mapa-gestos.js"></script>
+<script src="mapa-base.js"></script>
 <script>
 (function () {
   var params = new URLSearchParams(location.search);
   var form = window.frameElement ? window.frameElement.closest("form") : null;
   var estado = document.getElementById("estado");
+  var TEXTO_INICIAL = "Pincha en el mapa para marcar la parcela. Con 3 o más puntos se dibuja el contorno y se calculan las hectáreas.";
 
   function campo(nombre) { return form ? form.querySelector('[name="' + nombre + '"]') : null; }
   function escribir(nombre, valor) {
@@ -45,17 +57,13 @@
 
   var lat0 = parseFloat(params.get("lat")), lon0 = parseFloat(params.get("lon"));
   var tieneCentro = isFinite(lat0) && isFinite(lon0);
-  var mapa = L.map("mapa", { zoomControl: true }).setView(tieneCentro ? [lat0, lon0] : [36.74, -3.65], tieneCentro ? 16 : 11);
-  var satelite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    { maxZoom: 19, attribution: "Imágenes © Esri, Maxar, Earthstar Geographics" });
-  var calles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    { maxZoom: 19, attribution: "© colaboradores de OpenStreetMap" });
-  satelite.addTo(mapa);
-  L.control.layers({ "Satélite": satelite, "Calles": calles }, null, { position: "topright" }).addTo(mapa);
+  var mapa = TilthBase.crear({
+    container: "mapa", center: tieneCentro ? [lon0, lat0] : [-3.65, 36.74], zoom: tieneCentro ? 16 : 11,
+    doubleClickZoom: false   // cada clic marca un punto; el doble clic no debe acercar
+  });
 
   var puntos = [];            // [[lat, lon], ...]
-  var marcadores = [];
-  var poligono = L.polygon([], { color: "#6cc24a", weight: 2, fillColor: "#6cc24a", fillOpacity: 0.25 }).addTo(mapa);
+  var marcadores = [], listo = false;
 
   function area(pts) {
     if (pts.length < 3) return 0;
@@ -71,11 +79,20 @@
   }
   function redondea(v, n) { return Math.round(v * Math.pow(10, n)) / Math.pow(10, n); }
 
+  // Contorno: con 3 o más puntos, el polígono; con 2, la línea entre ellos
+  function dibujaContorno() {
+    if (!listo) return;
+    var cs = puntos.map(function (p) { return [p[1], p[0]]; }), f = [];
+    if (cs.length >= 3) f.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [cs.concat([cs[0]])] } });
+    else if (cs.length === 2) f.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: cs } });
+    mapa.getSource("contorno").setData({ type: "FeatureCollection", features: f });
+  }
+
   function actualizar() {
-    poligono.setLatLngs(puntos.length >= 3 ? puntos : []);
+    dibujaContorno();
     if (!puntos.length) {
       escribir("lat", ""); escribir("lon", ""); escribir("polygon", "");
-      estado.textContent = "Pincha en el mapa para marcar la parcela. Con 3 o más puntos se dibuja el contorno y se calculan las hectáreas.";
+      estado.textContent = TEXTO_INICIAL;
       return;
     }
     var c = puntos.length >= 3 ? centro(puntos) : puntos[0];
@@ -85,7 +102,7 @@
       var ha = area(puntos);
       escribir("polygon", JSON.stringify(puntos.map(function (p) { return [redondea(p[0], 6), redondea(p[1], 6)]; })));
       escribir("area", String(redondea(ha, 2)));
-      estado.textContent = "Contorno de " + puntos.length + " puntos · " + redondea(ha, 2).toString().replace(".", ",") + " ha";
+      estado.textContent = "Contorno de " + puntos.length + " puntos · " + redondea(ha, 2).toString().replace(".", ",") + " ha. Arrastra los puntos para ajustarlo.";
     } else {
       escribir("polygon", "");
       estado.textContent = "Posición marcada. Añade al menos " + (3 - puntos.length) + " punto(s) más para dibujar el contorno.";
@@ -93,18 +110,26 @@
   }
 
   function dibujaMarcadores() {
-    marcadores.forEach(function (m) { mapa.removeLayer(m); });
+    marcadores.forEach(function (m) { m.remove(); });
     marcadores = puntos.map(function (p, i) {
-      var m = L.marker(p, { draggable: true, icon: L.divIcon({ className: "", html: '<div class="vertice"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(mapa);
-      m.on("drag", function (e) { puntos[i] = [e.latlng.lat, e.latlng.lng]; poligono.setLatLngs(puntos.length >= 3 ? puntos : []); });
+      var e = document.createElement("div");
+      e.className = "vertice";
+      e.addEventListener("click", function (ev) { ev.stopPropagation(); });   // tocar un punto no añade otro
+      var m = new maplibregl.Marker({ element: e, draggable: true }).setLngLat([p[1], p[0]]).addTo(mapa);
+      m.on("drag", function () { var q = m.getLngLat(); puntos[i] = [q.lat, q.lng]; dibujaContorno(); });
       m.on("dragend", actualizar);
       return m;
     });
   }
 
-  mapa.on("click", function (e) { puntos.push([e.latlng.lat, e.latlng.lng]); dibujaMarcadores(); actualizar(); });
+  mapa.on("click", function (e) { puntos.push([e.lngLat.lat, e.lngLat.lng]); dibujaMarcadores(); actualizar(); });
   document.getElementById("deshacer").addEventListener("click", function () { puntos.pop(); dibujaMarcadores(); actualizar(); });
   document.getElementById("borrar").addEventListener("click", function () { puntos = []; dibujaMarcadores(); actualizar(); });
+  document.getElementById("verCalles").addEventListener("click", function () {
+    var on = this.getAttribute("aria-pressed") !== "true";
+    this.setAttribute("aria-pressed", on ? "true" : "false");
+    TilthBase.calles(mapa, on);
+  });
 
   document.getElementById("buscador").addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -115,20 +140,72 @@
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (!res.length) { estado.textContent = "No se encontró ese lugar."; return; }
-        mapa.setView([parseFloat(res[0].lat), parseFloat(res[0].lon)], 16);
+        mapa.flyTo({ center: [parseFloat(res[0].lon), parseFloat(res[0].lat)], zoom: 16, essential: true });
         estado.textContent = res[0].display_name;
       })
       .catch(function () { estado.textContent = "No se pudo buscar ahora mismo."; });
   });
 
-  // Estado inicial: contorno guardado, o solo la posición.
+  // ---- Ampliar: el marco del formulario ocupa casi toda la pantalla (la clase está en campo.css) -------------
+  var marco = window.frameElement ? window.frameElement.parentElement : null, ampliado = false, estiloMarco = null;
+  var botonAmpliar = document.getElementById("ampliar");
+  var MARGEN = 12;
+  // Si algún contenedor de la página (con transform, filter…) atrapa el position:fixed, el marco saldría del tamaño de
+  // ese contenedor y no de la ventana. Se mide dónde ha caído y se compensa, para que ocupe siempre la ventana.
+  function encajar() {
+    if (!marco || !ampliado) return;
+    var pw = window.parent, r;
+    marco.style.setProperty("width", (pw.innerWidth - 2 * MARGEN) + "px", "important");
+    marco.style.setProperty("height", (pw.innerHeight - 2 * MARGEN) + "px", "important");
+    marco.style.setProperty("left", MARGEN + "px", "important");
+    marco.style.setProperty("top", MARGEN + "px", "important");
+    r = marco.getBoundingClientRect();
+    marco.style.setProperty("left", (MARGEN - (r.left - MARGEN)) + "px", "important");
+    marco.style.setProperty("top", (MARGEN - (r.top - MARGEN)) + "px", "important");
+    mapa.resize();
+  }
+  function ampliar(on) {
+    if (!marco || on === ampliado) return;
+    ampliado = on;
+    var pw = window.parent;
+    if (on) estiloMarco = marco.getAttribute("style");
+    try { pw.document.documentElement.classList.toggle("mapa-ampliado-abierto", on); } catch (e) { /* otro dominio: no pasa */ }
+    marco.classList.toggle("mapa-ampliado", on);
+    if (on) { encajar(); pw.addEventListener("resize", encajar); }
+    else {
+      pw.removeEventListener("resize", encajar);
+      if (estiloMarco === null) marco.removeAttribute("style"); else marco.setAttribute("style", estiloMarco);
+    }
+    botonAmpliar.textContent = on ? "Cerrar" : "Ampliar";
+    botonAmpliar.setAttribute("aria-pressed", on ? "true" : "false");
+    setTimeout(function () { mapa.resize(); }, 60);
+  }
+  if (marco) {
+    botonAmpliar.hidden = false;
+    botonAmpliar.addEventListener("click", function () { ampliar(!ampliado); });
+    var esc = function (e) { if (e.key === "Escape") ampliar(false); };
+    document.addEventListener("keydown", esc);
+    try { window.parent.document.addEventListener("keydown", esc); } catch (e) { /* nada */ }
+  }
+
+  // ---- Capas y estado inicial ---------------------------------------------------------------------------
+  mapa.on("load", function () {
+    mapa.addSource("contorno", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    mapa.addLayer({ id: "contorno-relleno", type: "fill", source: "contorno", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#6cc24a", "fill-opacity": 0.28 } }, TilthBase.antesDeNombres);
+    mapa.addLayer({ id: "contorno-borde", type: "line", source: "contorno", layout: { "line-join": "round" }, paint: { "line-color": "#6cc24a", "line-width": 2.5 } }, TilthBase.antesDeNombres);
+    listo = true;
+    dibujaContorno();
+  });
+
+  // Contorno guardado, o solo la posición
   try {
     var guardado = JSON.parse(params.get("poly") || "null");
     if (Array.isArray(guardado) && guardado.length >= 3) {
       puntos = guardado;
       dibujaMarcadores();
-      poligono.setLatLngs(puntos);
-      mapa.fitBounds(poligono.getBounds(), { maxZoom: 17, padding: [20, 20] });
+      var b = new maplibregl.LngLatBounds();
+      puntos.forEach(function (p) { b.extend([p[1], p[0]]); });
+      mapa.fitBounds(b, { maxZoom: 17, padding: 40, duration: 0 });
       estado.textContent = "Contorno de " + puntos.length + " puntos · " + redondea(area(puntos), 2).toString().replace(".", ",") + " ha. Arrastra los puntos para ajustarlo.";
     } else if (tieneCentro) {
       puntos = [[lat0, lon0]];
@@ -136,7 +213,7 @@
       estado.textContent = "Posición guardada. Pincha para añadir puntos y dibujar el contorno.";
     }
   } catch (e) { /* contorno guardado no válido: se ignora */ }
-  setTimeout(function () { mapa.invalidateSize(); }, 150);
+  setTimeout(function () { mapa.resize(); }, 150);
 })();
 </script>
 </body>

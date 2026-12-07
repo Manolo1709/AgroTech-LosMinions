@@ -233,6 +233,7 @@ def get_photo(parcel_id: int, format: Literal["json", "image"] | None = None,
         return {"jpeg": b64encode(picture.jpeg).decode("ascii")}
     stored = (picture.jpeg, "image/jpeg") if picture is not None else fotos.leer(parcel_id)
     if stored is None:
-        stored = (fotos.ilustracion(parcel.crop, parcel.name), "image/svg+xml")
+        stock = fotos.leer_cultivo(parcel.crop)
+        stored = (stock, "image/jpeg") if stock else (fotos.ilustracion(parcel.crop, parcel.name), "image/svg+xml")
     return Response(stored[0], media_type=stored[1],
                     headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})

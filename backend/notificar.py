@@ -1,12 +1,9 @@
 # AgroTech - Monitorización de parcelas
 # Copyright (C) 2026 Los Minions
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Envío de avisos nuevos a Telegram (opcional).
+"""Envia avisos nuevos a Telegram si esta configurado."""
 
-Sin AGRO_TELEGRAM_TOKEN y AGRO_TELEGRAM_CHAT no hace nada. El envío va en un hilo aparte y un fallo
-de red nunca afecta a quien registra la lectura.
-"""
-
+import re
 import threading
 from typing import Callable, Iterable, Optional
 
@@ -36,14 +33,16 @@ def _enviar(textos: list[str], post: Optional[Callable] = None) -> None:
             pass  # sin red o Telegram caído: el aviso sigue estando en la app
 
 
-def avisar(alertas: Iterable[Alert], sensores: dict[str, Sensor], post: Optional[Callable] = None, esperar: bool = False) -> None:
-    """Manda a Telegram los avisos nuevos. `esperar` solo lo usan los tests."""
+EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def email_valido(texto_: str) -> bool:
+    return bool(EMAIL.fullmatch(texto_)) and len(texto_) <= 120
+
+
+def avisar(alertas: Iterable[Alert], sensores: dict[str, Sensor]) -> None:
     if not activo():
         return
-    textos = [mensaje(a, sensores.get(a.sensor_id)) for a in alertas]
-    if not textos:
-        return
-    hilo = threading.Thread(target=_enviar, args=(textos, post), daemon=True)
-    hilo.start()
-    if esperar:
-        hilo.join()
+    textos = [mensaje(alerta, sensores.get(alerta.sensor_id)) for alerta in alertas]
+    if textos:
+        threading.Thread(target=_enviar, args=(textos,), daemon=True).start()

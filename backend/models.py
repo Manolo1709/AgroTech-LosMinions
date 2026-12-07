@@ -6,7 +6,7 @@
 from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Column, Index, LargeBinary, UniqueConstraint
+from sqlalchemy import Column, Index, LargeBinary, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -25,6 +25,7 @@ class User(SQLModel, table=True):
     email: str = ""
     avisos_email: bool = False
     email_enabled_at: Optional[datetime] = None
+    email_google: str = ""  # cuenta de Google con la que puede entrar; solo la pone el administrador
 
 
 class RevokedSession(SQLModel, table=True):
@@ -150,6 +151,76 @@ class SensorData(SQLModel, table=True):
     timestamp: datetime = Field(default_factory=utcnow, index=True)
     value: float
     raw: Optional[str] = None  # JSON original recibido, opcional
+
+
+class WeatherFetch(SQLModel, table=True):
+    """Respuesta original de una fuente meteorológica, conservada para auditoría."""
+
+    __tablename__ = "weather_fetches"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    source: str = Field(index=True)  # tilth_dashboard | open_meteo | ifapa_ria
+    endpoint: str
+    request_params: str = Field(sa_column=Column(Text, nullable=False))
+    requested_at: datetime = Field(default_factory=utcnow, index=True)
+    status_code: Optional[int] = None
+    content_type: str = ""
+    response_body: str = Field(sa_column=Column(Text, nullable=False))
+    response_sha256: str = Field(index=True)
+    scope: str = ""  # coordenadas o código de estación
+    error: Optional[str] = None
+
+
+class WeatherObservation(SQLModel, table=True):
+    """Dato meteorológico o de sensor normalizado con origen y resolución."""
+
+    __tablename__ = "weather_observations"
+    __table_args__ = (Index("ix_weather_obs_source_point_time", "source", "point_id", "valid_from"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    observation_key: str = Field(unique=True, index=True)
+    fetch_id: int = Field(foreign_key="weather_fetches.id", index=True)
+    source: str = Field(index=True)
+    point_id: str = Field(index=True)  # coordenadas Open-Meteo o provincia/estación IFAPA
+    parcel_id: Optional[int] = Field(default=None, index=True)
+    variable: str = Field(index=True)  # nombre normalizado
+    source_variable: str
+    value: float
+    unit: str
+    source_unit: str
+    valid_from: datetime = Field(index=True)
+    valid_to: Optional[datetime] = None
+    local_date: Optional[str] = None
+    resolution_seconds: int
+    data_kind: str  # observation | forecast | reanalysis
+    measurement_kind: str  # measured | modelled | provider_calculated
+    issued_at: Optional[datetime] = Field(default=None, index=True)
+
+
+class RiaStation(SQLModel, table=True):
+    """Estación RIA que se usa para la selección automática por proximidad."""
+
+    __tablename__ = "ria_stations"
+
+    id: str = Field(primary_key=True)  # provincia:estación
+    province_code: str
+    station_code: str
+    name: str = ""
+    latitude: float
+    longitude: float
+    active: bool = True
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class ParcelRiaStation(SQLModel, table=True):
+    """Estación RIA activa más cercana, asignada automáticamente a una parcela."""
+
+    __tablename__ = "parcel_ria_stations"
+
+    parcel_id: int = Field(foreign_key="parcels.id", primary_key=True)
+    station_id: str = Field(foreign_key="ria_stations.id", index=True)
+    distance_km: float
+    assigned_at: datetime = Field(default_factory=utcnow)
 
 
 class Alert(SQLModel, table=True):
