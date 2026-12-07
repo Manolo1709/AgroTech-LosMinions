@@ -6,15 +6,15 @@
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
-from backend import config, historial, limite, mapa, programados, riego, services, tiempo
+from backend import config, gemelo, historial, limite, mapa, programados, riego, services, tiempo
 from backend.access import require_parcel, visible_parcels
-from backend.mantenimiento import parcel_to_out
-from backend.api.deps import M2MPrincipal, current_user, dashboard_access, m2m_only, reader, writer
+from backend.mantenimiento import parcel_to_out, polygon_of
+from backend.api.deps import M2MPrincipal, admin_only, current_user, dashboard_access, m2m_only, reader, writer
 from backend.db import get_session
 from backend.live import broadcaster
 from backend.models import Alert, AlertSeen, Parcel, ScheduledIrrigation, Sensor, User
@@ -249,6 +249,72 @@ def parcel_sensors(parcel_id: int, session: Session = Depends(get_session), user
         raise HTTPException(404, "Parcela no encontrada")
     require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     return session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id).order_by(Sensor.id)).all()
+
+
+def _zona_gemelo(session: Session, user, parcel_id: int):
+    parcel = session.get(Parcel, parcel_id)
+    if parcel is None:
+        raise HTTPException(404, "Parcela no encontrada")
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
+    contorno = gemelo.contorno_de(polygon_of(parcel), parcel.lat, parcel.lon)
+    if contorno is None:
+        raise HTTPException(409, "La parcela no tiene posición en el mapa")
+    return parcel, contorno
+
+
+@router.get("/parcels/{parcel_id}/gemelo", tags=["gemelo"])
+def parcel_gemelo(parcel_id: int, session: Session = Depends(get_session), user=Depends(reader)):
+    """Relieve real, contorno, sensores y copas de los árboles de la parcela, en metros locales."""
+    parcel, contorno = _zona_gemelo(session, user, parcel_id)
+    sensores = session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id)).all()
+    puestos = {s.id: (s.lat, s.lon) for s in sensores if s.lat is not None and s.lon is not None}
+    try:
+        return gemelo.escena(contorno, parcel.crop, puestos)
+    except gemelo.ServicioIGN as e:
+        raise HTTPException(502, str(e))
+
+
+class PosicionSensor(BaseModel):
+    x: float = Field(..., description="Metros hacia el este desde el centro de la parcela")
+    z: float = Field(..., description="Metros hacia el sur desde el centro de la parcela")
+
+
+@router.put("/parcels/{parcel_id}/gemelo/sensores/{sensor_id}", tags=["gemelo"])
+def colocar_sensor(
+    parcel_id: int,
+    sensor_id: str,
+    body: PosicionSensor,
+    session: Session = Depends(get_session),
+    user=Depends(admin_only),
+):
+    """Guarda dónde está un sensor dentro de la finca, a partir del punto que se marca en el gemelo."""
+    _, contorno = _zona_gemelo(session, user, parcel_id)
+    sensor = session.get(Sensor, sensor_id)
+    if sensor is None or sensor.parcel_id != parcel_id:
+        raise HTTPException(404, "Sensor no encontrado en esta parcela")
+    zona = gemelo.Zona(contorno)
+    if not zona.dentro(body.x, body.z):
+        raise HTTPException(422, "Coloca el sensor dentro del contorno de la parcela")
+    sensor.lat, sensor.lon = zona.latlon(body.x, body.z)
+    session.add(sensor)
+    session.commit()
+    return {"id": sensor.id, "lat": sensor.lat, "lon": sensor.lon, "posicion": zona.posicion(sensor.lat, sensor.lon)}
+
+
+@router.get("/parcels/{parcel_id}/gemelo/ortofoto", tags=["gemelo"])
+def parcel_gemelo_ortofoto(
+    parcel_id: int,
+    ancho: int = Query(gemelo.TEXTURA_PX, ge=256, le=gemelo.TEXTURA_PX),
+    session: Session = Depends(get_session),
+    user=Depends(reader),
+):
+    """Foto aérea (PNOA) de toda la zona del gemelo, la textura del terreno."""
+    _, contorno = _zona_gemelo(session, user, parcel_id)
+    try:
+        jpeg = gemelo.ortofoto_jpeg(gemelo.Zona(contorno), ancho)
+    except gemelo.ServicioIGN as e:
+        raise HTTPException(502, str(e))
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.get("/parcels/{parcel_id}/irrigation", response_model=riego.RiegoOut, tags=["riego"])

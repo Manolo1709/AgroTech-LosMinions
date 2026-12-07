@@ -203,6 +203,16 @@ def _cuenta_movil() -> rx.Component:
     )
 
 
+def esq(alto: str, ancho: str = "100%", radio: str = "", margen: str = "") -> rx.Component:
+    """Un bloque gris con un brillo que pasa: el hueco de algo que aún se está cargando."""
+    estilo = {"height": alto, "width": ancho}
+    if radio:
+        estilo["border_radius"] = radio
+    if margen:
+        estilo["margin_top"] = margen
+    return rx.el.div(class_name="esq", style=estilo, aria_hidden="true")
+
+
 def pagina(actual: str, *contenido, refresco: bool = True, pantalla_completa: bool = False) -> rx.Component:
     """Página con la estructura de la app. `actual` marca la sección en la navegación.
     Con `pantalla_completa` el contenido ocupa todo el hueco, sin márgenes (el mapa)."""
@@ -231,4 +241,4 @@ def pagina(actual: str, *contenido, refresco: bool = True, pantalla_completa: bo
 
 
 __all__ = ["COLOR", "FONT", "RADIUS", "boton_primario", "boton_secundario", "tarjeta", "pagina", "icono",
-           "etiqueta_estado", "enlace", "cabecera_pagina", "vivo"]
+           "etiqueta_estado", "enlace", "cabecera_pagina", "vivo", "esq"]

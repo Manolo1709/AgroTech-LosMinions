@@ -573,11 +573,27 @@ def _tarjeta_parcela(p: datos.TarjetaParcela) -> rx.Component:
     )
 
 
+def _esqueleto_tablero() -> rx.Component:
+    """El tablero mientras llegan las parcelas: la tarjeta grande, el resumen y tres fincas."""
+    return rx.el.div(
+        ui.esq("clamp(300px, 36vw, 380px)", radio="24px"),
+        rx.el.div(*[ui.esq("84px", radio="16px") for _ in range(3)], class_name="ficha-rejilla", style={"margin_top": "16px"}),
+        rx.el.div(*[ui.esq("17rem", radio="20px") for _ in range(3)], class_name="parcelas", style={"margin_top": "24px"}),
+        class_name="cargando-pag",
+        role="status",
+        aria_busy="true",
+        aria_label="Cargando tus parcelas",
+    )
+
+
 def tablero() -> rx.Component:
     return ui.pagina(
         "inicio",
         ui.cabecera_pagina("Tus parcelas", Panel.hoy),
         rx.cond(
+            Panel.cargando,
+            _esqueleto_tablero(),
+            rx.cond(
             Panel.hay_parcelas,
             rx.fragment(
                 _destacada(),
@@ -611,6 +627,7 @@ def tablero() -> rx.Component:
                     enlace_entrar(rx.el.span(ui.icono("entrar"), "Entrar", class_name="btn btn-lleno"), siguiente="/"),
                     class_name="vacio",
                 ),
+            ),
             ),
         ),
     )

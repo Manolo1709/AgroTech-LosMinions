@@ -26,6 +26,8 @@ class Panel(rx.State):
     n_vigilar: int = 0
     n_alerta: int = 0
     actualizado: str = ""
+    # Hasta que llegan los primeros datos se enseña un esqueleto, no una pantalla vacía
+    cargando: bool = True
     # "todas" o el id de una parcela
     seleccion: str = "todas"
     # Buscador y filtro por zona ("todas" = sin filtrar)
@@ -133,6 +135,7 @@ class Panel(rx.State):
         self.n_vigilar = t["n_vigilar"]
         self.n_alerta = t["n_alerta"]
         self.actualizado = datetime.now().strftime("%H:%M:%S")
+        self.cargando = False
 
     @rx.event
     def cargar(self):
