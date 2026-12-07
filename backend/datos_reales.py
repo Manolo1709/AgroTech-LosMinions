@@ -52,13 +52,30 @@ def id_sensor(pid: int, tipo: str) -> str:
     return f"r{pid}{SENSORES[tipo][0]}"
 
 
-def _parcelas_demo(session: Session) -> set[int]:
+def _parcelas_demo(session: Session) -> dict[int, Parcel]:
     holding = org.find_default_holding(session)
     if holding is None:
-        return set()
-    return {pid for pid, nombre, *_ in PARCELAS
-            if (parcela := session.get(Parcel, pid)) is not None
-            and parcela.holding_id == holding.id and parcela.name == nombre}
+        return {}
+    parcelas = {}
+    for pid, nombre, _ha, _lat, _lon, zona, *_ in PARCELAS:
+        parcela = session.get(Parcel, pid)
+        if parcela is None or parcela.holding_id != holding.id:
+            continue
+        # Identifica tambien las parcelas de ejemplo creadas antes de tener el marcador.
+        if parcela.open_meteo_example or (parcela.name == nombre and parcela.location == _ubicacion(zona)):
+            parcelas[pid] = parcela
+    return parcelas
+
+
+def _ubicacion(zona: str) -> str:
+    return f"Datos reales de ejemplo · {zona}"
+
+
+def _sensor_ejemplo(session: Session, pid: int, tipo: str) -> Optional[Sensor]:
+    sensor = session.get(Sensor, id_sensor(pid, tipo))
+    if sensor is not None and sensor.parcel_id == pid and sensor.type == tipo and ETIQUETA in sensor.description:
+        return sensor
+    return None
 
 
 def crear(session: Session) -> None:
@@ -71,15 +88,21 @@ def crear(session: Session) -> None:
         if session.get(Parcel, pid) is None:
             session.add(
                 Parcel(
-                    id=pid, holding_id=holding.id, name=nombre, location=f"Datos reales de ejemplo · {zona}", zone=zona, area_ha=ha,
+                    id=pid, holding_id=holding.id, name=nombre, location=_ubicacion(zona), zone=zona, area_ha=ha, open_meteo_example=True,
                     lat=lat, lon=lon, polygon=json.dumps(rectangulo(lat, lon, ha)),
                     crop=cultivo, soil_type=suelo, kc=kc_de(cultivo), indoor_cover=invernadero,
                 )
             )
-    session.commit()
-    for pid in _parcelas_demo(session):
-        parcela = session.get(Parcel, pid)
-        poligono = json.loads(parcela.polygon)
+    session.flush()
+    demo = _parcelas_demo(session)
+    for pid, _nombre, ha, lat, lon, *_ in PARCELAS:
+        parcela = demo.get(pid)
+        if parcela is None:
+            continue
+        if not parcela.open_meteo_example:
+            parcela.open_meteo_example = True
+            session.add(parcela)
+        poligono = json.loads(parcela.polygon) if parcela.polygon else rectangulo(lat, lon, ha)
         for tipo in SENSORES:
             sid = id_sensor(pid, tipo)
             if session.get(Sensor, sid) is not None:
@@ -136,8 +159,8 @@ def actualizar(session: Session, bajar: Optional[Descarga] = None, ahora: Option
         except Exception:
             continue
         for tipo, (_p, variable, factor) in SENSORES.items():
-            sensor = session.get(Sensor, id_sensor(pid, tipo))
-            if sensor is None or sensor.parcel_id != pid:
+            sensor = _sensor_ejemplo(session, pid, tipo)
+            if sensor is None:
                 continue
             ultima = _ultima(session, sensor.id)
             for t, v in zip(tiempos, horas.get(variable, [])):
@@ -151,7 +174,8 @@ def actualizar(session: Session, bajar: Optional[Descarga] = None, ahora: Option
 
 def estado(session: Session) -> dict:
     existentes = _parcelas_demo(session)
-    sids = [id_sensor(pid, t) for pid in existentes for t in SENSORES]
+    sids = [sensor.id for pid in existentes for tipo in SENSORES
+            if (sensor := _sensor_ejemplo(session, pid, tipo)) is not None]
     lecturas = session.exec(select(func.count(SensorData.id)).where(SensorData.sensor_id.in_(sids))).one() if sids else 0
     ultima = session.exec(select(func.max(SensorData.timestamp)).where(SensorData.sensor_id.in_(sids))).one() if sids else None
     return {
@@ -176,8 +200,6 @@ def borrar(session: Session) -> int:
 
 def _vuelta() -> int:
     with Session(db.engine) as session:
-        if not _parcelas_demo(session):
-            return 0
         return actualizar(session)
 
 

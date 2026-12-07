@@ -185,6 +185,13 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
                                 else "Toca las esquinas de la parcela en orden. Puedes acercar el mapa.",
                                 style = MaterialTheme.typography.bodyMedium, color = InkMuted)
                             BasemapPicker(basemap) { basemap = it }
+                            MapPlaceSearch(online && map != null) { point ->
+                                val camera = org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(point, 16.0)
+                                map?.let {
+                                    if (android.animation.ValueAnimator.areAnimatorsEnabled()) it.animateCamera(camera, 600)
+                                    else it.moveCamera(camera)
+                                }
+                            }
                         }
                         Box(Modifier.fillMaxWidth().weight(1f).background(FieldLine)) {
                             AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())

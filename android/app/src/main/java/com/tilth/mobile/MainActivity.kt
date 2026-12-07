@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         else -> LoginScreen(
-                            store.server, busy, message, loginCooldown, ::signIn,
+                            store.server, busy, message, loginCooldown, ::signIn, ::signInGoogle,
                             if (BuildConfig.DEBUG) ::openDemo else null,
                         )
                     }
@@ -220,7 +220,30 @@ class MainActivity : ComponentActivity() {
             return@launchAction
         }
         if (loginCooldown?.server == server) loginCooldown = null
-        val session = Login(server, username.trim(), response.getString("access_token"), response.getString("role"))
+        finishSignIn(server, username.trim(), response)
+    }
+
+    private fun signInGoogle(address: String, credential: String, register: Boolean) = launchAction {
+        val server = serverAddress(address)
+        require(server.startsWith("https://"))
+        if (loginCooldown?.let { it.server == server && it.remainingSeconds() > 0 } == true) return@launchAction
+        val response = try {
+            val path = if (register) "/auth/google/registro" else "/auth/google"
+            TilthApi(server).request(path, "POST", JSONObject().put("credential", credential)) as JSONObject
+        } catch (error: ApiError) {
+            if (error.status != 429) throw error
+            loginCooldown = LoginCooldown(server, SystemClock.elapsedRealtime() + (error.retryAfterSeconds ?: 30L) * 1000)
+            return@launchAction
+        }
+        val payload = response.getString("access_token").split('.')[1]
+        val username = JSONObject(android.util.Base64.decode(payload, android.util.Base64.URL_SAFE).toString(Charsets.UTF_8))
+            .getString("sub")
+        loginCooldown = null
+        finishSignIn(server, username, response)
+    }
+
+    private suspend fun finishSignIn(server: String, username: String, response: JSONObject) {
+        val session = Login(server, username, response.getString("access_token"), response.getString("role"))
         if (session.role in listOf("simulator", "device")) throw IllegalArgumentException("Usa una cuenta personal de Tilth.")
         store.clear()
         store.saveLogin(session)
@@ -237,6 +260,14 @@ class MainActivity : ComponentActivity() {
             val api = TilthApi(session.server, session.token)
             if (token != null) runCatching { api.request("/push-devices", "DELETE", JSONObject().put("token", token)) }
             runCatching { api.request("/auth/logout", "POST") }
+            try {
+                androidx.credentials.CredentialManager.create(this@MainActivity)
+                    .clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: androidx.credentials.exceptions.ClearCredentialException) {
+                // A credential provider may not be installed.
+            }
             if (firebaseReady(this@MainActivity)) FirebaseMessaging.getInstance().deleteToken()
         }
     }

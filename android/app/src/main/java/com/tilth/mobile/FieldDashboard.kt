@@ -100,7 +100,7 @@ internal fun DashboardScreen(
     val back = {
         page = when (page) {
             "manage-edit", "manage-create" -> "management"
-            "edit", "limits", "link", "access", "history", "weather", "journal", "chart", "water", "treatments", "export", "twin" -> "detail"
+            "edit", "limits", "link", "access", "history", "weather", "journal", "chart", "water", "treatments", "export", "twin", "admin-parcel" -> "detail"
             "watering-response" -> wateringReturn
             "visit" -> "visits"
             else -> "main"
@@ -390,6 +390,11 @@ internal fun DashboardScreen(
                                         shownPage == "water" -> ParcelWaterSummary(api, parcel, offline, dashboard?.string("generated_at").orEmpty())
                                         shownPage == "treatments" -> FieldAgenda(api, listOf(parcel), offline, busy, canWrite || demo,
                                             dashboard?.string("generated_at").orEmpty(), submit, openParcel, message, id)
+                                        shownPage == "admin-parcel" && api != null && isAdmin ->
+                                            ManageParcelSensors(api, parcel, !offline && !busy, submit) {
+                                                selected = null
+                                                page = "management"
+                                            }
                                         shownPage == "detail" -> {
                                             FieldReveal(70) { PanelHeading(parcel.string("name")) }
                                             ParcelPhoto(api, parcel, photoMotion(Modifier.fillMaxWidth().height(215.dp), id).clip(FieldShape))
@@ -419,6 +424,8 @@ internal fun DashboardScreen(
                                                 )
                                             }
                                             if (api != null && canEditParcel) BigButton("Editar parcela", !offline && !busy) { page = "edit" }
+                                            if (api != null && isAdmin) FieldAction(onClick = { page = "admin-parcel" },
+                                                enabled = !offline && !busy) { Text("Administrar sensores y parcela") }
                                             if (canLinkSensors) FieldAction(onClick = { page = "link" },
                                                 enabled = !offline && !busy) { Text("Vincular sensor") }
                                             if (isAdmin && !sharedServer) FieldAction(onClick = { page = "access" }, enabled = !offline && !busy) {
@@ -472,10 +479,10 @@ private fun HomeSection(
         val siteFilter = site?.let(::placeKey)?.takeIf { key -> zones.any { placeKey(it) == key } }
         if (zones.isNotEmpty()) ParcelChoice("Filtrar por zona o localidad", siteFilter.orEmpty(),
             zones.map { placeKey(it) to it }, "Todos los sitios", { site = it.ifBlank { null } })
-        val term = normalized(query.trim())
+        val term = parcelSearchKey(query)
         val searched = parcels.filter { parcel ->
             (siteFilter == null || siteFilter == placeKey(parcelSite(parcel))) &&
-                listOf(parcel.string("name"), cropName(parcel.string("crop"))).any { normalized(it).contains(term) }
+                listOf(parcel.string("name"), cropName(parcel.string("crop"))).any { parcelSearchKey(it).contains(term) }
         }
         val counts = searched.groupingBy { parcelStatus(it, alerts).first }.eachCount()
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -533,7 +540,8 @@ private fun HighlightedParcel(
     val metric = if (reading != null && value != null && value.isFinite() && !reading.optBoolean("stale"))
         "${displayNumber(value)} ${reading.string("unit")} · ${sensorLabel(reading.string("type")).lowercase()}"
         else null
-    val details = listOfNotNull(metric, parcelArea(parcel)).joinToString(" · ")
+    val details = listOfNotNull(parcel.string("crop").takeIf(String::isNotBlank)?.let(::cropName),
+        metric, parcelArea(parcel)).joinToString(" · ")
     Surface(onClick = open, modifier = Modifier.fillMaxWidth(), shape = FieldShape,
         color = Forest, contentColor = Color.White) {
         Box {
@@ -573,15 +581,12 @@ internal fun ParcelRow(parcel: JSONObject, state: Pair<Int, String>? = null, pho
 
 @Composable
 internal fun ParcelMetadata(parcel: JSONObject) {
-    val info = listOfNotNull(parcel.string("location").ifBlank { null }, parcelArea(parcel)).joinToString(" · ")
+    val info = listOfNotNull(parcel.string("location").ifBlank { null },
+        parcel.string("crop").takeIf(String::isNotBlank)?.let(::cropName), parcelArea(parcel)).joinToString(" · ")
     if (info.isNotBlank()) Text(info, color = InkMuted, style = MaterialTheme.typography.bodySmall)
 }
 
 private fun parcelSite(parcel: JSONObject): String = parcel.string("zone").ifBlank { parcel.string("location") }
-
-private fun normalized(value: String): String =
-    java.text.Normalizer.normalize(value.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
-        .filterNot { Character.getType(it) == Character.NON_SPACING_MARK.toInt() }
 
 internal fun parcelArea(parcel: JSONObject): String? =
     parcel.optDouble("area_ha").takeIf { it.isFinite() && it > 0 }?.let(::areaLabel)
