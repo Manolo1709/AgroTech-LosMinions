@@ -106,4 +106,8 @@ porque frontend y API comparten proceso y base de datos. Para cada parcela con
 meteorología completa se prefiere la previsión Open-Meteo del día actual; si falta,
 se usa el reanálisis reciente disponible. El horizonte y la fuente se devuelven junto
 a cada predicción. Como no hay sensor de humedad del suelo real, el backend pasa
-55 % sintético como estado actual y la interfaz lo señala expresamente.
+55 % sintético como estado actual y la interfaz lo señala expresamente. Si no hay
+una jornada meteorológica completa, las variables meteorológicas ausentes se pasan
+como `NaN` al pipeline, que las imputa usando las medianas aprendidas al entrenar;
+la interfaz etiqueta ese caso como "clima de referencia del entrenamiento" y no
+muestra un estado de error de Open-Meteo.
