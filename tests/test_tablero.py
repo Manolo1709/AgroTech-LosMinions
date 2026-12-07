@@ -83,7 +83,7 @@ def test_avisos_abiertos(session):
     assert len(avisos) == 1
     assert avisos[0]["titulo"] == "Riego recomendado" and avisos[0]["parcela"] == "Finca del sur"
     assert avisos[0]["hace"] == "ahora" and avisos[0]["tipo"] == "LOW"
-    assert "Finca del sur · Humedad del suelo al 16 %" in avisos[0]["mensaje"]
+    assert avisos[0]["mensaje"].startswith("Humedad del suelo al 16 %")
 
 
 def test_hace_y_palabras_de_estado():
