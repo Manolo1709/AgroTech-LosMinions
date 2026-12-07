@@ -46,8 +46,10 @@ WCS = "https://servicios.idee.es/wcs-inspire/mdt"
 
 PX_COPAS = 0.25  # m/píxel de la foto con la que se buscan los árboles
 LADO_COPAS_MAX = 2400  # píxeles de lado como máximo en esa foto
-RADIO_MIN_M, RADIO_MAX_M = 1.2, 3.5
-UMBRAL_RELATIVO = 0.25  # fracción del percentil 99 de la puntuación dentro de la finca
+RADIO_MIN_M, RADIO_MAX_M = 0.8, 3.5
+UMBRAL_RELATIVO = 0.15  # fracción del percentil 99 de la puntuación dentro de la finca
+PESO_BASE = 0.2  # peso de una mancha oscura sin nada de verde frente a una bien verde
+VERDOR_SUELO = -0.03  # por debajo (suelo pardo, sombras azuladas) no hay copa
 VERDOR_MIN, VERDOR_TOPE = 0.01, 0.05  # el verdor cuenta de 0 a 1 entre estos dos valores: un olivo apagado pesa casi como un aguacate vivo
 MAX_COPAS = 6000
 TEXTURA_PX = 4096
@@ -264,11 +266,13 @@ def puntuacion(img: np.ndarray, px: float = PX_COPAS):
     resp = np.stack([(s * s) * ndi.gaussian_laplace(lum, s) for s in ((rad / px) / np.sqrt(2) for rad in radios)])
     mejor = np.argmax(resp, axis=0)
     manchas = np.maximum(0, np.take_along_axis(resp, mejor[None], 0)[0])
-    punt = ndi.gaussian_filter(manchas * np.clip((verdor - VERDOR_MIN) / (VERDOR_TOPE - VERDOR_MIN), 0, 1), 0.6 / px)
+    # el verdor pesa, pero una mancha oscura poco verde (olivo apagado, árbol joven) no se descarta del todo
+    peso = PESO_BASE + (1 - PESO_BASE) * np.clip((verdor - VERDOR_MIN) / (VERDOR_TOPE - VERDOR_MIN), 0, 1)
+    punt = ndi.gaussian_filter(manchas * peso * (verdor > VERDOR_SUELO), 0.6 / px)
     return punt, radios[mejor]
 
 
-def detectar_copas(img: np.ndarray, mascara: np.ndarray, px: float = PX_COPAS, separacion_m: float = 3.0):
+def detectar_copas(img: np.ndarray, mascara: np.ndarray, px: float = PX_COPAS, separacion_m: float = 3.0, sensibilidad: float = 1.0):
     """``[(fila, columna, confianza 0-1, radio m), ...]`` de las copas dentro de ``mascara``, de más a menos seguras."""
     punt, radio = puntuacion(img, px)
     punt = np.where(mascara, punt, 0)
@@ -279,7 +283,7 @@ def detectar_copas(img: np.ndarray, mascara: np.ndarray, px: float = PX_COPAS, s
     if ref <= 0:
         return []
     tam = max(3, int(round(separacion_m / px)) | 1)
-    picos = (punt == ndi.maximum_filter(punt, size=tam, mode="constant")) & (punt > UMBRAL_RELATIVO * ref)
+    picos = (punt == ndi.maximum_filter(punt, size=tam, mode="constant")) & (punt > UMBRAL_RELATIVO / sensibilidad * ref)
     filas, cols = np.nonzero(picos)
     conf = np.clip(punt[filas, cols] / ref, 0, 1)
     orden = np.argsort(-conf)[:MAX_COPAS]
@@ -357,7 +361,7 @@ def ortofoto_jpeg(zona: Zona, ancho: int = TEXTURA_PX, calidad: int = 86) -> byt
     return _en_cache("orto-" + _clave(*zona.caja, ancho), "jpg", hacer)
 
 
-def _copas(zona: Zona, separacion_m: float):
+def _copas(zona: Zona, separacion_m: float, sensibilidad: float = 1.0):
     """Copas dentro del contorno, en metros locales: ``[[x, z, radio, confianza], ...]``."""
     margen = 5.0
     x0, y0, x1, y1 = zona.e.min() - margen, zona.n.min() - margen, zona.e.max() + margen, zona.n.max() + margen
@@ -377,9 +381,9 @@ def _copas(zona: Zona, separacion_m: float):
     px_x, px_y = (x1 - x0) / ancho, (y1 - y0) / alto
     mask = Image.new("1", (ancho, alto), 0)
     ImageDraw.Draw(mask).polygon([((e - x0) / px_x, (y1 - n) / px_y) for e, n in zip(zona.e, zona.n)], fill=1)
-    # un par de píxeles hacia dentro: una copa partida por la linde no debe dar un árbol fuera
-    dentro = ndi.binary_erosion(np.asarray(mask, dtype=bool), iterations=2)
-    copas = detectar_copas(img, dentro, px_x, separacion_m)
+    # metro y medio hacia dentro: una copa partida por la linde no debe dar un árbol dentro
+    dentro = ndi.binary_erosion(np.asarray(mask, dtype=bool), iterations=max(2, round(1.5 / px_x)))
+    copas = detectar_copas(img, dentro, px_x, separacion_m, sensibilidad)
     out = []
     for f, c, conf, rad in copas:
         x, z = zona.local(x0 + (c + 0.5) * px_x, y1 - (f + 0.5) * px_y)
@@ -409,12 +413,12 @@ def _alturas(zona: Zona) -> tuple[np.ndarray, str]:
     return ndi.map_coordinates(z, [rr, cc], order=1, mode="nearest").astype(np.float32), "MDT05 (IGN)"
 
 
-def escena(contorno_latlon: list[list[float]], cultivo: str = "", sensores: Optional[dict[str, tuple[float, float]]] = None) -> dict:
+def escena(contorno_latlon: list[list[float]], cultivo: str = "", sensores: Optional[dict[str, tuple[float, float]]] = None, sensibilidad: float = 1.0) -> dict:
     """Todo lo que el visor 3D necesita de una parcela (ver el docstring del módulo para los ejes)."""
     zona = Zona(contorno_latlon)
     alturas, fuente = _alturas(zona)
     marco = MARCO_ARBOL.get(cultivo)
-    copas = _copas(zona, min(4.5, max(2.0, 0.5 * marco))) if marco else []
+    copas = _copas(zona, min(4.5, max(2.0, 0.5 * marco)), sensibilidad) if marco else []
     return {
         "mitad_m": round(zona.mitad, 1),
         "malla": MALLA,

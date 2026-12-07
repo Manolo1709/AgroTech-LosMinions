@@ -263,13 +263,18 @@ def _zona_gemelo(session: Session, user, parcel_id: int):
 
 
 @router.get("/parcels/{parcel_id}/gemelo", tags=["gemelo"])
-def parcel_gemelo(parcel_id: int, session: Session = Depends(get_session), user=Depends(reader)):
+def parcel_gemelo(
+    parcel_id: int,
+    sens: float = Query(1.0, ge=0.3, le=4.0, description="Sensibilidad al buscar árboles: más alta, más árboles (y más falsos)"),
+    session: Session = Depends(get_session),
+    user=Depends(reader),
+):
     """Relieve real, contorno, sensores y copas de los árboles de la parcela, en metros locales."""
     parcel, contorno = _zona_gemelo(session, user, parcel_id)
     sensores = session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id)).all()
     puestos = {s.id: (s.lat, s.lon) for s in sensores if s.lat is not None and s.lon is not None}
     try:
-        return gemelo.escena(contorno, parcel.crop, puestos)
+        return gemelo.escena(contorno, parcel.crop, puestos, sens)
     except gemelo.ServicioIGN as e:
         raise HTTPException(502, str(e))
 
