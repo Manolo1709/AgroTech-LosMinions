@@ -24,7 +24,7 @@ En producción, cambiar las contraseñas antes (Gestión → Usuarios).
 5. Diario: apuntar una nota y un riego de 10 mm; aparecen junto a los avisos de los sensores.
 
 ## 3. Mapa (2 min)
-1. /mapa: parcelas coloreadas por estado, satélite o calles, filtro por sitio y buscador.
+1. /mapa: parcelas coloreadas por estado, satélite (con los nombres de pueblos y ciudades) o calles, zoom fluido, filtro por sitio y buscador.
 2. Activar «Sensores» (hace falta acercar) y «Humedad»: el suelo seco se ve en tonos marrones.
 3. «Colocar sensores» (admin): arrastrar un sensor o colocar uno sin posición.
 4. Pinchar una parcela: foto, estado y enlace a su ficha.
