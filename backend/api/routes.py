@@ -7,13 +7,14 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
 from backend import config, historial, limite, mapa, programados, riego, services, tiempo
 from backend.access import require_parcel, visible_parcels
 from backend.mantenimiento import parcel_to_out
-from backend.api.deps import M2MPrincipal, current_user, dashboard_access, reader, writer
+from backend.api.deps import M2MPrincipal, current_user, dashboard_access, m2m_only, reader, writer
 from backend.db import get_session
 from backend.live import broadcaster
 from backend.models import Alert, AlertSeen, Parcel, ScheduledIrrigation, Sensor, User
@@ -47,6 +48,44 @@ from backend.schemas import (
 from backend.security import create_token, verify_password
 
 router = APIRouter(prefix="/api")
+
+
+class ArduinoReadingsIn(BaseModel):
+    parcel_id: int
+    temperature_c: float = Field(ge=-40, le=70)
+    humidity_percent: float = Field(ge=0, le=100)
+    light_raw: float = Field(ge=0, le=200000)
+
+
+@router.post("/m2m/arduino/readings", status_code=201, tags=["sensores reales"])
+async def post_arduino_readings(
+    body: ArduinoReadingsIn,
+    session: Session = Depends(get_session),
+    _service: M2MPrincipal = Depends(m2m_only),
+):
+    """Guarda únicamente los tres canales Arduino de la parcela datos-reales."""
+    parcel = session.get(Parcel, body.parcel_id)
+    if parcel is None or parcel.name.strip().casefold() != "datos-reales":
+        raise HTTPException(404, "La parcela datos-reales no existe")
+    channels = (
+        ("temperatura", body.temperature_c, "°C", "Temperatura ambiental"),
+        ("humedad_ambiente", body.humidity_percent, "%", "Humedad ambiental"),
+        ("luminosidad", body.light_raw, "ADC", "Lectura bruta del canal de luz Arduino"),
+    )
+    saved = []
+    for kind, value, unit, description in channels:
+        sensor_id = f"arduino-{parcel.id}-{kind}"
+        sensor = session.get(Sensor, sensor_id)
+        if sensor is None:
+            sensor = Sensor(id=sensor_id, parcel_id=parcel.id, type=kind, unit=unit, description=description,
+                            expected_seconds=30)
+            session.add(sensor)
+            session.flush()
+        if reason := services.validar_lectura(sensor, value):
+            raise HTTPException(422, reason)
+        row, _alert = services.add_reading(session, sensor, value, raw={"source": "arduino"})
+        saved.append({"sensor_id": sensor.id, "timestamp": row.timestamp.isoformat(), "value": row.value, "unit": unit})
+    return {"parcel": parcel.name, "readings": saved}
 
 
 @router.get("/health", tags=["sistema"])

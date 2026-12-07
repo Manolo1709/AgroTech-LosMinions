@@ -144,7 +144,7 @@ def pagina() -> rx.Component:
                             rx.fragment(),
                         ),
                         _seccion(
-                            "Sensores",
+                            rx.cond(f["nombre"] == "datos-reales", "Sensores reales", "Sensores"),
                             rx.cond(
                                 f["tarjetas"].length() > 0,
                                 rx.el.div(rx.foreach(f["tarjetas"], _sensor), class_name="sensores"),
