@@ -154,7 +154,7 @@ let luzSol, luzCielo, luzAmb, luzRelleno;
     const mov = innerWidth < 700;
     const id = encodeURIComponent(ID);
     const [dash, sens, esc, foto, rg, tm] = await Promise.all([
-      api("/dashboard"), api("/parcels/" + id + "/sensors"), api("/parcels/" + id + "/gemelo"),
+      api("/dashboard"), api("/parcels/" + id + "/sensors"), api("/parcels/" + id + "/gemelo" + (q.get("sens") ? "?sens=" + encodeURIComponent(q.get("sens")) : "")),
       pedir("/parcels/" + id + "/gemelo/ortofoto?ancho=" + (mov ? 2048 : 4096)).then((r) => r.blob()),
       api("/parcels/" + id + "/irrigation").catch(() => null), api("/parcels/" + id + "/weather?days=1").catch(() => null),
     ]);
@@ -218,6 +218,8 @@ function textoCapas(ortofoto) {
     });
     g.restore();
   }
+  // ?debug=1: un círculo rojo por cada copa que ha encontrado el detector, para compararlas con la foto
+  if (q.get("debug") && S.esc) { g.save(); g.strokeStyle = "#ff2d2d"; g.lineWidth = Math.max(3, 0.8 * k); S.esc.arboles.forEach(([x, z, rad]) => { const [px, py] = aPx(x, z, TS); g.beginPath(); g.arc(px, py, Math.max(5, rad * k), 0, 6.283); g.stroke(); }); g.restore(); }
   trazo(); g.lineJoin = "round"; g.strokeStyle = "rgba(255,253,248,.95)"; g.lineWidth = Math.max(2, 1.6 * k); g.stroke();
   g.strokeStyle = "#263b2c"; g.lineWidth = Math.max(1, 0.7 * k); g.stroke();
   textura.needsUpdate = true;
@@ -331,7 +333,7 @@ function sembrar() {
     if (!g.length) return;
     const m = new T.InstancedMesh(modeloArbol(esp, vi + 1), mat, g.length);
     g.forEach(([x, z, rad, conf], i) => {
-      const s = clamp(rad / (E.rx * 0.85), 0.7, 1.5) * (0.92 + r() * 0.16);
+      const s = clamp(rad / (E.rx + E.tam[1]), 0.3, 1.4) * (0.94 + r() * 0.12); // la copa 3D mide lo que la copa de la foto
       _e.set(0, r() * 6.28, 0); _q.setFromEuler(_e);
       m.setMatrixAt(i, _m.compose(_v.set(x, alturaEn(x, z) - 0.25, z), _q, _s.set(s, s * (0.9 + r() * 0.2), s)));
       m.setColorAt(i, c.setScalar(0.86 + 0.28 * r()));
