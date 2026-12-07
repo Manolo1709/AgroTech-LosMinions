@@ -17,6 +17,7 @@ from sqlmodel import Session, col, select
 
 from agrotech.graficas import historico_svg, surco_sin_rango_svg
 from agrotech.rutas import ruta
+from backend.access import visible_parcels
 from backend import fotos, riego, services, texto, tiempo
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import User, Alert, Parcel, Sensor
@@ -72,6 +73,7 @@ class TarjetaParcela(TypedDict):
 
 class Aviso(TypedDict):
     id: int
+    puede_revisar: bool
     titulo: str
     mensaje: str
     parcela: str
@@ -312,6 +314,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
                             col(Alert.resolved).is_(False)).order_by(col(Alert.timestamp).desc())
     ).all()
     avisos: list[Aviso] = []
+    revisables = visible_parcels(session, user, minimum="revisor") if user else set()
     for a in abiertas:
         s = sensor_por_id.get(a.sensor_id)
         if s is None:
@@ -320,6 +323,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
         avisos.append(
             {
                 "id": a.id,
+                "puede_revisar": s.parcel_id in revisables,
                 "titulo": services.alert_out(a, s).title,
                 "mensaje": _sin_parcela(a.message, nombre_parcela.get(s.parcel_id, "")),
                 "parcela": nombre_parcela.get(s.parcel_id, ""),
@@ -392,13 +396,18 @@ def _mapa_query(p: Parcel) -> str:
     return "&".join(partes)
 
 
-def gestion(session: Session) -> list[FilaParcela]:
+def gestion(session: Session, visibles: set[int] | None = None) -> list[FilaParcela]:
     """Parcelas con sus sensores y umbrales, como texto listo para los formularios."""
     sensores: dict[int, list[Sensor]] = {}
-    for s in session.exec(select(Sensor).order_by(Sensor.id)):
+    consulta_sensores = select(Sensor).order_by(Sensor.id)
+    consulta_parcelas = select(Parcel).order_by(Parcel.id)
+    if visibles is not None:
+        consulta_sensores = consulta_sensores.where(Sensor.parcel_id.in_(visibles))
+        consulta_parcelas = consulta_parcelas.where(Parcel.id.in_(visibles))
+    for s in session.exec(consulta_sensores):
         sensores.setdefault(s.parcel_id, []).append(s)
     filas: list[FilaParcela] = []
-    for p in session.exec(select(Parcel).order_by(Parcel.id)):
+    for p in session.exec(consulta_parcelas):
         propios = sensores.get(p.id, [])
         filas.append(
             FilaParcela(

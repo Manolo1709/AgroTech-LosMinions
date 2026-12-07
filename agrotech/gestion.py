@@ -1,7 +1,7 @@
 # AgroTech - Monitorización de parcelas
 # Copyright (C) 2026 Los Minions
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pantalla de gestión: crear, editar y borrar parcelas y sensores (solo admin).
+"""Pantalla de gestión de parcelas y sensores.
 
 Usa las mismas funciones que la API (`backend/mantenimiento.py`), así las
 reglas y los errores son los mismos.
@@ -10,13 +10,14 @@ reglas y los errores son los mismos.
 import json
 
 import reflex as rx
+from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlmodel import Session
 
 from agrotech import datos
 from agrotech.estado import Panel
-from backend import db, mantenimiento as m
-from backend.access import token_user
+from backend import db, mantenimiento as m, organization as org
+from backend.access import PERSONAL_ROLES, require_parcel, token_user, visible_parcels
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import Sensor
 from simulator.model import SENSOR_PROFILES
@@ -88,6 +89,12 @@ class Gestion(Panel):
     paso: int = 1
     borrador: dict[str, str] = {}
     editando: int = 0
+    explotaciones: dict[str, str] = {}
+    parcelas_propias: list[int] = []
+
+    @rx.var
+    def puede_borrar_parcela(self) -> bool:
+        return self.editando in self.parcelas_propias
 
     @rx.var
     def parcela_editada(self) -> datos.FilaParcela:
@@ -95,7 +102,7 @@ class Gestion(Panel):
 
     @rx.event
     def ver_pestana(self, pestana: str):
-        self.pestana = pestana
+        self.pestana = "sistema" if pestana == "sistema" and self.es_admin else "parcelas"
         self.vista = "lista"
 
     @rx.event
@@ -167,15 +174,30 @@ class Gestion(Panel):
     def _recargar_filas(self):
         with Session(db.engine) as session:
             user = token_user(session, self.token)
-            self.filas = datos.gestion(session) if user and user.role == "admin" else []
+            self.filas = []
+            self.explotaciones = {}
+            self.parcelas_propias = []
+            if user is None or user.role not in PERSONAL_ROLES:
+                return
+            self.filas = datos.gestion(session, visible_parcels(session, user, minimum="admin"))
+            organizacion = org.organization_view(session, user)
+            holdings = {h["id"]: h["name"] for h in organizacion["holdings"] if h["role"] == "admin"}
+            self.explotaciones = {str(uid): name for uid, name in holdings.items()}
+            self.parcelas_propias = [p["id"] for p in organizacion["parcels"]
+                                    if user.role == "admin" or p["holding_id"] in holdings]
 
     def _ejecutar(self, hacer, ok: str):
         """Lanza una operación de mantenimiento y deja el aviso con el resultado."""
-        if not self.es_admin:
-            return ir_a_entrar("/gestion")
         try:
             with Session(db.engine) as session:
-                hacer(session)
+                user = token_user(session, self.token)
+                if user is None:
+                    return ir_a_entrar("/gestion")
+                org.lock_permissions(session, user)
+                org.require_personal(user)
+                hacer(session, user)
+        except HTTPException as e:
+            self._avisar(str(e.detail), True)
         except m.ErrorGestion as e:
             self._avisar(e.mensaje, True)
         except ValidationError as e:
@@ -197,10 +219,14 @@ class Gestion(Panel):
         return self._crear_parcela(f)
 
     def _crear_parcela(self, f: dict):
-        def hacer(s):
+        def hacer(s, user):
+            if not f.get("holding_id"):
+                raise ValueError("Elige la explotación de la parcela")
+            holding_id = org.parcel_holding(s, user, int(f["holding_id"]))
             m.create_parcel(
                 s,
                 ParcelIn(
+                    holding_id=holding_id,
                     name=f.get("nombre", ""),
                     location=f.get("ubicacion", ""),
                     zone=str(f.get("zona") or ""),
@@ -221,7 +247,8 @@ class Gestion(Panel):
     def guardar_cultivo(self, f: dict):
         parcela_id = int(f.get("id"))
 
-        def hacer(s):
+        def hacer(s, user):
+            require_parcel(s, user, parcela_id, "edit_parcel")
             m.update_parcel(
                 s,
                 parcela_id,
@@ -240,7 +267,8 @@ class Gestion(Panel):
     def guardar_ubicacion(self, f: dict):
         parcela_id = int(f.get("id"))
 
-        def hacer(s):
+        def hacer(s, user):
+            require_parcel(s, user, parcela_id, "edit_parcel")
             m.update_parcel(
                 s,
                 parcela_id,
@@ -257,19 +285,25 @@ class Gestion(Panel):
     @rx.event
     def borrar_parcela(self, parcela_id: int):
         self.vista = "lista"
-        return self._ejecutar(lambda s: m.delete_parcel(s, parcela_id), "Parcela borrada")
+        def hacer(s, user):
+            org.require_parcel_owner(s, user, parcela_id)
+            m.delete_parcel(s, parcela_id)
+
+        return self._ejecutar(hacer, "Parcela borrada")
 
     @rx.event
     def crear_sensor(self, f: dict):
         return self._crear_sensor(f)
 
     def _crear_sensor(self, f: dict):
-        def hacer(s):
+        def hacer(s, user):
+            parcel_id = int(f.get("parcela"))
+            require_parcel(s, user, parcel_id, "link_sensors")
             m.create_sensor(
                 s,
                 SensorIn(
                     id=str(f.get("id", "")).strip().lower(),
-                    parcel_id=int(f.get("parcela")),
+                    parcel_id=parcel_id,
                     type=str(f.get("tipo", "")).strip(),
                     unit=str(f.get("unidad", "")).strip(),
                     threshold_low=_numero(f.get("umbral_bajo", ""), "Umbral bajo"),
@@ -285,7 +319,8 @@ class Gestion(Panel):
     def guardar_sensor(self, f: dict):
         sensor_id = str(f.get("id", ""))
 
-        def hacer(s):
+        def hacer(s, user):
+            require_parcel(s, user, m.sensor_or_404(s, sensor_id).parcel_id, "link_sensors")
             m.update_sensor(
                 s,
                 sensor_id,
@@ -301,7 +336,11 @@ class Gestion(Panel):
 
     @rx.event
     def borrar_sensor(self, sensor_id: str):
-        return self._ejecutar(lambda s: m.delete_sensor(s, sensor_id), f"Sensor {sensor_id} borrado")
+        def hacer(s, user):
+            require_parcel(s, user, m.sensor_or_404(s, sensor_id).parcel_id, "link_sensors")
+            m.delete_sensor(s, sensor_id)
+
+        return self._ejecutar(hacer, f"Sensor {sensor_id} borrado")
 
 
 # --- Piezas -----------------------------------------------------------------
@@ -590,8 +629,9 @@ def _pestanas() -> rx.Component:
     return rx.el.nav(
         rx.el.button("Parcelas", on_click=Gestion.ver_pestana("parcelas"), type="button", class_name="segmento",
                      aria_current=rx.cond(Gestion.pestana == "parcelas", "page", None)),
-        rx.el.button("Usuarios y sistema", on_click=Gestion.ver_pestana("sistema"), type="button", class_name="segmento",
-                     aria_current=rx.cond(Gestion.pestana == "sistema", "page", None)),
+        rx.cond(Gestion.es_admin,
+                rx.el.button("Usuarios y sistema", on_click=Gestion.ver_pestana("sistema"), type="button", class_name="segmento",
+                             aria_current=rx.cond(Gestion.pestana == "sistema", "page", None)), rx.fragment()),
         class_name="segmentos",
         aria_label="Apartados de gestión",
     )
@@ -620,14 +660,18 @@ def _lista() -> rx.Component:
     return rx.fragment(
         rx.el.div(
             rx.el.h2("Tus parcelas", class_name="h2"),
-            rx.el.button(ui.icono("flecha"), "Añadir parcela", on_click=Gestion.nueva, type="button", class_name="btn btn-lleno"),
+            rx.cond(
+                Gestion.explotaciones.items().length() > 0,
+                rx.el.button(ui.icono("flecha"), "Añadir parcela", on_click=Gestion.nueva, type="button", class_name="btn btn-lleno"),
+                rx.link("Organizar parcelas", href="/organizacion", class_name="btn btn-borde"),
+            ),
             class_name="seccion-cab",
             style={"align_items": "center"},
         ),
         rx.cond(
             Gestion.filas.length() > 0,
             rx.el.ul(rx.foreach(Gestion.filas, _fila_gestion), class_name="g-lista"),
-            rx.el.div("Todavía no hay parcelas. Empieza añadiendo la primera.", class_name="vacio"),
+            rx.el.div("Aquí aparecen las parcelas que administras.", class_name="vacio"),
         ),
     )
 
@@ -670,6 +714,15 @@ def _asistente() -> rx.Component:
         rx.match(
             Gestion.paso,
             (1, rx.form(
+                rx.el.label(
+                    rx.el.span("Explotación", class_name="g-rotulo"),
+                    rx.el.select(
+                        rx.foreach(Gestion.explotaciones.items(), lambda h: rx.el.option(h[1], value=h[0])),
+                        name="holding_id", default_value=Gestion.borrador.get("holding_id", ""),
+                        class_name="g-input", required=True,
+                    ),
+                    class_name="g-campo",
+                ),
                 _campo_g("nombre", "¿Cómo se llama?", Gestion.borrador.get("nombre", ""), "Por ejemplo: Olivar de la cuesta", requerido=True),
                 _campo_g("ubicacion", "¿Dónde está?", Gestion.borrador.get("ubicacion", ""), "El pueblo o el paraje"),
                 _campo_g("zona", "Zona", Gestion.borrador.get("zona", ""), "Para agrupar parcelas (Costa Tropical, Granada…)"),
@@ -792,7 +845,7 @@ def _editar() -> rx.Component:
             ),
             class_name="seccion",
         ),
-        rx.el.section(
+        rx.cond(Gestion.puede_borrar_parcela, rx.el.section(
             rx.el.h3("Borrar la parcela", class_name="h2"),
             rx.cond(
                 p["n_sensores"] == 0,
@@ -802,7 +855,7 @@ def _editar() -> rx.Component:
                 rx.el.p("Para borrarla, quita antes sus sensores.", class_name="tenue"),
             ),
             class_name="seccion",
-        ),
+        ), rx.fragment()),
     )
 
 
@@ -824,17 +877,17 @@ def pagina() -> rx.Component:
     return ui.pagina(
         "gestion",
         rx.cond(
-            Gestion.es_admin,
+            Gestion.cuenta_personal,
             rx.fragment(
-                ui.cabecera_pagina("Gestión", "Parcelas, sensores y usuarios", _pestanas()),
+                ui.cabecera_pagina("Gestión", "Parcelas y sensores", _pestanas()),
                 rx.cond(
-                    Gestion.pestana == "sistema",
+                    (Gestion.pestana == "sistema") & Gestion.es_admin,
                     _sistema(),
                     rx.match(Gestion.vista, ("nueva", _asistente()), ("editar", _editar()), rx.fragment(_aviso(), _lista())),
                 ),
             ),
             rx.el.div(
-                rx.el.p("Esta parte es solo para quien administra Tilth.", class_name="h3"),
+                rx.el.p("Entra para gestionar tus parcelas.", class_name="h3"),
                 enlace_entrar(rx.el.span(ui.icono("entrar"), "Entrar", class_name="btn btn-lleno"), siguiente="/gestion"),
                 class_name="vacio",
             ),

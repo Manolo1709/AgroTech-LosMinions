@@ -174,12 +174,46 @@ Las fechas van en ISO 8601 UTC (`2026-11-19T12:00:00Z`). En una instalación pri
 las rutas de parcelas, lecturas y alertas exigen `Authorization: Bearer <token>`
 y aplican los permisos de la cuenta. Los ejemplos siguientes usan el modo de demostración.
 
+#### Explotaciones y permisos
+
+En **Organización** (`/organizacion`), cualquier cuenta personal puede crear una explotación
+y administrarla. Los accesos se conceden sobre una explotación, un grupo o una parcela. Cuando
+varios accesos cubren la misma parcela, se aplica el rol más alto. El admin de plataforma
+conserva acceso a todas las explotaciones.
+
+- **Lector** consulta los datos. **Revisor** también puede marcar avisos como vistos.
+- **Editor** también puede registrar lecturas, apuntar en el diario y gestionar riegos.
+- **Admin** también puede editar la parcela, gestionar sus sensores y umbrales, y conceder o retirar accesos de su ámbito.
+  Crear y borrar parcelas y decidir la composición de los grupos requiere administrar su explotación.
+
+Las invitaciones se vinculan al correo de Google de la cuenta. Si ya existe, el acceso se concede
+al momento. Si aún no existe, la invitación se aplica al registrarse con ese correo verificado.
+Con SMTP configurado se envía un enlace de entrada. En una instalación con otro dominio, configura
+`AGRO_INVITE_LOGIN_URL` con su página de inicio de sesión.
+
+Las carpetas de **Mis carpetas** son privadas y se pueden anidar. Cada parcela puede estar en
+una carpeta por persona. Al perder el último acceso a una parcela, se retira de la carpeta.
+
+Al arrancar, SQLite coloca las parcelas antiguas en **Explotación por defecto**,
+añade a los admins de plataforma como administradores de esa explotación y convierte los accesos
+de parcela en admin si tenían algún flag, editor para técnicos sin flags y lector para agricultores
+sin flags. Si la base antigua carece de admin, crea primero esa cuenta con
+`python -m backend.create_admin <usuario>`. Con `AGRO_PUBLIC_READ=1`, las consultas anónimas
+de demo quedan limitadas a la explotación por defecto. La integración con clave M2M y el
+canal global de Telegram también usan esa explotación.
+
+Para clientes de la API, `GET /api/organization` devuelve las explotaciones, los grupos, las
+parcelas visibles y los roles efectivos. `/api/access/{scope}/{id}` gestiona accesos directos,
+con `scope` igual a `holding`, `group` o `parcel`. `/api/folders` gestiona la jerarquía personal
+y `PUT /api/folder-parcels/{id}` mueve una parcela con `{"folder_id": 3}` o la devuelve a la raíz
+con `{"folder_id": null}`.
+
 | Método | Ruta | Descripción |
 |---|---|---|
 | POST | `/api/auth/login` | Obtener token |
-| GET | `/api/parcels` | Listar parcelas |
+| GET | `/api/parcels` | Listar parcelas visibles con su explotación (`holding_id`) y rol efectivo (`role`) |
 | GET | `/api/parcels/{id}/sensors` | Sensores de una parcela |
-| POST | `/api/sensors/{sensor_id}/data` | Enviar una lectura (dispositivo o simulador) |
+| POST | `/api/sensors/{sensor_id}/data` | Enviar una lectura como editor de la parcela, dispositivo vinculado o simulador de demo |
 | GET | `/api/sensors/{sensor_id}/data?from=&to=&limit=` | Histórico (más reciente primero) |
 | GET | `/api/parcels/{id}/series?from=&to=&points=&sensors=&weather=` | Todos los sensores de la parcela (y el tiempo exterior por horas) en una llamada, para una gráfica con zoom: el tramo se afina al acercar el rango. `to` puede ser futuro (previsión) |
 | GET | `/api/parcels/{id}/weather?days=7` | Previsión diaria de Open-Meteo en la posición de la parcela |
@@ -187,13 +221,13 @@ y aplican los permisos de la cuenta. Los ejemplos siguientes usan el modo de dem
 | GET | `/api/parcels/{id}/gemelo` | Gemelo digital: relieve real (MDT del IGN), contorno, sensores y copas de los árboles detectadas en la foto aérea, en metros locales |
 | GET | `/api/parcels/{id}/gemelo/ortofoto` | Foto aérea (PNOA) de la zona del gemelo, en JPEG |
 | PUT | `/api/parcels/{id}/gemelo/sensores/{sensor_id}` | Coloca un sensor dentro de la finca (`x`, `z` en metros desde el centro). Solo admin |
-| GET/POST | `/api/parcels/{id}/irrigations` | Riegos programados de la parcela / programar uno (`start`, `mm`, `note`). Técnico o admin. Solo API: la ficha ya no los muestra |
+| GET/POST | `/api/parcels/{id}/irrigations` | Consultar riegos programados o, con rol editor, programar uno (`start`, `mm`, `note`) |
 | GET | `/api/parcels/{id}/irrigations/due` | Para la válvula: los riegos pendientes que ya tocan (`due: true`) |
 | POST | `/api/irrigations/{id}/done` | La válvula avisa de que ha regado (`{"mm": 7.5}` opcional); queda apuntado en el diario |
 | DELETE | `/api/irrigations/{id}` | Cancela un riego pendiente |
-| POST | `/api/parcels` | Crea una parcela propia (`name`, `location`, `area_ha`, y opcionalmente `lat`, `lon`, `polygon` (el contorno, lista de `[lat, lon]`), `crop`, `soil_type`, `kc` e `indoor_cover`) |
+| POST | `/api/parcels` | Crea una parcela en una explotación que administras (`holding_id`, `name` y los datos opcionales de la parcela) |
 | PATCH | `/api/parcels/{id}` | Cambia los campos enviados si la cuenta tiene permiso de edición |
-| DELETE | `/api/parcels/{id}` | **Admin.** Borra la parcela; 409 si aún tiene sensores |
+| DELETE | `/api/parcels/{id}` | El admin de la explotación borra la parcela. Devuelve 409 si aún tiene sensores |
 | POST | `/api/sensors` | **Admin.** Crea un sensor (`id`, `parcel_id`, `type`, `unit`, umbrales y rango bueno) |
 | PATCH | `/api/sensors/{id}` | **Admin.** Cambia datos o umbrales; `null` quita un umbral |
 | DELETE | `/api/sensors/{id}` | **Admin.** Borra el sensor con sus lecturas y avisos |

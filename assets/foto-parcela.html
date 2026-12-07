@@ -80,7 +80,10 @@
     fetch(API + "/parcels/" + encodeURIComponent(id) + "/photo", { method: "DELETE", headers: cab() }).then(fallo)
       .then(function () { aviso(""); recargar(); }).catch(function (e) { aviso(e.message); });
   });
-  if (token()) document.getElementById("acc").classList.add("si");
+  fetch(API + "/parcels/" + encodeURIComponent(id) + "/permissions", { headers: cab() })
+    .then(function (r) { return r.ok ? r.json() : {}; })
+    .then(function (p) { document.getElementById("acc").classList.toggle("si", !!p.edit_parcel); })
+    .catch(function () {});
   recargar();
 })();
 </script>

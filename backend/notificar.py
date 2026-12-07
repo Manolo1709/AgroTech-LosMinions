@@ -19,6 +19,7 @@ import httpx
 from sqlmodel import Session, select
 
 from backend import config, texto
+from backend.access import visible_parcels
 from backend.models import Alert, Sensor, User
 
 TELEGRAM_URL = "https://api.telegram.org/bot{token}/sendMessage"
@@ -70,9 +71,22 @@ def enviar_correo(destinos: list[str], asunto: str, cuerpo: str, smtp_clase: Opt
         smtp.send_message(msg)
 
 
-def destinatarios(session: Session) -> list[str]:
-    usuarios = session.exec(select(User).where(User.avisos_email == True, User.email != "")).all()  # noqa: E712
-    return sorted({u.email for u in usuarios})
+def enviar_invitacion(email: str) -> None:
+    if not correo_activo():
+        return
+
+    def enviar():
+        try:
+            enviar_correo(
+                [email], "Invitación a Tilth",
+                "Te han invitado a colaborar en Tilth. Entra o regístrate con esta dirección de Google.\n\n"
+                + config.INVITE_LOGIN_URL,
+            )
+        except Exception:
+            # El acceso y la invitación ya quedaron guardados.
+            pass
+
+    threading.Thread(target=enviar, daemon=True).start()
 
 
 def _enviar_correos(destinos: list[str], textos: list[str], smtp_clase: Optional[Callable] = None) -> None:
@@ -97,13 +111,24 @@ def avisar(
     alertas = list(alertas)
     if not alertas:
         return
-    textos = [mensaje(a, sensores.get(a.sensor_id)) for a in alertas]
-    destinos = destinatarios(session) if session is not None and correo_activo() else []
+    entradas = [(sensor.parcel_id, mensaje(a, sensor)) for a in alertas
+                if (sensor := sensores.get(a.sensor_id)) is not None]
     hilos = []
-    if activo():
-        hilos.append(threading.Thread(target=_enviar, args=(textos, post), daemon=True))
-    if destinos:
-        hilos.append(threading.Thread(target=_enviar_correos, args=(destinos, textos, smtp_clase), daemon=True))
+    if session is not None and activo():
+        compartidas = visible_parcels(session, None, demo=True)
+        telegram = [texto for pid, texto in entradas if pid in compartidas]
+        if telegram:
+            hilos.append(threading.Thread(target=_enviar, args=(telegram, post), daemon=True))
+    if session is not None and correo_activo():
+        usuarios = session.exec(select(User).where(User.avisos_email == True, User.email != "")).all()  # noqa: E712
+        por_correo: dict[str, set[int]] = {}
+        for user in usuarios:
+            visibles = visible_parcels(session, user)
+            por_correo.setdefault(user.email, set()).update(visibles)
+        for email, visibles in por_correo.items():
+            propios = [texto for pid, texto in entradas if pid in visibles]
+            if propios:
+                hilos.append(threading.Thread(target=_enviar_correos, args=([email], propios, smtp_clase), daemon=True))
     for h in hilos:
         h.start()
     if esperar:

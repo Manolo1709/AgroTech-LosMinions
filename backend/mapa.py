@@ -24,7 +24,7 @@ def estado_parcela(sensores: list[MapSensor]) -> str:
     return "sin_datos"
 
 
-def mapa(session: Session, visible: set[int], user=None) -> MapOut:
+def mapa(session: Session, visible: set[int], user=None, *, editable: set[int] | None = None) -> MapOut:
     resumen = services.dashboard(session, visible, user)
     posiciones = {s.id: (s.lat, s.lon) for s in session.exec(select(Sensor).where(Sensor.parcel_id.in_(visible))).all()}
     parcelas = {p.id: p for p in session.exec(select(Parcel).where(Parcel.id.in_(visible))).all()}
@@ -45,6 +45,7 @@ def mapa(session: Session, visible: set[int], user=None) -> MapOut:
             MapParcel(
                 id=p.id, name=p.name, zone=p.zone, crop=p.crop, area_ha=p.area_ha, lat=p.lat, lon=p.lon,
                 polygon=polygon_of(p), state=estado_parcela(sensores), soil_moisture=humedad, sensors=sensores,
+                can_edit_sensors=editable is not None and p.id in editable,
             )
         )
     return MapOut(generated_at=resumen.generated_at, parcels=out)

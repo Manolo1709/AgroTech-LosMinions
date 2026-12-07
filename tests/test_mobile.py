@@ -84,7 +84,7 @@ def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkey
     access = path + f"/access/{luis_id}"
     assert client.put(access, headers=admin, json={"edit_parcel": True}).status_code == 200
     assert client.patch(path, headers=luis, json={"location": "Granada"}).status_code == 200
-    assert client.put(path + "/limits/temperatura", headers=luis, json={"threshold_high": 30}).status_code == 403
+    assert client.put(path + "/limits/temperatura", headers=luis, json={"threshold_high": 30}).status_code == 200
 
     group = path + "/limits/temperatura"
     assert client.put(group, headers=ana, json={"threshold_high": 30}).status_code == 200
@@ -92,6 +92,7 @@ def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkey
         "sensor_id": "sensor01", "sensor_type": "temperatura", "unit": "°C", "expected_seconds": 5,
     }).json()
     claim = {"code": device["code"]}
+    assert client.put(access, headers=admin, json={}).status_code == 200
     assert client.post(path + "/sensors/claim", headers=luis, json=claim).status_code == 403
     response = client.post(path + "/sensors/claim", headers=ana, json=claim)
     assert response.status_code == 201, response.text
@@ -99,7 +100,8 @@ def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkey
     device_auth = login(client, device["device_username"], device["device_password"])
     reading = "/api/sensors/sensor01/data"
     assert client.post("/api/sensors/t001/data", headers=device_auth, json={"value": 35}).status_code == 403
-    assert client.post(reading, headers=ana, json={"value": 35}).status_code == 403
+    assert client.post(reading, headers=luis, json={"value": 35}).status_code == 403
+    assert client.post(reading, headers=ana, json={"value": 25}).status_code == 201
 
     override = "/api/sensors/sensor01/limit"
     assert client.put(override, headers=ana, json={"enabled": True, "threshold_high": 40}).status_code == 200
@@ -147,13 +149,15 @@ def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkey
 
 def test_migration_preserves_existing_sensor_limits(tmp_path):
     from sqlalchemy import text
-    from backend import db
+    from backend import db, organization
     from backend.models import Parcel, ParcelLimit, Sensor
 
     engine = db.make_engine("sqlite:///" + (tmp_path / "previous.db").as_posix())
     db.init_db(engine)
     with Session(engine) as session:
-        parcel = Parcel(name="Existente")
+        session.add(User(username="admin", password_hash="x", role="admin"))
+        holding = organization.default_holding(session)
+        parcel = Parcel(name="Existente", holding_id=holding.id)
         session.add(parcel)
         session.flush()
         session.add_all([

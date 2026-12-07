@@ -160,7 +160,8 @@ def _item(clave: str, nombre: str, destino: str, actual: str) -> rx.Component:
 
 def _items(actual: str) -> list[rx.Component]:
     items = [_item(c, n, d, actual) for c, n, d in _secciones()]
-    items.append(rx.cond(Panel.es_admin, _item("gestion", "Gestión", "/gestion", actual), rx.fragment()))
+    items.append(rx.cond(Panel.cuenta_personal, _item("gestion", "Organización", "/organizacion", actual), rx.fragment()))
+    items.append(rx.cond(Panel.cuenta_personal, _item("gestion", "Gestión", "/gestion", actual), rx.fragment()))
     return items
 
 
@@ -172,7 +173,7 @@ def _usuario() -> rx.Component:
                 rx.el.span(Panel.usuario.to(str)[:1], class_name="avatar", aria_hidden="true"),
                 rx.el.div(
                     rx.el.span(Panel.usuario, class_name="usuario-nombre"),
-                    rx.el.span(rx.cond(Panel.es_admin, "Administración", "Consulta"), class_name="usuario-rol"),
+                    rx.el.span(rx.cond(Panel.es_admin, "Administración", "Mi cuenta"), class_name="usuario-rol"),
                     class_name="usuario-txt",
                 ),
                 class_name="usuario",

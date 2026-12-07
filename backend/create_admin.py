@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 
 from backend import db
 from backend.models import User
+from backend.organization import migrate_legacy_access
 from backend.security import hash_password
 
 
@@ -26,6 +27,7 @@ def main() -> None:
             parser.error("Ya existe una cuenta con ese nombre")
         session.add(User(username=args.username, password_hash=hash_password(password), role="admin"))
         session.commit()
+        migrate_legacy_access(session)
 
 
 if __name__ == "__main__":

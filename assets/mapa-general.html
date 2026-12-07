@@ -90,7 +90,6 @@
     var a = el("aviso"); a.textContent = msg; a.style.display = msg ? "block" : "none";
     clearTimeout(avisa.t); if (msg) avisa.t = setTimeout(function () { a.style.display = "none"; }, 5000);
   }
-  function tieneToken() { try { return !!localStorage.getItem("tilth_token"); } catch (e) { return false; } }
 
   // ---- Filtro ---------------------------------------------------------------------
   function visibles() {
@@ -159,7 +158,7 @@
         if (s.lat == null || s.lon == null) return;
         var c = s.stale ? COLORES.sin_senal : (COLORES[s.state] || COLORES.sin_datos);
         var icono = L.divIcon({ className: "", html: '<div class="sensor" style="background:' + c + '">' + (LETRAS[s.type] || "S") + "</div>", iconSize: [22, 22], iconAnchor: [11, 11] });
-        var m = L.marker([s.lat, s.lon], { icon: icono, draggable: editando, title: s.id });
+        var m = L.marker([s.lat, s.lon], { icon: icono, draggable: editando && p.can_edit_sensors, title: s.id });
         m.bindTooltip(esc(NOMBRES[s.type] || s.type) + ": " + (s.value == null ? "sin datos" : num(s.value, 1) + " " + esc(s.unit)) + (s.stale ? " (sin señal)" : ""));
         m.on("dragend", function () { guardarPosicion(s.id, m.getLatLng().lat, m.getLatLng().lng); });
         m.addTo(capaSensores);
@@ -249,7 +248,9 @@
   // ---- Colocar sensores -----------------------------------------------------------
   function sensoresSinColocar() {
     var l = [];
-    datos.forEach(function (p) { p.sensors.forEach(function (s) { if (s.lat == null || s.lon == null) l.push({ p: p, s: s }); }); });
+    datos.filter(function (p) { return p.can_edit_sensors; }).forEach(function (p) {
+      p.sensors.forEach(function (s) { if (s.lat == null || s.lon == null) l.push({ p: p, s: s }); });
+    });
     return l;
   }
   function sinColocar() {
@@ -317,11 +318,13 @@
       if (!r.ok) throw new Error("No se pudo cargar el mapa (error " + r.status + ").");
       return r.json();
     }).then(function (d) {
-      datos = d.parcels; chipsDeZonas(); dibujar(!!ajustar);
+      datos = d.parcels;
+      el("editar").hidden = !datos.some(function (p) { return p.can_edit_sensors; });
+      if (el("editar").hidden && editando) el("editar").click();
+      chipsDeZonas(); dibujar(!!ajustar);
       if (!datos.length) avisa("Todavía no hay parcelas.");
     }).catch(function (e) { avisa(e.message); });
   }
-  if (tieneToken()) el("editar").hidden = false;
   cargar(true);
   setInterval(function () { if (!editando) cargar(false); }, 60000);
   setTimeout(function () { mapa.invalidateSize(); }, 150);

@@ -14,6 +14,7 @@ from sqlmodel import Session, select
 
 from backend import config, db
 from backend.models import Parcel, ParcelRiaStation, RiaStation, Sensor, SensorData, WeatherFetch, WeatherObservation
+from backend.organization import default_holding
 from backend.weather.common import FetchResult, SourceError, finite_number, parse_datetime, stable_hash
 from backend.weather.sources import ifapa, open_meteo, tilth
 
@@ -131,6 +132,7 @@ def _sync_dashboard(session: Session, result: FetchResult) -> tuple[list[Parcel]
     parcels: list[Parcel] = []
     observations: list[dict[str, Any]] = []
     readings_synced = 0
+    holding = default_holding(session) if dashboard_parcels else None
 
     for parcel_data in dashboard_parcels:
         parcel_id_value = finite_number(parcel_data.get("id"))
@@ -140,8 +142,10 @@ def _sync_dashboard(session: Session, result: FetchResult) -> tuple[list[Parcel]
             continue
         parcel_id = int(parcel_id_value)
         parcel = session.get(Parcel, parcel_id)
+        if holding is None or (parcel is not None and parcel.holding_id != holding.id):
+            continue
         if parcel is None:
-            parcel = Parcel(id=parcel_id, name=parcel_name)
+            parcel = Parcel(id=parcel_id, name=parcel_name, holding_id=holding.id)
 
         parcel.name = parcel_name
         for field in ("location", "zone", "photo_url", "area_ha", "lat", "lon", "crop", "soil_type", "kc", "indoor_cover"):
@@ -178,6 +182,8 @@ def _sync_dashboard(session: Session, result: FetchResult) -> tuple[list[Parcel]
                 logger.warning("Se omite un sensor incompleto de la parcela %s", parcel_id)
                 continue
             sensor = session.get(Sensor, sensor_id)
+            if sensor is not None and sensor.parcel_id != parcel_id:
+                continue
             if sensor is None:
                 sensor = Sensor(id=sensor_id, parcel_id=parcel_id, type=sensor_type, unit=unit)
             sensor.parcel_id = parcel_id

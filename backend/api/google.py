@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
-from backend import config, limite
+from backend import config, limite, organization as org
 from backend.db import get_session
 from backend.models import User
 from backend.schemas import TokenOut
@@ -72,6 +72,7 @@ def entrar(body: GoogleIn, request: Request, session: Session = Depends(get_sess
     except Exception:
         limite.anotar_fallo(ip)
         raise HTTPException(401, "No se pudo comprobar la cuenta de Google")
+    org.lock_permissions(session)
     user = buscar_usuario(session, datos["email"]) if datos.get("email") else None
     if user is None:
         limite.anotar_fallo(ip)
@@ -80,8 +81,8 @@ def entrar(body: GoogleIn, request: Request, session: Session = Depends(get_sess
     if not user.email:  # primer acceso: sus avisos irán a esta cuenta, y a los administradores les interesan
         user.email = datos["email"].strip().lower()
         user.avisos_email = user.role == "admin"
-        session.add(user)
-        session.commit()
+    org.redeem_invites(session, user)
+    session.commit()
     return TokenOut(access_token=create_token(user.username, user.role), role=user.role)
 
 
@@ -98,7 +99,7 @@ def _nombre_libre(session: Session, email: str) -> str:
 
 @router.post("/registro", response_model=RegistroOut)
 def registro(body: GoogleIn, request: Request, session: Session = Depends(get_session)):
-    """Entra con Google; si la cuenta no existe, crea un usuario de solo consulta y sin acceso a parcelas."""
+    """Entra con Google; si la cuenta no existe, crea un usuario y aplica sus invitaciones pendientes."""
     if not config.GOOGLE_CLIENT_ID or not config.GOOGLE_REGISTRO:
         raise HTTPException(404, "Registrarse con Google no está activado")
     ip = limite.ip_real(request.client.host if request.client else "", request.headers)
@@ -110,6 +111,7 @@ def registro(body: GoogleIn, request: Request, session: Session = Depends(get_se
         limite.anotar_fallo(ip)
         raise HTTPException(401, "No se pudo comprobar la cuenta de Google")
     email = datos["email"].strip().lower()
+    org.lock_permissions(session)
     user = buscar_usuario(session, email)
     nuevo = user is None
     if nuevo:
@@ -120,11 +122,12 @@ def registro(body: GoogleIn, request: Request, session: Session = Depends(get_se
             role="agricultor", email=email, email_google=email,
         )
         session.add(user)
-        try:
-            session.commit()
-        except IntegrityError:
-            session.rollback()
-            raise HTTPException(409, "No se pudo crear la cuenta, inténtalo de nuevo")
-        session.refresh(user)
+    try:
+        session.flush()
+        org.redeem_invites(session, user)
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(409, "No se pudo crear la cuenta, inténtalo de nuevo") from error
     limite.anotar_acierto(ip)
     return RegistroOut(access_token=create_token(user.username, user.role), role=user.role, nuevo=nuevo)

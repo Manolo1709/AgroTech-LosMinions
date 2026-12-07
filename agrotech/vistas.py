@@ -92,7 +92,7 @@ def cabecera() -> rx.Component:
                 ),
                 rx.link(rx.text("Mapa", style=etiqueta), href="/mapa", underline="always"),
                 rx.cond(
-                    Panel.es_admin,
+                    Panel.cuenta_personal,
                     rx.link(rx.text("Gestión", style=etiqueta), href="/gestion", underline="always"),
                     rx.fragment(),
                 ),
@@ -348,7 +348,7 @@ def aviso(a: datos.Aviso) -> rx.Component:
         ),
         rx.text(a["mensaje"], style={"color": COLOR["bruma_muted"], "font_size": "0.9375rem", "margin_top": "0.5rem"}),
         rx.cond(
-            Panel.puede_editar,
+            a["puede_revisar"],
             rx.button(
                 "Marcar como vista",
                 on_click=Panel.reconocer(a["id"]),
@@ -484,7 +484,7 @@ def _aviso(a: datos.Aviso) -> rx.Component:
         rx.el.p(a["parcela"], class_name="aviso-parcela"),
         rx.el.p(a["mensaje"], class_name="aviso-msg"),
         rx.cond(
-            Panel.puede_editar,
+            a["puede_revisar"],
             rx.el.button("Marcar como visto", on_click=Panel.reconocer(a["id"]), type="button", class_name="btn btn-peq"),
             rx.fragment(),
         ),
@@ -620,7 +620,7 @@ def tablero() -> rx.Component:
                 Panel.con_sesion,
                 rx.el.div(
                     "Todavía no hay parcelas para mostrar.",
-                    rx.cond(Panel.es_admin, rx.link("Añadir la primera parcela", href="/gestion", class_name="btn btn-lleno"), rx.fragment()),
+                    rx.cond(Panel.cuenta_personal, rx.link("Organizar parcelas", href="/organizacion", class_name="btn btn-lleno"), rx.fragment()),
                     class_name="vacio",
                 ),
                 rx.el.div(
