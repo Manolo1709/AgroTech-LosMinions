@@ -4,12 +4,15 @@
 """Envia avisos nuevos a Telegram si esta configurado."""
 
 import re
+import smtplib
 import threading
 from typing import Callable, Iterable, Optional
 
 import httpx
+from sqlmodel import Session
 
 from backend import config, texto
+from backend.access import visible_parcels
 from backend.models import Alert, Sensor
 
 TELEGRAM_URL = "https://api.telegram.org/bot{token}/sendMessage"
@@ -40,9 +43,31 @@ def email_valido(texto_: str) -> bool:
     return bool(EMAIL.fullmatch(texto_)) and len(texto_) <= 120
 
 
-def avisar(alertas: Iterable[Alert], sensores: dict[str, Sensor]) -> None:
+def enviar_invitacion(email: str) -> None:
+    from backend import alert_email
+
+    if not alert_email.configured():
+        return
+
+    def enviar():
+        try:
+            alert_email.send(
+                email, "Invitación a Tilth",
+                "Te han invitado a colaborar en Tilth. Entra o regístrate con esta dirección de Google.\n\n"
+                + config.INVITE_LOGIN_URL,
+            )
+        except (OSError, ValueError, smtplib.SMTPException):
+            # El acceso y la invitación ya quedaron guardados.
+            pass
+
+    threading.Thread(target=enviar, daemon=True).start()
+
+
+def avisar(alertas: Iterable[Alert], sensores: dict[str, Sensor], session: Session) -> None:
     if not activo():
         return
-    textos = [mensaje(alerta, sensores.get(alerta.sensor_id)) for alerta in alertas]
+    compartidas = visible_parcels(session, None, demo=True)
+    textos = [mensaje(alerta, sensor) for alerta in alertas
+              if (sensor := sensores.get(alerta.sensor_id)) is not None and sensor.parcel_id in compartidas]
     if textos:
         threading.Thread(target=_enviar, args=(textos,), daemon=True).start()

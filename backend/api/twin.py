@@ -5,10 +5,11 @@ from sqlmodel import Session, select
 
 from backend import config, gemelo
 from backend.access import require_parcel
-from backend.api.deps import admin_only, reader
+from backend.api.deps import current_user, reader
 from backend.db import get_session
 from backend.mantenimiento import polygon_of
 from backend.models import Parcel, Sensor
+from backend.organization import lock_permissions
 from backend.schemas import ApiInput
 
 router = APIRouter(prefix="/api/parcels", tags=["gemelo"])
@@ -56,7 +57,9 @@ class SensorPosition(ApiInput):
 
 @router.put("/{parcel_id}/gemelo/sensores/{sensor_id}")
 def place_sensor(parcel_id: int, sensor_id: str, body: SensorPosition,
-                 session: Session = Depends(get_session), user=Depends(admin_only)):
+                 session: Session = Depends(get_session), user=Depends(current_user)):
+    lock_permissions(session, user)
+    require_parcel(session, user, parcel_id, "link_sensors")
     _, outline = _parcel_geometry(session, user, parcel_id)
     sensor = session.get(Sensor, sensor_id)
     if sensor is None or sensor.parcel_id != parcel_id:

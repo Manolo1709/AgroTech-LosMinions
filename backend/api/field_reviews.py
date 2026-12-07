@@ -15,6 +15,7 @@ from backend.access import require_parcel
 from backend.api.deps import current_user
 from backend.db import get_session
 from backend.models import Alert, IncidentReview, ParcelEvent, Sensor, User, utcnow
+from backend.organization import lock_permissions
 from backend.schemas import ApiInput
 
 router = APIRouter(prefix="/api", tags=["revisiones"])
@@ -26,14 +27,14 @@ class ReviewIn(ApiInput):
     reviewed_at: datetime
 
 
-def _authorize(session, user, alert_id):
+def _authorize(session, user, alert_id, permission=None):
     if user.role not in {"admin", "tecnico", "agricultor"}:
         raise HTTPException(403, "Usa una cuenta personal de Tilth")
     alert = session.get(Alert, alert_id)
     sensor = session.get(Sensor, alert.sensor_id) if alert else None
     if sensor is None:
         raise HTTPException(404, "Aviso no disponible")
-    require_parcel(session, user, sensor.parcel_id)
+    require_parcel(session, user, sensor.parcel_id, permission)
 
 
 def _out(item):
@@ -52,7 +53,8 @@ def reviews(alert_id: int, session: Session = Depends(get_session), user: User =
 @router.put("/alerts/{alert_id}/reviews/{review_id}")
 def save_review(alert_id: int, review_id: UUID, body: ReviewIn,
                 session: Session = Depends(get_session), user: User = Depends(current_user)):
-    _authorize(session, user, alert_id)
+    lock_permissions(session, user)
+    _authorize(session, user, alert_id, "review")
     key = str(review_id)
 
     def checked(item):

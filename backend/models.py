@@ -6,7 +6,7 @@
 from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Column, Index, LargeBinary, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, Column, Index, LargeBinary, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -28,6 +28,14 @@ class User(SQLModel, table=True):
     email_google: str = ""  # cuenta de Google con la que puede entrar; solo la pone el administrador
 
 
+class Holding(SQLModel, table=True):
+    __tablename__ = "holdings"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str
+    system_key: Optional[str] = Field(default=None, unique=True)
+
+
 class RevokedSession(SQLModel, table=True):
     __tablename__ = "revoked_sessions"
 
@@ -47,6 +55,7 @@ class Parcel(SQLModel, table=True):
     __tablename__ = "parcels"
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    holding_id: int = Field(foreign_key="holdings.id", index=True)
     name: str
     location: str = ""
     zone: str = ""
@@ -237,6 +246,7 @@ class Alert(SQLModel, table=True):
     resolved: bool = False
 
 class ParcelAccess(SQLModel, table=True):
+    """Tabla anterior, conservada para importar bases de datos antiguas."""
     __tablename__ = "parcel_access"
 
     user_id: int = Field(foreign_key="users.id", primary_key=True)
@@ -244,6 +254,59 @@ class ParcelAccess(SQLModel, table=True):
     edit_parcel: bool = False
     edit_limits: bool = False
     link_sensors: bool = False
+
+
+class ParcelGroup(SQLModel, table=True):
+    __tablename__ = "parcel_groups"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    holding_id: int = Field(foreign_key="holdings.id", index=True)
+    name: str
+
+
+class GroupParcel(SQLModel, table=True):
+    __tablename__ = "group_parcels"
+
+    group_id: int = Field(foreign_key="parcel_groups.id", primary_key=True, ondelete="CASCADE")
+    parcel_id: int = Field(foreign_key="parcels.id", primary_key=True, index=True, ondelete="CASCADE")
+
+
+class AccessGrant(SQLModel, table=True):
+    __tablename__ = "access_grants"
+    __table_args__ = (
+        CheckConstraint("(CASE WHEN holding_id IS NULL THEN 0 ELSE 1 END) + "
+                        "(CASE WHEN group_id IS NULL THEN 0 ELSE 1 END) + "
+                        "(CASE WHEN parcel_id IS NULL THEN 0 ELSE 1 END) = 1"),
+        CheckConstraint("(user_id IS NOT NULL AND email IS NULL) OR (user_id IS NULL AND email IS NOT NULL)"),
+        CheckConstraint("role IN ('lector', 'revisor', 'editor', 'admin')"),
+        *(UniqueConstraint(principal, scope) for principal in ("user_id", "email")
+          for scope in ("holding_id", "group_id", "parcel_id")),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: Optional[int] = Field(default=None, foreign_key="users.id", index=True, ondelete="CASCADE")
+    email: Optional[str] = Field(default=None, index=True)
+    holding_id: Optional[int] = Field(default=None, foreign_key="holdings.id", index=True, ondelete="CASCADE")
+    group_id: Optional[int] = Field(default=None, foreign_key="parcel_groups.id", index=True, ondelete="CASCADE")
+    parcel_id: Optional[int] = Field(default=None, foreign_key="parcels.id", index=True, ondelete="CASCADE")
+    role: str
+
+
+class PersonalFolder(SQLModel, table=True):
+    __tablename__ = "personal_folders"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True, ondelete="CASCADE")
+    parent_id: Optional[int] = Field(default=None, foreign_key="personal_folders.id", index=True)
+    name: str
+
+
+class FolderParcel(SQLModel, table=True):
+    __tablename__ = "folder_parcels"
+
+    user_id: int = Field(foreign_key="users.id", primary_key=True, ondelete="CASCADE")
+    parcel_id: int = Field(foreign_key="parcels.id", primary_key=True, index=True, ondelete="CASCADE")
+    folder_id: int = Field(foreign_key="personal_folders.id", index=True, ondelete="CASCADE")
 
 
 class ParcelLimit(SQLModel, table=True):

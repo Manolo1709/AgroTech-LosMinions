@@ -3,7 +3,7 @@
 from sqlmodel import Session, select
 
 from backend import config
-from backend.models import Parcel, SensorData
+from backend.models import Holding, Parcel, SensorData
 from simulator.sensores import parse_line
 
 
@@ -17,7 +17,8 @@ def test_m2m_arduino_route_writes_only_to_real_data_parcel(client, engine, monke
     key = "arduino-m2m-test"
     monkeypatch.setattr(config, "M2M_API_KEY_SHA256", hashlib.sha256(key.encode()).hexdigest())
     with Session(engine) as session:
-        session.add(Parcel(id=90, name=" Datos-Reales "))
+        holding = session.exec(select(Holding)).one()
+        session.add(Parcel(id=90, name=" Datos-Reales ", holding_id=holding.id))
         session.commit()
 
     response = client.post("/api/m2m/arduino/readings", headers={"X-API-Key": key}, json={

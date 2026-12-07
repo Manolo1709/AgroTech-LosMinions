@@ -14,7 +14,7 @@ from sqlmodel import Session, delete, func, select
 
 from backend import fotos, limits
 from backend.cultivos import kc_de
-from backend.models import Alert, AlertSeen, Parcel, ParcelAccess, ParcelEvent, ParcelImage, ParcelLimit, ParcelRiaStation, ParcelTreatment, PushDelivery, ScheduledIrrigation, Sensor, SensorData
+from backend.models import AccessGrant, Alert, AlertSeen, FolderParcel, GroupParcel, Parcel, ParcelAccess, ParcelEvent, ParcelImage, ParcelLimit, ParcelRiaStation, ParcelTreatment, PushDelivery, ScheduledIrrigation, Sensor, SensorData
 from backend.schemas import ParcelIn, ParcelOut, ParcelUpdate, SensorIn, SensorUpdate
 
 
@@ -37,7 +37,7 @@ def polygon_of(p: Parcel):
 
 def parcel_to_out(p: Parcel, sensor_count: int) -> ParcelOut:
     return ParcelOut(
-        id=p.id, name=p.name, location=p.location, zone=p.zone, area_ha=p.area_ha, photo_url=p.photo_url,
+        id=p.id, holding_id=p.holding_id, name=p.name, location=p.location, zone=p.zone, area_ha=p.area_ha, photo_url=p.photo_url,
         lat=p.lat, lon=p.lon, polygon=polygon_of(p), sensor_count=sensor_count,
         crop=p.crop, soil_type=p.soil_type, kc=p.kc, indoor_cover=p.indoor_cover,
     )
@@ -62,28 +62,29 @@ def sensor_or_404(session: Session, sensor_id: str) -> Sensor:
     return s
 
 
-def _nombre_libre(session: Session, name: str, except_id: int | None = None) -> None:
-    otra = session.exec(select(Parcel).where(func.lower(Parcel.name) == name.strip().lower())).first()
-    if otra is not None and otra.id != except_id:
+def _nombre_libre(session: Session, name: str, holding_id: int | None, except_id: int | None = None) -> None:
+    query = select(Parcel.id).where(Parcel.holding_id == holding_id, func.lower(Parcel.name) == name.strip().lower())
+    if except_id is not None:
+        query = query.where(Parcel.id != except_id)
+    if session.exec(query).first() is not None:
         raise ErrorGestion(409, "Ya existe una parcela con ese nombre")
 
 
 # --- Parcelas ---------------------------------------------------------------
 
 
-def create_parcel(session: Session, body: ParcelIn, owner_id: int | None = None) -> ParcelOut:
-    _nombre_libre(session, body.name)
+def create_parcel(session: Session, body: ParcelIn) -> ParcelOut:
+    if body.holding_id is None:
+        raise ErrorGestion(422, "Elige la explotación de la parcela")
+    _nombre_libre(session, body.name, body.holding_id)
     p = Parcel(
-        name=body.name.strip(), location=body.location.strip(), zone=body.zone.strip(), area_ha=body.area_ha, photo_url=body.photo_url,
+        holding_id=body.holding_id, name=body.name.strip(), location=body.location.strip(),
+        zone=body.zone.strip(), area_ha=body.area_ha, photo_url=body.photo_url,
         lat=body.lat, lon=body.lon, polygon=json.dumps(body.polygon) if body.polygon else None,
         crop=body.crop, soil_type=body.soil_type, indoor_cover=body.indoor_cover,
         kc=body.kc if body.kc is not None else kc_de(body.crop),
     )
     session.add(p)
-    if owner_id is not None:
-        session.flush()
-        session.add(ParcelAccess(user_id=owner_id, parcel_id=p.id,
-                                 edit_parcel=True, edit_limits=True, link_sensors=True))
     session.commit()
     session.refresh(p)
     return parcel_out(session, p)
@@ -105,7 +106,7 @@ def update_parcel(session: Session, parcel_id: int, body: ParcelUpdate) -> Parce
     if "zone" in cambios:
         cambios["zone"] = cambios["zone"].strip()
     if "name" in cambios:
-        _nombre_libre(session, cambios["name"], except_id=p.id)
+        _nombre_libre(session, cambios["name"], p.holding_id, except_id=p.id)
         cambios["name"] = cambios["name"].strip()
     for k, v in cambios.items():
         setattr(p, k, v)
@@ -125,6 +126,8 @@ def delete_parcel(session: Session, parcel_id: int) -> None:
     session.exec(delete(ScheduledIrrigation).where(ScheduledIrrigation.parcel_id == p.id))
     session.exec(delete(ParcelImage).where(ParcelImage.parcel_id == p.id))
     session.exec(delete(ParcelAccess).where(ParcelAccess.parcel_id == p.id))
+    for model in (AccessGrant, GroupParcel, FolderParcel):
+        session.exec(delete(model).where(model.parcel_id == p.id))
     session.exec(delete(ParcelLimit).where(ParcelLimit.parcel_id == p.id))
     session.exec(delete(ParcelRiaStation).where(ParcelRiaStation.parcel_id == p.id))
     session.delete(p)

@@ -17,7 +17,8 @@ from sqlmodel import Session, select
 
 from backend import config, db, limits
 from backend.cultivos import kc_de
-from backend.models import Parcel, ParcelAccess, Sensor, User
+from backend.models import AccessGrant, Parcel, Sensor, User
+from backend.organization import default_holding, lock_permissions
 from backend.security import hash_password
 from backend.services import add_reading
 from simulator.model import SENSOR_BIAS, SENSOR_PROFILES, simulated_value
@@ -75,23 +76,27 @@ SENSORS = [
 def seed(session: Session) -> None:
     if config.PRODUCTION:
         raise RuntimeError("No se pueden cargar cuentas de demostracion en produccion")
+    lock_permissions(session)
+    nuevo_tecnico = session.exec(select(User.id).where(User.username == "tecnico")).first() is None
     for username, password, role in config.DEMO_ACCOUNTS:
         if not session.exec(select(User).where(User.username == username)).first():
             session.add(User(username=username, password_hash=hash_password(password), role=role))
+    holding = default_holding(session)
     for pid, name, area, lat, lon, cultivo, suelo, invernadero in PARCELS:
         if session.get(Parcel, pid) is None:
             session.add(
                 Parcel(
-                    id=pid, name=name, location=LOCATION, zone=ZONAS.get(pid, ""), area_ha=area, lat=lat, lon=lon,
+                    id=pid, holding_id=holding.id, name=name, location=LOCATION, zone=ZONAS.get(pid, ""),
+                    area_ha=area, lat=lat, lon=lon,
                     polygon=json.dumps(rectangulo(lat, lon, area)),
                     crop=cultivo, soil_type=suelo, kc=kc_de(cultivo), indoor_cover=invernadero,
                 )
             )
     session.commit()
     for sid, pid, kind in SENSORS:
-        if session.get(Sensor, sid) is None:
+        parcela = session.get(Parcel, pid)
+        if parcela.holding_id == holding.id and session.get(Sensor, sid) is None:
             prof = SENSOR_PROFILES[kind]
-            parcela = session.get(Parcel, pid)
             lat_s, lon_s = posicion_sensor(json.loads(parcela.polygon), kind) if parcela and parcela.polygon else (None, None)
             session.add(
                 Sensor(
@@ -109,9 +114,11 @@ def seed(session: Session) -> None:
                 )
             )
     technician = session.exec(select(User).where(User.username == "tecnico")).one()
-    for parcel_id, *_ in PARCELS:
-        if session.get(ParcelAccess, (technician.id, parcel_id)) is None:
-            session.add(ParcelAccess(user_id=technician.id, parcel_id=parcel_id))
+    # Solo concede acceso al crear la cuenta de demostración.
+    if nuevo_tecnico:
+        for parcel_id, *_ in PARCELS:
+            if session.get(Parcel, parcel_id).holding_id == holding.id:
+                session.add(AccessGrant(user_id=technician.id, parcel_id=parcel_id, role="editor"))
     session.commit()
     limits.migrate(session)
 

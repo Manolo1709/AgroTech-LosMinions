@@ -283,7 +283,9 @@ def test_crud_sensores_y_umbrales(client, auth):
     # Subir el umbral alto a 25: una lectura de 30 ya es alerta.
     assert client.patch("/api/sensors/t900", json={"threshold_high": 25}, headers=adm).json()["threshold_high"] == 25
     assert client.patch("/api/sensors/t900", json={"threshold_low": 30}, headers=adm).status_code == 422
-    r = client.post("/api/sensors/t900/data", json={"value": 30}, headers=auth)
+    request = {"value": 30}
+    assert client.post("/api/sensors/t900/data", json=request, headers=auth).status_code == 403
+    r = client.post("/api/sensors/t900/data", json=request, headers=adm)
     assert r.json()["alert"]["type"] == "HIGH"
     # Quitar un umbral con null.
     assert client.patch("/api/sensors/t900", json={"threshold_high": None}, headers=adm).json()["threshold_high"] is None
@@ -836,7 +838,8 @@ def test_gestion_de_usuarios(client, auth):
     assert client.get("/api/dashboard", headers=agri).status_code == 200
     assert client.post("/api/sensors/hs001/data", json={"value": 30}, headers=agri).status_code == 403
     assert client.post("/api/parcels/1/log", json={"kind": "nota", "text": "x"}, headers=agri).status_code == 403
-    assert client.post("/api/alerts/1/ack", headers=agri).status_code == 403
+    alert_id = client.post("/api/sensors/t001/data", json={"value": 40}, headers=admin).json()["alert"]["id"]
+    assert client.post(f"/api/alerts/{alert_id}/ack", headers=agri).status_code == 403
     # Cambio de rol y de contraseña.
     assert client.patch(f"/api/users/{uid}", json={"role": "tecnico", "password": "otra-clave-1"}, headers=admin).json()["role"] == "tecnico"
     assert client.post("/api/auth/login", json={"username": "campo.norte", "password": "clave-segura"}).status_code == 401

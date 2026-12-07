@@ -124,7 +124,7 @@ def test_agenda_compares_two_forecasts_for_the_same_future_hours(client, engine)
 
 def test_field_review_is_idempotent_and_shared_only_with_authorized_users(client, engine):
     from uuid import uuid4
-    from backend.models import ParcelAccess
+    from backend.models import AccessGrant
     from backend.schemas import iso
 
     admin = login(client, "admin", "admin123")
@@ -137,7 +137,7 @@ def test_field_review_is_idempotent_and_shared_only_with_authorized_users(client
     with Session(engine) as session:
         alert = Alert(sensor_id="hs001", type="LOW", message="Revisar el sensor")
         session.add(alert)
-        session.add(ParcelAccess(parcel_id=1, user_id=accounts["lector1"][0]))
+        session.add(AccessGrant(parcel_id=1, user_id=accounts["lector1"][0], role="revisor"))
         session.commit()
         base = f"/api/alerts/{alert.id}/reviews"
     path = f"{base}/{uuid4()}"
@@ -158,7 +158,7 @@ def test_production_does_not_accept_seeded_passwords(client, monkeypatch):
 
 def test_export_and_email_follow_parcel_access(client, engine, monkeypatch):
     from backend import alert_email
-    from backend.models import ParcelAccess
+    from backend.models import AccessGrant
 
     monkeypatch.setattr(config, "PUBLIC_READ", False)
     monkeypatch.setattr(alert_email, "configured", lambda: True)
@@ -178,7 +178,7 @@ def test_export_and_email_follow_parcel_access(client, engine, monkeypatch):
         if name == "campo1":
             reader = account
             with Session(engine) as session:
-                session.add(ParcelAccess(parcel_id=1, user_id=created.json()["id"]))
+                session.add(AccessGrant(parcel_id=1, user_id=created.json()["id"], role="lector"))
                 session.commit()
 
     with Session(engine) as session:
@@ -242,7 +242,7 @@ def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkey
     access = path + f"/access/{luis_id}"
     assert client.put(access, headers=admin, json={"edit_parcel": True}).status_code == 200
     assert client.patch(path, headers=luis, json={"location": "Granada"}).status_code == 200
-    assert client.put(path + "/limits/temperatura", headers=luis, json={"threshold_high": 30}).status_code == 403
+    assert client.put(path + "/limits/temperatura", headers=luis, json={"threshold_high": 30}).status_code == 200
 
     group = path + "/limits/temperatura"
     assert client.put(group, headers=ana, json={"threshold_high": 30}).status_code == 200
@@ -250,6 +250,7 @@ def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkey
         "sensor_id": "sensor01", "sensor_type": "temperatura", "unit": "°C", "expected_seconds": 5,
     }).json()
     claim = {"code": device["code"]}
+    assert client.put(access, headers=admin, json={}).status_code == 200
     assert client.post(path + "/sensors/claim", headers=luis, json=claim).status_code == 403
     response = client.post(path + "/sensors/claim", headers=ana, json=claim)
     assert response.status_code == 201, response.text
@@ -257,7 +258,8 @@ def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkey
     device_auth = login(client, device["device_username"], device["device_password"])
     reading = "/api/sensors/sensor01/data"
     assert client.post("/api/sensors/t001/data", headers=device_auth, json={"value": 35}).status_code == 403
-    assert client.post(reading, headers=ana, json={"value": 35}).status_code == 403
+    assert client.post(reading, headers=luis, json={"value": 35}).status_code == 403
+    assert client.post(reading, headers=ana, json={"value": 25}).status_code == 201
 
     override = "/api/sensors/sensor01/limit"
     assert client.put(override, headers=ana, json={"enabled": True, "threshold_high": 40}).status_code == 200
@@ -305,13 +307,15 @@ def test_private_parcels_permissions_sensor_and_incidents(client, engine, monkey
 
 def test_migration_preserves_existing_sensor_limits(tmp_path):
     from sqlalchemy import text
-    from backend import db
+    from backend import db, organization
     from backend.models import Parcel, ParcelLimit, Sensor
 
     engine = db.make_engine("sqlite:///" + (tmp_path / "previous.db").as_posix())
     db.init_db(engine)
     with Session(engine) as session:
-        parcel = Parcel(name="Existente")
+        session.add(User(username="admin", password_hash="x", role="admin"))
+        holding = organization.default_holding(session)
+        parcel = Parcel(name="Existente", holding_id=holding.id)
         session.add(parcel)
         session.flush()
         session.add_all([

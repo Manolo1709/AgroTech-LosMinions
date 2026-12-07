@@ -58,7 +58,9 @@ def _add_missing_columns(eng) -> None:
                 continue
             tipo = col.type.compile(dialect=eng.dialect)
             sql = f'ALTER TABLE "{tabla.name}" ADD COLUMN "{col.name}" {tipo}'
-            if not col.nullable:
+            if tabla.name == "parcels" and col.name == "holding_id":
+                sql += ' REFERENCES "holdings" ("id")'
+            elif not col.nullable:
                 # Obligatoria: solo se puede añadir si tiene un valor por defecto sencillo.
                 defecto = _literal(col.default.arg) if col.default is not None else None
                 if defecto is None:
@@ -81,8 +83,27 @@ def init_db(eng=None) -> None:
     _add_missing_columns(eng)
     _add_missing_indexes(eng)
     from backend.limits import migrate
+    from backend.organization import migrate_legacy_access
     with Session(eng) as session:
+        migrate_legacy_access(session)
         migrate(session)
+    if eng.dialect.name == "sqlite":
+        _require_holding_on_legacy_sqlite(eng)
+
+
+def _require_holding_on_legacy_sqlite(eng) -> None:
+    # SQLite permite añadir la FK nullable. Las tablas nuevas ya tienen NOT NULL.
+    column = next(c for c in inspect(eng).get_columns("parcels") if c["name"] == "holding_id")
+    if column["nullable"]:
+        with eng.begin() as conn:
+            for name, operation in (("insert", "INSERT"), ("update", "UPDATE OF holding_id")):
+                conn.execute(text(f"""
+                    CREATE TRIGGER IF NOT EXISTS require_parcel_holding_{name}
+                    BEFORE {operation} ON parcels WHEN NEW.holding_id IS NULL
+                    BEGIN
+                        SELECT RAISE(ABORT, 'La parcela necesita una explotación');
+                    END
+                """))
 
 
 def get_session() -> Iterator[Session]:
