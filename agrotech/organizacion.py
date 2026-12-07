@@ -268,7 +268,7 @@ class Organizacion(Panel):
             grant = org.invite(session, user, self.ambito, self.ambito_id, body.email, body.role)
             mensaje = "Acceso concedido" if grant.user_id else "Invitación pendiente de registro"
             session.commit()
-            notificar.enviar_invitacion(body.email.strip().lower())
+            notificar.enviar_invitacion(body.email.strip().lower(), user.id)
             return mensaje
 
         return self._guardar(guardar, "Invitación guardada")

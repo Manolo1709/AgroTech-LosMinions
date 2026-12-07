@@ -162,7 +162,7 @@ def test_invitacion_usa_identidad_verificada_y_se_aplica_al_registro(client, eng
     parcel = _parcel(client, owner, holding, "Parcela")
     parcel_access = f"/api/access/parcel/{parcel}"
     emails = []
-    monkeypatch.setattr("backend.notificar.enviar_invitacion", emails.append)
+    monkeypatch.setattr("backend.notificar.enviar_invitacion", lambda email, _actor: emails.append(email))
     assert client.post(parcel_access + "/invite", headers=owner,
                        json={"email": "incorrecto", "role": "admin"}).status_code == 422
     actual = _post(client, parcel_access + "/invite", owner,

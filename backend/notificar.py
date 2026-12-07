@@ -11,7 +11,7 @@ from typing import Callable, Iterable, Optional
 import httpx
 from sqlmodel import Session
 
-from backend import config, texto
+from backend import config, limite, texto
 from backend.access import visible_parcels
 from backend.models import Alert, Sensor
 
@@ -43,10 +43,10 @@ def email_valido(texto_: str) -> bool:
     return bool(EMAIL.fullmatch(texto_)) and len(texto_) <= 120
 
 
-def enviar_invitacion(email: str) -> None:
+def enviar_invitacion(email: str, user_id: int) -> None:
     from backend import alert_email
 
-    if not alert_email.configured():
+    if not alert_email.configured() or limite.reservar_envio_correo("invitacion", user_id, email):
         return
 
     def enviar():
