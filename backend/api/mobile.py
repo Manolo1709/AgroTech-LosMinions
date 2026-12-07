@@ -8,7 +8,7 @@ from secrets import token_urlsafe
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
@@ -20,17 +20,18 @@ from backend.cultivos import CULTIVOS, SUELOS
 from backend.db import get_session
 from backend.models import Parcel, ParcelAccess, ParcelImage, ParcelLimit, PushDevice, Sensor, SensorClaim, User, utcnow
 from backend.security import hash_password
+from backend.schemas import ApiInput
 
 router = APIRouter(prefix="/api", tags=["configuración Tilth"])
 
 
-class GrantIn(BaseModel):
+class GrantIn(ApiInput):
     edit_parcel: bool = False
     edit_limits: bool = False
     link_sensors: bool = False
 
 
-class LimitsIn(BaseModel):
+class LimitsIn(ApiInput):
     threshold_low: float | None = None
     threshold_high: float | None = None
     range_low: float | None = None
@@ -41,18 +42,18 @@ class OverrideIn(LimitsIn):
     enabled: bool
 
 
-class ProvisionIn(BaseModel):
+class ProvisionIn(ApiInput):
     sensor_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{1,19}$")
     sensor_type: Literal["temperatura", "humedad_suelo", "luminosidad", "humedad_ambiente", "ph"]
     unit: str = Field(min_length=1, max_length=12)
     expected_seconds: int = Field(ge=5, le=86400)
 
 
-class ClaimIn(BaseModel):
+class ClaimIn(ApiInput):
     code: str = Field(min_length=12, max_length=100)
 
 
-class TokenIn(BaseModel):
+class TokenIn(ApiInput):
     token: str = Field(min_length=10, max_length=4096)
 
 
@@ -196,7 +197,7 @@ def unregister_push(body: TokenIn, session: Session = Depends(get_session), user
         session.commit()
 
 
-class ParcelImageIn(BaseModel):
+class ParcelImageIn(ApiInput):
     jpeg: str = Field(max_length=1_500_000)
 
 

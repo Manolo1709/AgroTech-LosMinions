@@ -15,6 +15,7 @@ import time
 from collections import deque
 
 MAX_FALLOS = 5
+MAX_FALLOS_CUENTA = 15
 VENTANA = 15 * 60  # segundos
 
 _fallos: dict[str, deque] = {}
@@ -31,8 +32,10 @@ def ip_real(ip_conexion: str, cabeceras) -> str:
         local = False
     if local:
         real = (cabeceras.get("x-real-ip") or "").strip()
-        if real:
-            return real
+        try:
+            return str(ipaddress.ip_address(real))
+        except ValueError:
+            pass
     return ip_conexion or "desconocida"
 
 
@@ -41,7 +44,7 @@ def _limpiar(cola: deque, ahora: float) -> None:
         cola.popleft()
 
 
-def espera(ip: str) -> int:
+def espera(ip: str, max_fallos: int = MAX_FALLOS) -> int:
     """Segundos que le faltan a esa IP para poder volver a intentarlo (0 si puede ya)."""
     ahora = time.monotonic()
     with _cerrojo:
@@ -49,7 +52,7 @@ def espera(ip: str) -> int:
         if not cola:
             return 0
         _limpiar(cola, ahora)
-        if len(cola) < MAX_FALLOS:
+        if len(cola) < max_fallos:
             return 0
         return max(1, int(VENTANA - (ahora - cola[0])) + 1)
 

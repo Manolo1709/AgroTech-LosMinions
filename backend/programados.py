@@ -37,16 +37,21 @@ def _out(r: ScheduledIrrigation, parcela: Optional[Parcel], ahora: datetime) -> 
     )
 
 
+def _inicio_valido(start: datetime, ahora: datetime) -> datetime:
+    inicio = services.to_utc(start)
+    if inicio < ahora - timedelta(minutes=5):
+        raise ErrorRiego(422, "La hora del riego ya ha pasado")
+    if inicio > ahora + timedelta(days=MAX_ADELANTO_DIAS):
+        raise ErrorRiego(422, f"No se puede programar con más de {MAX_ADELANTO_DIAS} días de adelanto")
+    return inicio
+
+
 def programar(session: Session, parcel_id: int, body: IrrigationIn, user: User, ahora: Optional[datetime] = None) -> IrrigationOut:
     ahora = ahora or datetime.now(timezone.utc)
     parcela = session.get(Parcel, parcel_id)
     if parcela is None:
         raise ErrorRiego(404, "Parcela no encontrada")
-    inicio = services.to_utc(body.start)
-    if inicio < ahora - timedelta(minutes=5):
-        raise ErrorRiego(422, "La hora del riego ya ha pasado")
-    if inicio > ahora + timedelta(days=MAX_ADELANTO_DIAS):
-        raise ErrorRiego(422, f"No se puede programar con más de {MAX_ADELANTO_DIAS} días de adelanto")
+    inicio = _inicio_valido(body.start, ahora)
     r = ScheduledIrrigation(parcel_id=parcel_id, start=inicio, mm=body.mm, note=body.note.strip(), created_by=user.username)
     session.add(r)
     session.commit()
@@ -60,11 +65,24 @@ def listar(session: Session, parcel_id: int, estado: Optional[str] = None, ahora
     q = select(ScheduledIrrigation).where(ScheduledIrrigation.parcel_id == parcel_id)
     if estado:
         q = q.where(ScheduledIrrigation.status == estado)
-    # Los pendientes primero por hora; luego lo ya cerrado, lo más reciente antes.
-    filas = session.exec(q.order_by(col(ScheduledIrrigation.start))).all()
-    pendientes = [r for r in filas if r.status == "pendiente"]
+    return _ordenados(session.exec(q).all(), parcela, ahora)
+
+
+def _ordenados(filas, parcela: Optional[Parcel], ahora: datetime) -> list[IrrigationOut]:
+    pendientes = sorted((r for r in filas if r.status == "pendiente"), key=lambda r: services.to_utc(r.start))
     cerrados = sorted((r for r in filas if r.status != "pendiente"), key=lambda r: services.to_utc(r.start), reverse=True)
     return [_out(r, parcela, ahora) for r in pendientes + cerrados[:30]]
+
+
+def agenda(session: Session, visibles: set[int]) -> list[IrrigationOut]:
+    if not visibles:
+        return []
+    ahora = datetime.now(timezone.utc)
+    parcelas = {p.id: p for p in session.exec(select(Parcel).where(col(Parcel.id).in_(visibles)))}
+    grupos = {}
+    for riego in session.exec(select(ScheduledIrrigation).where(col(ScheduledIrrigation.parcel_id).in_(visibles))):
+        grupos.setdefault(riego.parcel_id, []).append(riego)
+    return [item for id_, riegos in grupos.items() for item in _ordenados(riegos, parcelas.get(id_), ahora)]
 
 
 def pendientes_ya(session: Session, parcel_id: int, ahora: Optional[datetime] = None) -> list[IrrigationOut]:
@@ -89,6 +107,20 @@ def cancelar(session: Session, riego_id: int) -> None:
     session.commit()
 
 
+def reprogramar(session: Session, riego_id: int, body: IrrigationIn) -> IrrigationOut:
+    ahora = datetime.now(timezone.utc)
+    r = _de_la_parcela(session, riego_id)
+    inicio = _inicio_valido(body.start, ahora)
+    result = session.exec(update(ScheduledIrrigation).where(
+        ScheduledIrrigation.id == r.id, ScheduledIrrigation.status == "pendiente",
+    ).values(start=inicio, mm=body.mm, note=body.note.strip()))
+    if not result.rowcount:
+        raise ErrorRiego(409, "Solo se puede reprogramar un riego pendiente")
+    session.commit()
+    session.refresh(r)
+    return _out(r, session.get(Parcel, r.parcel_id), ahora)
+
+
 def hecho(session: Session, riego_id: int, body: IrrigationDone, user: User, ahora: Optional[datetime] = None) -> IrrigationOut:
     """El dispositivo avisa de que ha regado: se cierra y queda apuntado en el diario."""
     ahora = ahora or datetime.now(timezone.utc)
@@ -99,12 +131,14 @@ def hecho(session: Session, riego_id: int, body: IrrigationDone, user: User, aho
     ).values(status="hecho", done_at=ahora, done_mm=applied))
     if not result.rowcount:
         raise ErrorRiego(409, "Ese riego ya estaba cerrado")
+    parcela = session.get(Parcel, r.parcel_id)
     session.add(
         ParcelEvent(
             parcel_id=r.parcel_id, kind="riego", mm=applied, author=user.username,
             text="Riego programado" + (f": {r.note}" if r.note else ""), timestamp=ahora,
+            watered_area_ha=parcela.area_ha if parcela else None,
         )
     )
     session.commit()
     session.refresh(r)
-    return _out(r, session.get(Parcel, r.parcel_id), ahora)
+    return _out(r, parcela, ahora)

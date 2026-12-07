@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gemelo digital de la parcela</title>
+<style>
+  :root {
+    --fondo: #f7f5ed; --papel: #fffdf8; --papel-2: #f1efe5; --bosque: #263b2c; --linea: #dfe2d4; --texto: #222a1f; --tenue: #5e5d55;
+    --ok: #3d7a33; --ok-fondo: #deecd9; --vig: #c98a1b; --vig-fondo: #f8e9bf; --ale: #c0432f; --ale-fondo: #f8ddd2; --sin: #7d8a8f; --sin-fondo: #e8edf0;
+    --sombra: 0 1px 2px #0000001f, 0 8px 24px -12px #00000070;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: light; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f7f5ed; color: var(--texto); font: 14px/1.35 Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  #app { position: fixed; inset: 0; background: #f7f5ed; touch-action: none; }
+  #lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+  #etiquetas { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .etq { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer; white-space: nowrap;
+         background: var(--papel); border: 1px solid var(--linea); border-radius: 999px; padding: 3px 9px 3px 7px; font-weight: 600; font-size: 12px; box-shadow: var(--sombra);
+         display: flex; align-items: center; gap: 6px; transition: opacity 160ms ease; will-change: transform; }
+  .etq i { width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--sin)); flex: none; }
+  .etq small { font-weight: 500; color: var(--tenue); }
+  .etq.sel { border-color: var(--bosque); }
+  .hud { position: absolute; background: var(--papel); border: 1px solid var(--linea); border-radius: 14px; box-shadow: var(--sombra); }
+  .arriba-izq { left: 12px; top: 12px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); }
+  .arriba-izq svg { width: 28px; height: 28px; flex: none; }
+  .arriba-izq b { display: block; font-size: 15px; }
+  .arriba-izq span { color: var(--tenue); font-size: 12px; }
+  .arriba-der { right: 12px; top: 12px; padding: 6px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: min(430px, calc(100% - 24px)); }
+  button { font: inherit; font-size: 12.5px; font-weight: 600; border: 1px solid transparent; background: transparent; color: var(--texto); border-radius: 999px; padding: 6px 11px; cursor: pointer; transition: transform 140ms var(--ease-out), background 140ms ease; }
+  button:active { transform: scale(0.97); }
+  button[aria-pressed=true] { background: var(--bosque); color: #fff; }
+  @media (hover: hover) and (pointer: fine) { button:hover:not([aria-pressed=true]) { background: var(--papel-2); } }
+  button:focus-visible { outline: 2px solid var(--bosque); outline-offset: 2px; }
+  .sep { width: 1px; background: var(--linea); margin: 4px 2px; }
+  .abajo-izq { left: 12px; bottom: 34px; width: min(330px, calc(100% - 24px)); padding: 12px 14px; }
+  .abajo-izq h2 { margin: 0 0 2px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .abajo-izq p { margin: 4px 0 0; color: var(--tenue); font-size: 12.5px; }
+  .dato { display: inline-block; margin-top: 8px; margin-right: 6px; padding: 2px 9px; border-radius: 999px; background: var(--papel-2); font-weight: 600; font-size: 12px; }
+  .chip { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--tono, var(--sin-fondo)); color: var(--tinta, #344f5e); }
+  .e-ok { --tono: var(--ok-fondo); --tinta: #355b31; } .e-vigilar { --tono: var(--vig-fondo); --tinta: #634a16; }
+  .e-alerta { --tono: var(--ale-fondo); --tinta: #8f3627; } .e-sin_datos { --tono: var(--sin-fondo); --tinta: #344f5e; }
+  .abajo-der { right: 12px; bottom: 34px; width: min(290px, calc(100% - 24px)); padding: 12px 14px; transform: translateY(8px); opacity: 0; pointer-events: none; transition: transform 220ms var(--ease-out), opacity 220ms var(--ease-out); }
+  .abajo-der.si { transform: none; opacity: 1; pointer-events: auto; }
+  .abajo-der .valor { font: 700 28px/1.1 "Bricolage Grotesque", Inter, system-ui, sans-serif; }
+  .abajo-der .valor small { font-size: 14px; font-weight: 600; color: var(--tenue); margin-left: 3px; }
+  .abajo-der h3 { margin: 0 0 4px; font-size: 13px; color: var(--tenue); font-weight: 600; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .abajo-der p { margin: 6px 0 0; color: var(--tenue); font-size: 12.5px; }
+  .abajo-der .cerrar { padding: 2px 8px; font-size: 16px; line-height: 1; }
+  #carga { position: absolute; inset: 0; display: grid; place-items: center; background: var(--fondo); color: var(--texto); transition: opacity 400ms ease; z-index: 5; }
+  .isla-carga { width: 96px; height: auto; display: block; margin: 0 auto 8px; overflow: visible; }
+  .isla-carga .flota { animation: flota 2.4s ease-in-out infinite; }
+  .isla-carga .som { transform-box: fill-box; transform-origin: center; animation: som 2.4s ease-in-out infinite; opacity: .22; }
+  @keyframes flota { 50% { transform: translateY(-6px); } }
+  @keyframes som { 50% { transform: scale(.82); opacity: .14; } }
+  @media (prefers-reduced-motion: reduce) { .isla-carga .flota, .isla-carga .som { animation: none; } }
+  #carga.fuera { opacity: 0; pointer-events: none; }
+  #carga div.c { text-align: center; max-width: 300px; padding: 0 16px; }
+  #carga small { display: block; margin-top: 10px; color: var(--tenue); min-height: 2.6em; }
+  #carga .barra { height: 4px; border-radius: 4px; background: var(--linea); overflow: hidden; margin-top: 12px; }
+  #carga .barra i { display: block; height: 100%; width: 0; background: var(--ok); transition: width 200ms ease; }
+  .aviso { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); background: var(--vig-fondo); color: #634a16; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; max-width: calc(100% - 24px); text-align: center; display: none; }
+  .atribucion { position: absolute; right: 8px; bottom: 6px; font-size: 10.5px; color: var(--tenue); background: #fffdf8cc; border-radius: 6px; padding: 1px 6px; max-width: calc(100% - 16px); }
+  .vacio { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 24px; color: var(--texto); background: var(--fondo); z-index: 6; }
+  .vacio b { font-size: 16px; } .vacio p { color: var(--tenue); max-width: 320px; margin: 6px auto 14px; }
+  .vacio button { background: var(--bosque); color: #fff; padding: 8px 16px; }
+  @media (max-width: 560px) {
+    .arriba-der { left: 12px; right: 12px; max-width: none; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+    .arriba-der button, .arriba-der .sep { flex: none; white-space: nowrap; }
+    .arriba-izq { top: 66px; padding: 6px 10px; }
+    .abajo-izq { width: calc(100% - 24px); padding: 9px 12px; }
+    .abajo-izq p, .abajo-izq .dato:nth-of-type(n+3) { display: none; }
+    .abajo-der { bottom: auto; top: 124px; right: 12px; }
+    .arriba-der button { padding: 8px 10px; min-height: 42px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition-duration: 1ms !important; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="lienzo" tabindex="0" aria-label="Maqueta 3D de la parcela. Arrastra para girar, rueda o pellizco para acercar."></canvas>
+  <div id="etiquetas"></div>
+  <div class="hud arriba-izq" id="tiempo" hidden></div>
+  <div class="hud arriba-der" id="mandos" role="toolbar" aria-label="Capas y vista">
+    <button type="button" data-capa="sensores" aria-pressed="true">Sensores</button>
+    <button type="button" data-capa="arboles" aria-pressed="true">Árboles</button>
+    <button type="button" data-capa="riego" aria-pressed="true">Riego</button>
+    <button type="button" data-capa="tiempo" aria-pressed="true">Tiempo</button>
+    <span class="sep"></span>
+    <button type="button" id="b-relieve" title="Exagerar el relieve">Relieve ×1</button>
+    <button type="button" id="b-finca" title="Acercar a la finca">Finca</button>
+    <button type="button" id="b-aerea" title="Vista desde arriba">Aérea</button>
+    <button type="button" id="b-general" title="Ver toda la maqueta">General</button>
+    <button type="button" id="b-colocar" aria-pressed="false" title="Mover un sensor a su sitio en la finca" hidden>Colocar sensores</button>
+    <button type="button" id="b-girar" aria-pressed="false" title="Girar solo">Girar</button>
+  </div>
+  <div class="aviso" id="aviso" role="status"></div>
+  <div class="hud abajo-izq" id="riego" hidden></div>
+  <div class="hud abajo-der" id="ficha" aria-live="polite"></div>
+  <div class="atribucion">Foto aérea y relieve © Instituto Geográfico Nacional de España (CC BY 4.0) · PNOA y MDT</div>
+  <div id="carga"><div class="c"><svg class="isla-carga" viewBox="0 0 120 92" aria-hidden="true"><ellipse class="som" cx="60" cy="82" rx="34" ry="6.5" fill="#263b2c"/><g class="flota"><path d="M60 14 104 34 60 54 16 34Z" fill="#8aa653"/><path d="M16 34 60 54v16L16 50Z" fill="#6a4b32"/><path d="M104 34 60 54v16l44-20Z" fill="#4d3524"/><g fill="#3b7d3f"><circle cx="48" cy="33" r="4.2"/><circle cx="62" cy="28" r="4.8"/><circle cx="74" cy="36" r="4.2"/><circle cx="58" cy="40" r="4.2"/><circle cx="82" cy="30" r="3.6"/></g></g></svg><b id="carga-t">Preparando el gemelo…</b><div class="barra"><i id="carga-b"></i></div><small id="carga-s"></small></div></div>
+  <div class="vacio" id="vacio"><div><b id="vacio-t"></b><p id="vacio-p"></p><button type="button" id="vacio-b" hidden>Reintentar</button></div></div>
+</div>
+
+<script type="module" src="./visor.js"></script>
+</body>
+</html>

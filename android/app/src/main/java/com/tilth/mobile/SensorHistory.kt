@@ -4,6 +4,8 @@ package com.tilth.mobile
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,8 +36,8 @@ internal fun SensorHistory(api: TilthApi?, sensor: JSONObject, offline: Boolean)
     var error by remember(sensor.string("id"), period) { mutableStateOf(false) }
     PanelHeading(sensorLabel(sensor.string("type")))
     Text("Histórico · ${sensor.string("id")}", color = InkMuted)
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        for (option in Period.entries) FilterChip(selected = period == option, onClick = { period = option },
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        for (option in Period.entries) FieldFilter(selected = period == option, onClick = { period = option },
             label = { Text(option.title) }, modifier = Modifier.heightIn(min = 48.dp))
     }
 

@@ -15,7 +15,7 @@ from sqlmodel import Session, func, select
 
 from backend import config, limite
 from backend.db import get_session
-from backend.models import User
+from backend.models import User, utcnow
 from backend.schemas import TokenOut
 from backend.security import create_token, hash_password
 
@@ -80,9 +80,11 @@ def entrar(body: GoogleIn, request: Request, session: Session = Depends(get_sess
     if not user.email:  # primer acceso: sus avisos irán a esta cuenta, y a los administradores les interesan
         user.email = datos["email"].strip().lower()
         user.avisos_email = user.role == "admin"
+        if user.avisos_email:
+            user.email_enabled_at = utcnow()
         session.add(user)
         session.commit()
-    return TokenOut(access_token=create_token(user.username, user.role), role=user.role)
+    return TokenOut(access_token=create_token(user), role=user.role)
 
 
 def _nombre_libre(session: Session, email: str) -> str:
@@ -127,4 +129,4 @@ def registro(body: GoogleIn, request: Request, session: Session = Depends(get_se
             raise HTTPException(409, "No se pudo crear la cuenta, inténtalo de nuevo")
         session.refresh(user)
     limite.anotar_acierto(ip)
-    return RegistroOut(access_token=create_token(user.username, user.role), role=user.role, nuevo=nuevo)
+    return RegistroOut(access_token=create_token(user), role=user.role, nuevo=nuevo)

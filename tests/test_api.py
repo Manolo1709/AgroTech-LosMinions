@@ -1024,6 +1024,25 @@ def test_cancelar_un_riego_y_el_agricultor_no_programa(client, auth):
     assert client.post("/api/parcels/2/irrigations", json={"start": _en(3), "mm": 6}, headers={"Authorization": f"Bearer {t}"}).status_code == 403
 
 
+def test_reprogramar_y_consultar_agua_aplicada(client, auth):
+    log = "/api/parcels/1/log"
+    watering = "/api/parcels/1/watering-log"
+    window = {"from": _en(-1), "to": _en(1)}
+    plan = client.post("/api/parcels/1/irrigations", headers=auth, json={"start": _en(2), "mm": 8}).json()
+    path = f"/api/irrigations/{plan['id']}"
+    changed = client.patch(path, headers=auth, json={"start": _en(3), "mm": 9})
+    assert changed.status_code == 200 and changed.json()["id"] == plan["id"] and changed.json()["mm"] == 9
+    assert client.get(watering, headers=auth, params=window).json() == []
+    assert client.post(log, headers=auth, json={"kind": "riego", "mm": 10, "watered_area_ha": 4}).status_code == 422
+    assert client.post(log, headers=auth, json={"kind": "riego", "mm": 10, "watered_area_ha": 1.2}).status_code == 201
+    assert client.post(path + "/done", headers=auth, json={"mm": 7}).status_code == 200
+    assert client.patch(path, headers=auth, json={"start": _en(4), "mm": 8}).status_code == 409
+    entries = client.get(watering, headers=auth, params=window).json()
+    assert [(row["mm"], row["watered_area_ha"]) for row in entries] == [(10, 1.2), (7, 3.1)]
+    assert sum(row["mm"] * row["watered_area_ha"] * 10 for row in entries) == 337
+    assert client.get(watering, headers=auth, params={"from": _en(1), "to": _en(2)}).json() == []
+
+
 def test_una_base_antigua_recibe_el_indice_de_lecturas():
     from sqlalchemy import inspect, text
     from sqlalchemy.pool import StaticPool
@@ -1057,32 +1076,10 @@ def test_lectura_con_fecha_en_el_futuro_se_rechaza(client, auth):
     assert client.post("/api/sensors/t001/data", json={"value": 69.9}, headers=auth).status_code == 201
 
 
-class _SmtpFalso:
-    enviados = []
-
-    def __init__(self, host, port, timeout=None):
-        self.pasos = []
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def starttls(self):
-        self.pasos.append("tls")
-
-    def login(self, u, p):
-        self.pasos.append("login")
-
-    def send_message(self, msg):
-        _SmtpFalso.enviados.append((msg["To"], msg["Subject"], msg.get_content()))
-
-
 def test_correo_cada_usuario_decide_y_valida(client, auth):
     assert client.get("/api/me/correo").status_code == 401
     r = client.get("/api/me/correo", headers=auth).json()
-    assert r == {"email": "", "avisos_email": False, "servidor_configurado": False}
+    assert r == {"email": "", "avisos_email": False, "servidor_configurado": False, "parcel_scoped": True}
     assert client.put("/api/me/correo", json={"email": "esto no", "avisos_email": True}, headers=auth).status_code == 422
     assert client.put("/api/me/correo", json={"email": "", "avisos_email": True}, headers=auth).status_code == 422
     ok = client.put("/api/me/correo", json={"email": " ana@ejemplo.es ", "avisos_email": True}, headers=auth).json()
@@ -1092,27 +1089,24 @@ def test_correo_cada_usuario_decide_y_valida(client, auth):
 
 
 def test_alerta_nueva_va_por_correo_solo_a_quien_lo_pidio(client, auth, engine, monkeypatch):
-    from backend import config, notificar
+    from backend import alert_email, config
+    from backend.models import Alert, User, utcnow
     from sqlmodel import Session
 
-    from backend.models import Alert, Sensor, User
-
+    enviados = []
     monkeypatch.setattr(config, "SMTP_HOST", "smtp.prueba")
     monkeypatch.setattr(config, "SMTP_FROM", "tilth@prueba")
-    _SmtpFalso.enviados.clear()
+    monkeypatch.setattr(alert_email, "send", lambda *mensaje: enviados.append(mensaje))
     client.put("/api/me/correo", json={"email": "tec@ejemplo.es", "avisos_email": True}, headers=auth)
-    with Session(engine) as s:
-        s.add(User(username="otro", password_hash="x", role="agricultor", email="no@ejemplo.es", avisos_email=False))
-        s.commit()
-        sensor = s.get(Sensor, "t001")
-        alerta = Alert(sensor_id="t001", type="HIGH", message="Temperatura alta en Olivar: 41 ºC", value=41)
-        s.add(alerta)
-        s.commit()
-        s.refresh(alerta)
-        notificar.avisar([alerta], {"t001": sensor}, session=s, esperar=True, smtp_clase=_SmtpFalso)
-    assert [e[0] for e in _SmtpFalso.enviados] == ["tec@ejemplo.es"]
-    assert "Temperatura alta" in _SmtpFalso.enviados[0][2]
-    assert _SmtpFalso.enviados[0][1].startswith("Tilth: ")
+    with Session(engine) as session:
+        session.add(User(username="otro", password_hash="x", role="agricultor",
+                         email="sin-acceso@ejemplo.es", avisos_email=True, email_enabled_at=utcnow()))
+        session.add(Alert(sensor_id="t001", type="HIGH", message="Temperatura alta", value=41))
+        session.commit()
+        alert_email.deliver(session)
+        alert_email.deliver(session)
+    assert [mensaje[0] for mensaje in enviados] == ["tec@ejemplo.es"]
+    assert "Temperatura alta" not in enviados[0][2]
 
 
 def test_correo_caido_no_rompe_la_lectura(client, auth, monkeypatch):
@@ -1201,6 +1195,7 @@ def test_registrarse_con_google_crea_usuario_de_solo_consulta(client, monkeypatc
     assert client.get("/api/auth/google/config").json() == {"client_id": "", "registro": False}
     assert client.post("/api/auth/google/registro", json={"credential": "x"}).status_code == 404
     monkeypatch.setattr(config, "GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com")
+    monkeypatch.setattr(config, "GOOGLE_REGISTRO", True)
     assert client.get("/api/auth/google/config").json()["registro"] is True
     monkeypatch.setattr(google, "verificar", lambda c: {"email": "Nuevo.Agri@Ejemplo.es", "email_verified": "true"})
     r = client.post("/api/auth/google/registro", json={"credential": "x"})

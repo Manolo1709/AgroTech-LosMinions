@@ -39,18 +39,27 @@ private fun retryAfterSeconds(header: String?): Long? {
     return seconds?.coerceIn(1L, 24L * 60 * 60)
 }
 
+private fun localDebugHost(host: String): Boolean {
+    if (host in setOf("localhost", "[::1]", "::1")) return true
+    val parts = host.split('.').map { it.toIntOrNull()?.takeIf { value -> value in 0..255 } }
+    if (parts.size != 4 || parts.any { it == null }) return false
+    return parts[0] in setOf(10, 127) || (parts[0] == 192 && parts[1] == 168) ||
+        (parts[0] == 172 && (parts[1] ?: 0) in 16..31)
+}
+
 fun serverAddress(text: String): String {
     val normalized = text.trim().trimEnd('/')
     val uri = try { URI(normalized) } catch (_: Exception) { throw IllegalArgumentException("Escribe una dirección válida.") }
     require(uri.host != null && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
         uri.rawPath.isNullOrEmpty() &&
-        (uri.scheme == "https" || (BuildConfig.DEBUG && uri.scheme == "http"))) {
-        "Escribe la dirección del servidor, por ejemplo https://tilth.es."
+        (uri.scheme == "https" || (BuildConfig.DEBUG && uri.scheme == "http" && localDebugHost(uri.host)))) {
+        "Usa HTTPS para acceder al servidor, por ejemplo https://tilth.es."
     }
     return normalized
 }
 
-class TilthApi(private val server: String, private val token: String = "") {
+class TilthApi(server: String, private val token: String = "") {
+    private val address = serverAddress(server)
     suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): Any =
         withContext(Dispatchers.IO) { execute(path, method, body) }
 
@@ -82,9 +91,24 @@ class TilthApi(private val server: String, private val token: String = "") {
         transfer("/backups/$name", "GET") { it.copyTo(dest) }
     }
 
+    suspend fun downloadParcelCsv(id: Int, days: Int, destination: java.io.OutputStream) = withContext(Dispatchers.IO) {
+        require(id > 0 && days in 1..31)
+        transfer("/parcels/$id/export.csv?days=$days", "GET") { it.copyTo(destination) }
+    }
+
+    suspend fun reviewPhoto(alertId: Int, reviewId: String): ByteArray = withContext(Dispatchers.IO) {
+        require(alertId > 0)
+        val key = java.util.UUID.fromString(reviewId)
+        transfer("/alerts/$alertId/reviews/$key/photo", "GET") { it.readLimited(120_000) }
+    }
+
+    internal fun twinResource(path: String, method: String = "GET", data: JSONObject? = null): ByteArray =
+        transfer(path, method, data?.toString()?.toByteArray(Charsets.UTF_8), "application/json",
+            readTimeoutMillis = 60_000) { it.readLimited(8 * 1024 * 1024) }
+
     fun execute(path: String, method: String, body: JSONObject?): Any {
         val text = transfer(path, method, body?.toString()?.toByteArray(Charsets.UTF_8), "application/json") {
-            it.bufferedReader(Charsets.UTF_8).readText()
+            it.readLimited(8 * 1024 * 1024).toString(Charsets.UTF_8)
         }
         return when {
             text.startsWith("[") -> JSONArray(text)
@@ -95,14 +119,15 @@ class TilthApi(private val server: String, private val token: String = "") {
 
     private fun <T> transfer(
         path: String, method: String, body: ByteArray? = null, contentType: String = "",
+        readTimeoutMillis: Int = 8000,
         read: (java.io.InputStream) -> T,
     ): T {
-        val connection = URI(server + "/api" + path).toURL().openConnection() as HttpURLConnection
+        val connection = URI(address + "/api" + path).toURL().openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
             connection.connectTimeout = 6000
-            connection.readTimeout = 8000
+            connection.readTimeout = readTimeoutMillis
             connection.setRequestProperty("Accept", "*/*")
             if (token.isNotEmpty()) connection.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {
@@ -113,7 +138,8 @@ class TilthApi(private val server: String, private val token: String = "") {
             }
             val status = connection.responseCode
             if (status !in 200..299) {
-                val text = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val text = runCatching { connection.errorStream?.use { it.readLimited(16 * 1024).toString(Charsets.UTF_8) } }
+                    .getOrNull().orEmpty()
                 val detail = runCatching { JSONObject(text).opt("detail") }.getOrNull()
                 throw ApiError(status, detail as? String ?: when (status) {
                     401 -> if (path == "/auth/login") "Usuario o contraseña incorrectos."
@@ -131,6 +157,17 @@ class TilthApi(private val server: String, private val token: String = "") {
     }
 }
 
+private fun java.io.InputStream.readLimited(limit: Int): ByteArray {
+    val buffer = ByteArray(8192)
+    val output = java.io.ByteArrayOutputStream()
+    while (true) {
+        val size = read(buffer)
+        if (size == -1) return output.toByteArray()
+        if (output.size() + size > limit) throw IOException("La respuesta del servidor es demasiado grande.")
+        output.write(buffer, 0, size)
+    }
+}
+
 class LocalData(context: Context) {
     private val prefs = context.getSharedPreferences("tilth", Context.MODE_PRIVATE)
     private val alias = "tilth-cache-v1"
@@ -144,10 +181,6 @@ class LocalData(context: Context) {
                         .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
                 }.generateKey()
         }
-
-    var easyReading: Boolean
-        get() = prefs.getBoolean("easy_reading", false)
-        set(value) { prefs.edit().putBoolean("easy_reading", value).apply() }
 
     var server: String
         get() = prefs.getString("server", "https://tilth.es").orEmpty().ifBlank { "https://tilth.es" }
@@ -167,10 +200,10 @@ class LocalData(context: Context) {
         prefs.edit().putString(name, Base64.encodeToString(payload, Base64.NO_WRAP)).apply()
     }
 
-    fun login(): Login? {
+    fun login(): Login? = runCatching {
         val json = read("login") ?: return null
-        return Login(json.getString("server"), json.getString("username"), json.getString("token"), json.getString("role"))
-    }
+        Login(serverAddress(json.getString("server")), json.getString("username"), json.getString("token"), json.getString("role"))
+    }.getOrNull()
 
     fun saveLogin(value: Login) {
         server = value.server
@@ -180,6 +213,33 @@ class LocalData(context: Context) {
 
     fun snapshot(): JSONObject? = read("snapshot")
     fun saveSnapshot(value: JSONObject) = save("snapshot", value)
+    private fun accountStorageKey(prefix: String, login: Login): String {
+        val name = runCatching {
+            val claims = Base64.decode(login.token.split('.')[1], Base64.URL_SAFE or Base64.NO_WRAP)
+            JSONObject(claims.toString(Charsets.UTF_8)).getString("sub")
+        }.getOrDefault(login.username)
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("${login.server}\n$name".toByteArray(Charsets.UTF_8))
+        return "$prefix-" + Base64.encodeToString(digest, Base64.NO_WRAP or Base64.URL_SAFE)
+    }
+
+    internal fun visitBook(login: Login): VisitBook {
+        val name = accountStorageKey("visits", login)
+        return VisitBook(read(name)?.objects("visits").orEmpty()) { rows ->
+            save(name, JSONObject().put("visits", JSONArray(rows)))
+        }
+    }
+
+    internal fun parcelPlaces(login: Login): ParcelPlaces {
+        val name = accountStorageKey("places", login)
+        val saved = read(name)
+        fun entries(key: String) = saved?.optJSONArray(key)?.let { values ->
+            List(values.length()) { values.optString(it) }.filter(String::isNotBlank)
+        }.orEmpty()
+        return ParcelPlaces(entries("locations"), entries("zones")) { locations, zones ->
+            save(name, JSONObject().put("locations", JSONArray(locations)).put("zones", JSONArray(zones)))
+        }
+    }
     fun clear() { prefs.edit().remove("login").remove("snapshot").apply() }
 }
 

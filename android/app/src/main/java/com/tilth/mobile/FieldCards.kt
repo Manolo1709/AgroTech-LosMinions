@@ -4,7 +4,6 @@ package com.tilth.mobile
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -14,7 +13,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
@@ -31,7 +29,7 @@ internal fun stateColors(level: Int): StateColors = when (level) {
 internal fun StateTag(level: Int, label: String, onPhoto: Boolean = false) {
     val colors = stateColors(level)
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = FieldRounded,
         color = colors.background.copy(alpha = if (onPhoto) .97f else 1f),
         contentColor = colors.ink,
     ) {
@@ -44,7 +42,8 @@ internal fun StateTag(level: Int, label: String, onPhoto: Boolean = false) {
 }
 
 @Composable
-internal fun FieldSensorCard(sensor: JSONObject, canEdit: Boolean, simple: Boolean, history: () -> Unit, edit: () -> Unit) {
+internal fun FieldSensorCard(sensor: JSONObject, canEdit: Boolean, now: java.time.Instant,
+    demo: Boolean, history: () -> Unit, edit: () -> Unit) {
     val last = sensor.optJSONObject("last")
     val current = last?.optDouble("value")
     val unit = sensor.string("unit")
@@ -59,29 +58,31 @@ internal fun FieldSensorCard(sensor: JSONObject, canEdit: Boolean, simple: Boole
         color = FieldPaper, shape = FieldShape, border = BorderStroke(1.dp, FieldLine),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(sensorLabel(sensor.string("type")), style = MaterialTheme.typography.titleLarge)
             if (current != null && current.isFinite()) Text("${displayNumber(current)} $unit",
-                style = if (simple) MaterialTheme.typography.displaySmall.copy(fontSize = 51.sp) else MaterialTheme.typography.displaySmall, color = Forest)
+                style = MaterialTheme.typography.displaySmall, color = Forest)
             StateTag(state.first, state.second)
             val low = sensor.optDouble("range_low")
             val high = sensor.optDouble("range_high")
-            if (!simple && current != null && current.isFinite() && low.isFinite() && high.isFinite() && high > low &&
+            if (current != null && current.isFinite() && low.isFinite() && high.isFinite() && high > low &&
                 !sensor.optBoolean("stale")) {
                 IdealRange(low, high, current, stateColors(state.first).ink)
                 Text("Rango ideal: ${displayNumber(low)}–${displayNumber(high)} $unit",
                     style = MaterialTheme.typography.labelMedium, color = InkMuted)
             }
-            if (last != null) Text(localTime(last.string("timestamp")), color = InkMuted,
-                style = MaterialTheme.typography.labelMedium)
-            if (!simple) {
-                val battery = sensor.optDouble("battery_pct").takeIf { it.isFinite() }
-                val signal = sensor.optDouble("signal_dbm").takeIf { it.isFinite() }
-                if (battery != null) Text("Batería: ${displayNumber(battery)} %")
-                if (signal != null) Text("Señal: ${displayNumber(signal)} dBm")
-                TextButton(onClick = history) { Text("Ver gráfica") }
+            if (last != null) {
+                Text(sensorSource(sensor, demo), color = Forest, style = MaterialTheme.typography.labelLarge)
+                readingAge(last.string("timestamp"), now)?.let {
+                    Text(it, color = InkMuted, style = MaterialTheme.typography.labelMedium)
+                }
             }
-            if (canEdit && !simple) TextButton(onClick = edit) { Text("Ajustar límites de ${sensor.string("id")}") }
+            val battery = sensor.optDouble("battery_pct").takeIf { it.isFinite() }
+            val signal = sensor.optDouble("signal_dbm").takeIf { it.isFinite() }
+            if (battery != null) Text("Batería: ${displayNumber(battery)} %")
+            if (signal != null) Text("Señal: ${displayNumber(signal)} dBm")
+            TextButton(onClick = history) { Text("Ver gráfica") }
+            if (canEdit) TextButton(onClick = edit) { Text("Ajustar límites de ${sensor.string("id")}") }
         }
     }
 }

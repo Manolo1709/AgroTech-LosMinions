@@ -3,32 +3,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Rutas REST de la API (/api/...)."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
-from backend import config, gemelo, historial, limite, mapa, programados, riego, services, tiempo
-from backend.access import require_parcel, visible_parcels
-from backend.mantenimiento import parcel_to_out, polygon_of
-from backend.api.deps import M2MPrincipal, admin_only, current_user, dashboard_access, m2m_only, reader, writer
+from backend import config, field_insights, historial, limite, mapa, programados, riego, services, tiempo
+from backend.access import require_parcel, revoke_session, visible_parcels
+from backend.authentication import authenticate
+from backend.mantenimiento import parcel_to_out
+from backend.api.deps import M2MPrincipal, bearer, dashboard_access, m2m_only, current_user, reader, writer
 from backend.db import get_session
 from backend.live import broadcaster
-from backend.models import Alert, AlertSeen, Parcel, ScheduledIrrigation, Sensor, User
+from backend.models import Alert, AlertSeen, Parcel, ParcelTreatment, ScheduledIrrigation, Sensor, User
 from backend.ml_predictions import predictions_for_parcels
 from backend.schemas import (
+    AgendaOut,
     AlertOut,
-    IrrigationDone,
-    IrrigationIn,
-    IrrigationOut,
-    LogEntry,
-    LogIn,
-    MapOut,
     MLPredictionsOut,
-    SeriesOut,
     DashboardOut,
     DataIn,
     DataOut,
@@ -46,8 +42,10 @@ from backend.schemas import (
     StatsOut,
     TokenOut,
     TrendOut,
+    TreatmentIn,
+    TreatmentOut,
 )
-from backend.security import create_token, verify_password
+from backend.security import create_token
 
 router = APIRouter(prefix="/api")
 
@@ -101,14 +99,18 @@ def health():
 @router.post("/auth/login", response_model=TokenOut, tags=["auth"])
 def login(body: LoginIn, request: Request, session: Session = Depends(get_session)):
     ip = limite.ip_real(request.client.host if request.client else "", request.headers)
-    if segundos := limite.espera(ip):
+    user, segundos = authenticate(session, body.username, body.password, ip)
+    if segundos:
         raise HTTPException(429, limite.mensaje_espera(segundos), {"Retry-After": str(segundos)})
-    user = session.exec(select(User).where(User.username == body.username)).first()
-    if user is None or not verify_password(body.password, user.password_hash):
-        limite.anotar_fallo(ip)
+    if user is None:
         raise HTTPException(401, "Usuario o contraseña incorrectos")
-    limite.anotar_acierto(ip)
-    return TokenOut(access_token=create_token(user.username, user.role), role=user.role)
+    return TokenOut(access_token=create_token(user), role=user.role)
+
+
+@router.post("/auth/logout", status_code=204, tags=["auth"])
+def logout(creds: HTTPAuthorizationCredentials = Depends(bearer), session: Session = Depends(get_session),
+           _user: User = Depends(current_user)):
+    revoke_session(session, creds.credentials)
 
 
 # --- Parcelas y sensores ---------------------------------------------------
@@ -135,10 +137,66 @@ def parcel_log(parcel_id: int, limit: int = Query(100, ge=1, le=500), session: S
 
 @router.post("/parcels/{parcel_id}/log", response_model=LogEntry, status_code=201, tags=["parcelas"])
 def add_log(parcel_id: int, body: LogIn, session: Session = Depends(get_session), user: User = Depends(writer)):
-    if session.get(Parcel, parcel_id) is None:
+    parcela = session.get(Parcel, parcel_id)
+    if parcela is None:
         raise HTTPException(404, "Parcela no encontrada")
     require_parcel(session, user, parcel_id)
+    if body.watered_area_ha and parcela.area_ha and body.watered_area_ha > parcela.area_ha:
+        raise HTTPException(422, "La superficie regada supera la superficie de la parcela")
     return historial.apuntar(session, parcel_id, body, user)
+
+
+@router.get("/parcels/{parcel_id}/watering-log", response_model=list[LogEntry], tags=["riego"])
+def watering_log(parcel_id: int, start: datetime = Query(alias="from"), end: datetime = Query(alias="to"),
+                 session: Session = Depends(get_session), user=Depends(reader)):
+    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
+    start, end = services.to_utc(start), services.to_utc(end)
+    if not start < end <= start + timedelta(days=35):
+        raise HTTPException(422, "Indica un periodo de hasta 35 días")
+    return historial.riegos(session, parcel_id, start, end)
+
+
+@router.get("/parcels/{parcel_id}/treatments", response_model=list[TreatmentOut], tags=["tratamientos"])
+def list_treatments(parcel_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)):
+    require_parcel(session, user, parcel_id)
+    return session.exec(select(ParcelTreatment).where(ParcelTreatment.parcel_id == parcel_id)
+                        .order_by(ParcelTreatment.product_key)).all()
+
+
+@router.get("/agenda", response_model=AgendaOut, tags=["parcelas"])
+def field_agenda(parcel_id: int | None = None, session: Session = Depends(get_session), user: User = Depends(current_user)):
+    visibles = visible_parcels(session, user)
+    if parcel_id is not None:
+        if parcel_id not in visibles:
+            raise HTTPException(403, "No tienes permiso para esta parcela")
+        visibles = {parcel_id}
+    if not visibles:
+        return {"irrigations": [], "treatments": []}
+    treatments = session.exec(select(ParcelTreatment).where(col(ParcelTreatment.parcel_id).in_(visibles))).all()
+    irrigations = programados.agenda(session, visibles)
+    return {"irrigations": irrigations, "treatments": treatments,
+            "forecast_changes": field_insights.review_forecasts(session, irrigations)}
+
+
+@router.put("/parcels/{parcel_id}/treatments", response_model=TreatmentOut, tags=["tratamientos"])
+def save_treatment(parcel_id: int, body: TreatmentIn, session: Session = Depends(get_session), user: User = Depends(writer)):
+    require_parcel(session, user, parcel_id)
+    key = body.product.casefold()
+    item = session.exec(select(ParcelTreatment).where(
+        ParcelTreatment.parcel_id == parcel_id, ParcelTreatment.product_key == key,
+    )).first()
+    if item is None:
+        item = ParcelTreatment(parcel_id=parcel_id, product_key=key, **body.model_dump())
+    else:
+        item.sqlmodel_update(body)
+    session.add(item)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(409, "El tratamiento acaba de cambiar. Vuelve a cargar la agenda.")
+    session.refresh(item)
+    return item
 
 
 @router.delete("/parcels/{parcel_id}/log/{event_id}", status_code=204, tags=["parcelas"])
@@ -189,6 +247,15 @@ def irrigation_done(irrigation_id: int, body: IrrigationDone = IrrigationDone(),
         raise HTTPException(404, "Riego no encontrado")
     require_parcel(session, user, irrigation.parcel_id)
     return _riego(programados.hecho, session, irrigation_id, body, user)
+
+
+@router.patch("/irrigations/{irrigation_id}", response_model=IrrigationOut, tags=["riego"])
+def reschedule_irrigation(irrigation_id: int, body: IrrigationIn, session: Session = Depends(get_session), user: User = Depends(writer)):
+    irrigation = session.get(ScheduledIrrigation, irrigation_id)
+    if irrigation is None:
+        raise HTTPException(404, "Riego no encontrado")
+    require_parcel(session, user, irrigation.parcel_id)
+    return _riego(programados.reprogramar, session, irrigation_id, body)
 
 
 @router.delete("/irrigations/{irrigation_id}", status_code=204, tags=["riego"])
@@ -251,77 +318,6 @@ def parcel_sensors(parcel_id: int, session: Session = Depends(get_session), user
         raise HTTPException(404, "Parcela no encontrada")
     require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
     return session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id).order_by(Sensor.id)).all()
-
-
-def _zona_gemelo(session: Session, user, parcel_id: int):
-    parcel = session.get(Parcel, parcel_id)
-    if parcel is None:
-        raise HTTPException(404, "Parcela no encontrada")
-    require_parcel(session, user, parcel_id, demo=config.PUBLIC_READ)
-    contorno = gemelo.contorno_de(polygon_of(parcel), parcel.lat, parcel.lon)
-    if contorno is None:
-        raise HTTPException(409, "La parcela no tiene posición en el mapa")
-    return parcel, contorno
-
-
-@router.get("/parcels/{parcel_id}/gemelo", tags=["gemelo"])
-def parcel_gemelo(
-    parcel_id: int,
-    sens: float = Query(1.0, ge=0.3, le=4.0, description="Sensibilidad al buscar árboles: más alta, más árboles (y más falsos)"),
-    session: Session = Depends(get_session),
-    user=Depends(reader),
-):
-    """Relieve real, contorno, sensores y copas de los árboles de la parcela, en metros locales."""
-    parcel, contorno = _zona_gemelo(session, user, parcel_id)
-    sensores = session.exec(select(Sensor).where(Sensor.parcel_id == parcel_id)).all()
-    puestos = {s.id: (s.lat, s.lon) for s in sensores if s.lat is not None and s.lon is not None}
-    try:
-        return gemelo.escena(contorno, parcel.crop, puestos, sens)
-    except gemelo.ServicioIGN as e:
-        raise HTTPException(502, str(e))
-
-
-class PosicionSensor(BaseModel):
-    x: float = Field(..., description="Metros hacia el este desde el centro de la parcela")
-    z: float = Field(..., description="Metros hacia el sur desde el centro de la parcela")
-
-
-@router.put("/parcels/{parcel_id}/gemelo/sensores/{sensor_id}", tags=["gemelo"])
-def colocar_sensor(
-    parcel_id: int,
-    sensor_id: str,
-    body: PosicionSensor,
-    session: Session = Depends(get_session),
-    user=Depends(admin_only),
-):
-    """Guarda dónde está un sensor dentro de la finca, a partir del punto que se marca en el gemelo."""
-    _, contorno = _zona_gemelo(session, user, parcel_id)
-    sensor = session.get(Sensor, sensor_id)
-    if sensor is None or sensor.parcel_id != parcel_id:
-        raise HTTPException(404, "Sensor no encontrado en esta parcela")
-    zona = gemelo.Zona(contorno)
-    if not zona.dentro(body.x, body.z):
-        raise HTTPException(422, "Coloca el sensor dentro del contorno de la parcela")
-    sensor.lat, sensor.lon = zona.latlon(body.x, body.z)
-    session.add(sensor)
-    session.commit()
-    return {"id": sensor.id, "lat": sensor.lat, "lon": sensor.lon, "posicion": zona.posicion(sensor.lat, sensor.lon)}
-
-
-@router.get("/parcels/{parcel_id}/gemelo/ortofoto", tags=["gemelo"])
-def parcel_gemelo_ortofoto(
-    parcel_id: int,
-    ancho: int = Query(gemelo.TEXTURA_PX, ge=256, le=gemelo.TEXTURA_PX),
-    session: Session = Depends(get_session),
-    user=Depends(reader),
-):
-    """Foto aérea (PNOA) de toda la zona del gemelo, la textura del terreno."""
-    _, contorno = _zona_gemelo(session, user, parcel_id)
-    try:
-        jpeg = gemelo.ortofoto_jpeg(gemelo.Zona(contorno), ancho)
-    except gemelo.ServicioIGN as e:
-        raise HTTPException(502, str(e))
-    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.get("/parcels/{parcel_id}/irrigation", response_model=riego.RiegoOut, tags=["riego"])
