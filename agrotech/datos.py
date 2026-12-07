@@ -275,7 +275,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
             {
                 "id": a.id,
                 "titulo": services.alert_out(a, s).title,
-                "mensaje": a.message,
+                "mensaje": _sin_parcela(a.message, nombre_parcela.get(s.parcel_id, "")),
                 "parcela": nombre_parcela.get(s.parcel_id, ""),
                 "hace": texto.hace(segundos),
                 "tipo": a.type,
@@ -619,3 +619,10 @@ def ficha(session: Session, parcel_id: int, con_tiempo: bool = True) -> Ficha:
         except Exception:
             pass  # el tiempo es un extra: si falla, la ficha sale igual
     return out
+
+
+def _sin_parcela(mensaje: str, parcela: str) -> str:
+    """Quita el "Parcela · " del principio: el nombre ya sale en la tarjeta."""
+    if parcela and mensaje.startswith(parcela + " · "):
+        mensaje = mensaje[len(parcela) + 3:]
+    return mensaje[:1].upper() + mensaje[1:]
