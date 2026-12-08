@@ -45,6 +45,7 @@
     <button type="button" id="verHumedad" aria-pressed="false">Humedad</button>
     <button type="button" id="verSensores" aria-pressed="true">Sensores</button>
     <button type="button" id="verCalles" aria-pressed="false" title="Cambia la foto aérea por el mapa de calles">Calles</button>
+    <button type="button" id="verSigpac" aria-pressed="true" title="Lindes de los recintos del SIGPAC (se ven al acercarse)">Lindes SIGPAC</button>
     <button type="button" id="editar" aria-pressed="false" hidden>Colocar sensores</button>
   </div>
   <div class="cuerpo">
@@ -61,6 +62,7 @@
 <script src="maplibre/maplibre-gl.js"></script>
 <script src="mapa-gestos.js"></script>
 <script src="mapa-base.js"></script>
+<script src="sigpac.js"></script>
 <script>
 (function () {
   var params = new URLSearchParams(location.search);
@@ -271,6 +273,9 @@
 
   // ---- Capas que dependen del estilo ya cargado ------------------------------------
   mapa.on("load", function () {
+    // Lindes del SIGPAC: debajo de la humedad y de las parcelas, encima de la foto
+    TilthSigpac.capas(mapa, TilthBase.antesDeNombres);
+    TilthSigpac.visible(mapa, verSigpac);
     mapa.addSource("humedad", { type: "image", url: TRANSPARENTE, coordinates: [[-3.7, 36.8], [-3.6, 36.8], [-3.6, 36.7], [-3.7, 36.7]] });
     mapa.addSource("parcelas", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     // Debajo de los nombres de los sitios, que se leen siempre por encima de todo
@@ -356,6 +361,16 @@
   el("verSensores").addEventListener("click", function () {
     this.setAttribute("aria-pressed", this.getAttribute("aria-pressed") === "true" ? "false" : "true");
     sensoresVisibles = null; mostrarSensores();
+  });
+  // Lindes del SIGPAC: el interruptor recuerda la elección en este navegador
+  var verSigpac = true;
+  try { verSigpac = localStorage.getItem("tilth_lindes") !== "0"; } catch (e) { /* sin almacenamiento */ }
+  el("verSigpac").setAttribute("aria-pressed", verSigpac ? "true" : "false");
+  el("verSigpac").addEventListener("click", function () {
+    verSigpac = this.getAttribute("aria-pressed") !== "true";
+    this.setAttribute("aria-pressed", verSigpac ? "true" : "false");
+    try { localStorage.setItem("tilth_lindes", verSigpac ? "1" : "0"); } catch (e) { /* nada */ }
+    if (listo) TilthSigpac.visible(mapa, verSigpac);
   });
   el("verCalles").addEventListener("click", function () {
     var calles = this.getAttribute("aria-pressed") !== "true";

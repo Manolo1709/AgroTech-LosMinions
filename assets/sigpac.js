@@ -167,8 +167,15 @@
     return r;
   }
 
+  // Enseña u oculta los lindes (las capas de selección siguen sin pintar nada si no hay recinto resaltado)
+  function visible(mapa, on) {
+    ["sigpac-relleno", "sigpac-borde", "sigpac-encima", "sigpac-encima-borde"].forEach(function (id) {
+      if (mapa.getLayer(id)) mapa.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    });
+  }
+
   window.TilthSigpac = {
-    ZOOM_MIN: ZOOM_MIN, capas: capas, resaltar: resaltar, bajoPuntero: bajoPuntero, recintoEn: recintoEn,
+    ZOOM_MIN: ZOOM_MIN, capas: capas, visible: visible, resaltar: resaltar, bajoPuntero: bajoPuntero, recintoEn: recintoEn,
     unir: unir, simplificar: simplificar, referencia: referencia, uso: uso, clave: clave
   };
 })();
