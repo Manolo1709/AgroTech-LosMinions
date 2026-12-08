@@ -6,6 +6,23 @@ Tilth es una aplicación web de monitorización de sensores de suelo, clima y lu
 
 > *Tilth* (/tɪlθ/): en inglés, el estado de la tierra labrada cuando está lista para sembrar: suelta, húmeda en su justa medida, viva. En español, **tempero**.
 
+## Índice
+
+- [Recursos](#recursos)
+- [Estructura](#estructura)
+- [Landing](#landing)
+- [Marca](#marca)
+- [Backend y app](#backend-y-app-reflex--api)
+  - [Instalación](#instalación)
+  - [Ejecución](#ejecución)
+  - [API](#api)
+- [Cómo trabajamos con Git](#cómo-trabajamos-con-git)
+- [Licencia](#licencia)
+
+## Recursos
+
+- [Web oficial de Tilth](https://tilth.es/)
+
 ## Estructura
 
 ```
