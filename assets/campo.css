@@ -175,11 +175,26 @@
 .tarjeta { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); }
 
 /* --- Inicio: resumen --------------------------------------------------------------------------- */
-.resumen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.cifra-caja { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--radio); background: var(--tono); color: var(--tinta); }
-.cifra-num { font: 400 clamp(34px, 6vw, 48px)/0.9 Inter, sans-serif; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-.cifra-txt { display: flex; align-items: center; gap: 6px; font: 500 14px/18px var(--etiqueta); }
-.cifra-txt .ico { width: 16px; height: 16px; }
+/* Estado de los sensores (tablero): frase, barra con el reparto y cifras */
+.salud { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; border-radius: var(--radio); background: var(--papel); border: 1px solid var(--linea); }
+.salud-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.salud-titulo { display: flex; align-items: center; gap: 10px; margin: 0; font: 500 22px/28px var(--etiqueta); letter-spacing: -0.01em; color: var(--tinta); }
+.salud-titulo .ico { width: 22px; height: 22px; }
+.salud.e-ok .salud-titulo, .salud.e-sin_datos .salud-titulo { color: var(--texto); }
+.salud-sub { margin: 0; font-size: 14px; color: var(--tenue); }
+.salud-barra { display: flex; gap: 3px; height: 10px; overflow: hidden; border-radius: 999px; }
+.salud-tramo { display: block; min-width: 6px; border-radius: 999px; transform-origin: left center; animation: tramo 520ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.salud-tramo:nth-child(2) { animation-delay: 60ms; } .salud-tramo:nth-child(3) { animation-delay: 120ms; } .salud-tramo:nth-child(4) { animation-delay: 180ms; }
+@keyframes tramo { from { transform: scaleX(0); } }
+.salud-tramo.e-ok, .salud-punto.e-ok { background: #6cc24a; }
+.salud-tramo.e-vigilar, .salud-punto.e-vigilar { background: #e0b341; }
+.salud-tramo.e-alerta, .salud-punto.e-alerta { background: #d2603a; }
+.salud-tramo.e-sin_datos, .salud-punto.e-sin_datos { background: #c5c3b7; }
+.salud-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--tenue); }
+.salud-leyenda li { display: flex; align-items: center; gap: 6px; }
+.salud-leyenda b { color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; }
+.salud-punto { width: 8px; height: 8px; border-radius: 50%; }
+@media (prefers-reduced-motion: reduce) { .salud-tramo { animation: none; } }
 
 /* --- Inicio: parcela destacada ------------------------------------------------------------------- */
 .destacada { position: relative; display: grid; min-height: 300px; overflow: hidden; border-radius: 24px; color: #fff !important; isolation: isolate;
@@ -216,7 +231,6 @@
 .aviso-msg { font-size: 15px; line-height: 21px; color: #2f362b; margin-bottom: 6px; }
 .aviso .btn { align-self: flex-start; margin-top: auto; background: #ffffffb3; color: var(--tinta) !important; }
 @media (hover: hover) and (pointer: fine) { .aviso .btn:hover { background: #fff; } }
-.todo-ok { display: flex; align-items: center; gap: 12px; padding: 18px; border-radius: var(--radio); background: var(--ok-fondo); color: var(--ok-tinta); font: 500 16px/22px var(--etiqueta); }
 
 /* --- Buscador y zonas ------------------------------------------------------------------------------- */
 .filtros { display: flex; flex-direction: column; gap: 12px; }

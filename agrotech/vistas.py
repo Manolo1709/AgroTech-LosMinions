@@ -451,21 +451,32 @@ def _destacada() -> rx.Component:
     )
 
 
-def _cifra(numero, texto: str, estado: str) -> rx.Component:
-    return rx.el.div(
-        rx.el.span(numero, class_name="cifra-num"),
-        rx.el.span(ui.icono_estado(estado), texto, class_name="cifra-txt"),
-        class_name="cifra-caja e-" + estado,
-    )
+def _tramo(p) -> rx.Component:
+    return rx.el.span(class_name="salud-tramo e-" + p["estado"], style={"width": p["ancho"]})
+
+
+def _leyenda(p) -> rx.Component:
+    return rx.el.li(rx.el.i(class_name="salud-punto e-" + p["estado"]), rx.el.b(p["n"]), " ", p["texto"])
 
 
 def _resumen() -> rx.Component:
+    """Estado de los sensores: lo más importante en una frase, el reparto en una barra y las cifras que cuentan."""
     return rx.el.section(
-        _cifra(Panel.n_ok, "sensores en su punto", "ok"),
-        _cifra(Panel.n_vigilar, "para vigilar", "vigilar"),
-        _cifra(Panel.n_alerta, "en alerta", "alerta"),
-        class_name="resumen",
-        aria_label="Resumen de los sensores",
+        rx.el.div(
+            rx.el.h2(ui.icono_estado(Panel.salud_tono), Panel.salud_titulo, class_name="salud-titulo"),
+            rx.el.p(Panel.salud_sub, class_name="salud-sub"),
+            class_name="salud-cab",
+        ),
+        rx.cond(
+            Panel.n_sensores > 0,
+            rx.fragment(
+                rx.el.div(rx.foreach(Panel.salud_partes, _tramo), class_name="salud-barra", aria_hidden="true"),
+                rx.el.ul(rx.foreach(Panel.salud_partes, _leyenda), class_name="salud-leyenda"),
+            ),
+            rx.fragment(),
+        ),
+        class_name="salud e-" + Panel.salud_tono,
+        aria_label="Estado de los sensores",
     )
 
 
@@ -493,6 +504,10 @@ def _aviso(a: datos.Aviso) -> rx.Component:
 
 
 def _avisos() -> rx.Component:
+    return rx.cond(Panel.hay_avisos, _lista_avisos(), rx.fragment())
+
+
+def _lista_avisos() -> rx.Component:
     return rx.el.section(
         rx.el.div(
             rx.el.h2("Avisos sin ver", class_name="h2"),
@@ -504,11 +519,7 @@ def _avisos() -> rx.Component:
             rx.fragment(),
             enlace_entrar(rx.el.span("Entra para marcar los avisos como vistos", ui.icono("flecha"), class_name="enlace")),
         ),
-        rx.cond(
-            Panel.hay_avisos,
-            rx.el.div(rx.foreach(Panel.avisos_visibles, _aviso), class_name="avisos-fila"),
-            rx.el.div(ui.icono("ok"), "Todo en su punto: no hay avisos sin ver.", class_name="todo-ok"),
-        ),
+        rx.el.div(rx.foreach(Panel.avisos_visibles, _aviso), class_name="avisos-fila"),
         class_name="seccion",
     )
 
@@ -577,7 +588,7 @@ def _esqueleto_tablero() -> rx.Component:
     """El tablero mientras llegan las parcelas: la tarjeta grande, el resumen y tres fincas."""
     return rx.el.div(
         ui.esq("clamp(300px, 36vw, 380px)", radio="24px"),
-        rx.el.div(*[ui.esq("84px", radio="16px") for _ in range(3)], class_name="ficha-rejilla", style={"margin_top": "16px"}),
+        ui.esq("124px", radio="18px", margen="16px"),
         rx.el.div(*[ui.esq("17rem", radio="20px") for _ in range(3)], class_name="parcelas", style={"margin_top": "24px"}),
         class_name="cargando-pag",
         role="status",
