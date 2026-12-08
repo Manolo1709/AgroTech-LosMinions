@@ -36,6 +36,46 @@
   @media (max-width: 640px) { .lado { position: absolute; right: 0; top: 0; bottom: 0; z-index: 900; } }
 </style>
 <link rel="stylesheet" href="campo-panel.css">
+<style>
+  /* Ficha de una parcela al pulsarla: entra desde la derecha (desde abajo en el móvil) y sus sensores llegan en ola */
+  .ficha { position: absolute; z-index: 850; right: 12px; top: 12px; width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto;
+    background: #fffdf8f5; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #222a1f;
+    border: 1px solid #dfe2d4; border-radius: 20px; box-shadow: 0 18px 44px -18px #10180f66; padding: 16px;
+    opacity: 0; transform: translateX(18px); pointer-events: none;
+    transition: opacity 220ms cubic-bezier(0.23, 1, 0.32, 1), transform 360ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .ficha.abierta { opacity: 1; transform: none; pointer-events: auto; }
+  .ficha-cab { display: flex; gap: 12px; align-items: center; }
+  .ficha-img { flex: none; width: 56px; height: 56px; border-radius: 14px; background: #f1efe5 center / cover no-repeat; }
+  .ficha-tit { flex: 1 1 auto; min-width: 0; }
+  .ficha-tit h2 { margin: 0; font: 600 21px/1.15 "Bricolage Grotesque", Inter, sans-serif; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  .ficha-tit p { margin: 3px 0 0; font-size: 13px; color: #5e5d55; }
+  .ficha-x { flex: none; align-self: flex-start; width: 36px; min-height: 36px !important; padding: 0 !important; display: grid; place-items: center; border-radius: 50% !important; }
+  .ficha-x svg { width: 16px; height: 16px; }
+  .ficha-estado { display: inline-flex; align-items: center; gap: 7px; margin: 12px 0 0; font-size: 13px; font-weight: 500; }
+  .ficha-estado i { width: 9px; height: 9px; border-radius: 50%; }
+  .ficha-lista { display: grid; gap: 8px; margin-top: 12px; }
+  .ficha-sensor { background: #f6f4ec; border-radius: 14px; padding: 10px 12px 8px; opacity: 0; transform: translateY(10px);
+    transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1), transform 360ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .ficha.abierta .ficha-sensor { opacity: 1; transform: none; }
+  .ficha.abierta .ficha-sensor:nth-child(2) { transition-delay: 60ms; }
+  .ficha.abierta .ficha-sensor:nth-child(3) { transition-delay: 120ms; }
+  .ficha.abierta .ficha-sensor:nth-child(n+4) { transition-delay: 170ms; }
+  .ficha-sensor .fila { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .ficha-sensor .nom { font-size: 13px; font-weight: 500; }
+  .ficha-sensor .est { font-size: 12px; font-weight: 500; }
+  .ficha-sensor b { display: block; margin-top: 2px; font: 600 28px/1 "Bricolage Grotesque", Inter, sans-serif; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .ficha-sensor b small { margin-left: 3px; font-size: 14px; font-weight: 500; color: #5e5d55; letter-spacing: 0; }
+  .ficha-sensor svg { display: block; width: 100%; height: 34px; margin-top: 6px; }
+  .ficha-sensor .eje { display: flex; justify-content: space-between; font-size: 11px; color: #5e5d55; }
+  .ficha-vacio { font-size: 13px; color: #5e5d55; margin: 0; }
+  .ficha-ir { display: block; margin-top: 14px; padding: 11px 14px; border-radius: 12px; background: #263b2c; color: #fffdf8 !important;
+    text-align: center; font-weight: 600; font-size: 15px; text-decoration: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .ficha-ir:active { transform: scale(0.97); }
+  @media (max-width: 640px) {
+    .ficha { top: auto; bottom: 12px; left: 12px; right: 12px; width: auto; max-height: 62%; transform: translateY(18px); }
+  }
+  @media (prefers-reduced-motion: reduce) { .ficha, .ficha-sensor { transform: none !important; transition: opacity 200ms ease; } }
+</style>
 </head>
 <body>
 <div class="app">
@@ -51,6 +91,16 @@
   <div class="cuerpo">
     <div id="mapa"></div>
     <div class="aviso" id="aviso" role="status"></div>
+    <aside class="ficha" id="ficha" role="dialog" aria-labelledby="fichaT" aria-hidden="true">
+      <div class="ficha-cab">
+        <div class="ficha-img" id="fichaImg" aria-hidden="true"></div>
+        <div class="ficha-tit"><h2 id="fichaT"></h2><p id="fichaS"></p></div>
+        <button type="button" class="ficha-x" id="fichaX" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      </div>
+      <p class="ficha-estado" id="fichaE"></p>
+      <div class="ficha-lista" id="fichaL"></div>
+      <a class="ficha-ir" id="fichaIr" target="_top">Abrir la parcela</a>
+    </aside>
     <aside class="lado" id="lado" aria-label="Sensores sin colocar">
       <h3>Colocar sensores</h3>
       <p>Arrastra un sensor para moverlo. Para uno nuevo, pulsa su nombre y después el punto del mapa.</p>
@@ -119,29 +169,6 @@
   }
 
   // ---- Dibujo ---------------------------------------------------------------------
-  function popup(p) {
-    var h = '<img data-foto="' + p.id + '" alt="" width="200" style="display:block;width:200px;height:110px;object-fit:cover;border-radius:3px;margin-bottom:6px">' + "<strong>" + esc(p.name) + "</strong><br>";
-    if (p.zone) h += esc(p.zone) + (p.crop ? " · " + esc(p.crop) : "") + "<br>";
-    else if (p.crop) h += esc(p.crop) + "<br>";
-    h += TEXTOS[p.state] + (p.area_ha ? " · " + num(p.area_ha, 2) + " ha" : "");
-    if (p.soil_moisture != null) h += "<br>Humedad del suelo: " + num(p.soil_moisture, 0) + " %";
-    return h + '<br><a href="' + BASE + "parcela/" + p.id + '" target="_top">Ver la parcela →</a>';
-  }
-  function cargarFoto(ventana, p) {
-    var img = ventana.getElement().querySelector("img[data-foto]");
-    if (!img) return;
-    fetch(API + "/parcels/" + p.id + "/photo?format=image", { headers: cabeceras() })
-      .then(function (r) { return r.ok ? r.blob() : null; })
-      .then(function (blob) {
-        if (!blob) { img.style.display = "none"; return; }   // sin foto, sin hueco en blanco
-        if (!img.isConnected) return;
-        var url = URL.createObjectURL(blob);
-        img.onload = img.onerror = function () { URL.revokeObjectURL(url); };
-        img.src = url;
-      })
-      .catch(function () {});
-  }
-
   // Contorno de la parcela como anillo [lon, lat]; sin contorno, un círculo de 90 m alrededor de su punto
   function anillo(p) {
     if (p.polygon && p.polygon.length >= 3) {
@@ -283,23 +310,221 @@
     mapa.addLayer({ id: "parcelas-relleno", type: "fill", source: "parcelas", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.28 } }, TilthBase.antesDeNombres);
     mapa.addLayer({ id: "parcelas-borde", type: "line", source: "parcelas", layout: { "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2.5 } }, TilthBase.antesDeNombres);
 
+    capasAlzadas();
     function parcela(e) { var f = e.features && e.features[0]; if (!f) return null; var id = f.properties.id; return datos.filter(function (p) { return p.id === id; })[0] || null; }
     mapa.on("mousemove", "parcelas-relleno", function (e) {
       var p = parcela(e); if (!p) return;
       mapa.getCanvas().style.cursor = (editando && colocando) ? "crosshair" : "pointer";
-      tip.setLngLat(e.lngLat).setHTML(esc(p.name)).addTo(mapa);
+      if (p.id !== encima) { encima = p.id; levantar(); }
+      if (p.id !== elegida) tip.setLngLat(e.lngLat).setHTML(esc(p.name)).addTo(mapa); else tip.remove();
     });
-    mapa.on("mouseleave", "parcelas-relleno", function () { mapa.getCanvas().style.cursor = (editando && colocando) ? "crosshair" : ""; tip.remove(); });
-    mapa.on("click", "parcelas-relleno", function (e) {
-      if (editando && colocando) return;
-      var p = parcela(e); if (!p) return;
-      tip.remove();
-      var v = new maplibregl.Popup({ maxWidth: "240px" }).setLngLat(e.lngLat).setHTML(popup(p)).addTo(mapa);
-      cargarFoto(v, p);
+    mapa.on("mouseleave", "parcelas-relleno", function () {
+      mapa.getCanvas().style.cursor = (editando && colocando) ? "crosshair" : ""; tip.remove();
+      encima = null; levantar();
     });
     listo = true;
     dibujar(false);
   });
+
+  // ---- Parcela que se levanta y ficha al pulsarla (como la maqueta de la landing) ----
+  // Al pasar el ratón la parcela sube unos píxeles sobre su sombra, con un pequeño rebote (muelle).
+  // Al pulsarla, la cámara se inclina y da media vuelta alrededor de ella mientras la parcela crece
+  // como un bloque en 3D; luego entra su ficha con los sensores. Al cerrar, todo vuelve a su sitio.
+  // Hay dos huecos de capas: el de la parcela que sube y el de la que está bajando.
+  var REDUCIDO = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var ALTURA = 9, NADA = ["==", ["get", "id"], -1];
+  var huecos = [{ id: null, lift: 0, v: 0 }, { id: null, lift: 0, v: 0 }];
+  var encima = null, elegida = null, animando = false;
+
+  function capasAlzadas() {
+    mapa.addLayer({ id: "bloque", type: "fill-extrusion", source: "parcelas", filter: NADA,
+      paint: { "fill-extrusion-color": "#6cc24a", "fill-extrusion-opacity": 0.62, "fill-extrusion-height": 0,
+        "fill-extrusion-base": 0, "fill-extrusion-vertical-gradient": true } }, TilthBase.antesDeNombres);
+    huecos.forEach(function (h, k) {
+      mapa.addLayer({ id: "sombra-" + k, type: "fill", source: "parcelas", filter: NADA,
+        paint: { "fill-color": "#0b1208", "fill-opacity": 0, "fill-translate": [0, 4] } }, TilthBase.antesDeNombres);
+      mapa.addLayer({ id: "alzada-" + k, type: "fill", source: "parcelas", filter: NADA,
+        paint: { "fill-color": ["get", "color"], "fill-opacity": 0, "fill-translate": [0, 0] } }, TilthBase.antesDeNombres);
+      mapa.addLayer({ id: "alzada-borde-" + k, type: "line", source: "parcelas", filter: NADA, layout: { "line-join": "round" },
+        paint: { "line-color": "#fffdf8", "line-width": 2.5, "line-opacity": 0, "line-translate": [0, 0] } }, TilthBase.antesDeNombres);
+    });
+  }
+  function pintarHueco(k) {
+    var h = huecos[k], l = Math.max(0, h.lift), f = h.id == null ? NADA : ["==", ["get", "id"], h.id];
+    if (h.filtro !== h.id) { h.filtro = h.id; ["sombra-", "alzada-", "alzada-borde-"].forEach(function (c) { mapa.setFilter(c + k, f); }); }
+    mapa.setPaintProperty("sombra-" + k, "fill-opacity", 0.32 * Math.min(1, l));
+    mapa.setPaintProperty("alzada-" + k, "fill-opacity", 0.24 * Math.min(1, l));
+    mapa.setPaintProperty("alzada-" + k, "fill-translate", [0, -ALTURA * h.lift]);
+    mapa.setPaintProperty("alzada-borde-" + k, "line-opacity", Math.min(1, l));
+    mapa.setPaintProperty("alzada-borde-" + k, "line-translate", [0, -ALTURA * h.lift]);
+  }
+  // La elegida no usa el "levantado" plano: sube como bloque en 3D
+  function meta(id) { return id != null && id === encima && id !== elegida ? 1 : 0; }
+  function levantar() {
+    if (!listo) return;
+    [elegida, encima].forEach(function (id) {
+      if (id == null || huecos.some(function (h) { return h.id === id; })) return;
+      var libre = huecos.filter(function (h) { return h.id == null; })[0] ||
+        huecos.filter(function (h) { return meta(h.id) === 0; }).sort(function (a, b) { return a.lift - b.lift; })[0];
+      if (!libre) return;
+      if (libre.id != null) { libre.lift = 0; libre.v = 0; }
+      libre.id = id;
+    });
+    if (animando) return;
+    animando = true; requestAnimationFrame(paso);
+  }
+  function paso() {
+    var sigue = false;
+    huecos.forEach(function (h, k) {
+      if (h.id == null) return;
+      var g = meta(h.id);
+      if (REDUCIDO) { h.lift = g; h.v = 0; }
+      else { h.v += (g - h.lift) * 0.2; h.v *= 0.68; h.lift += h.v; }   // muelle con un pequeño rebote
+      if (Math.abs(g - h.lift) > 0.003 || Math.abs(h.v) > 0.003) sigue = true;
+      else { h.lift = g; h.v = 0; }
+      pintarHueco(k);
+      if (g === 0 && h.lift === 0) { h.id = null; pintarHueco(k); }
+    });
+    if (sigue) requestAnimationFrame(paso); else animando = false;
+  }
+
+  // Altura del bloque (en metros, proporcional al tamaño de la parcela) con un muelle, como la landing
+  var bloque = { id: null, h: 0, v: 0, meta: 0, animando: false };
+  function crecer(id, alto) {
+    if (id != null) { bloque.id = id; mapa.setFilter("bloque", ["==", ["get", "id"], id]); }
+    bloque.meta = alto;
+    if (REDUCIDO) { bloque.h = alto; bloque.v = 0; pintarBloque(); return; }
+    if (bloque.animando) return;
+    bloque.animando = true;
+    (function paso() {
+      bloque.v += (bloque.meta - bloque.h) * 0.08; bloque.v *= 0.8; bloque.h += bloque.v;
+      var quieto = Math.abs(bloque.meta - bloque.h) < 0.05 && Math.abs(bloque.v) < 0.05;
+      if (quieto) { bloque.h = bloque.meta; bloque.v = 0; }
+      pintarBloque();
+      if (!quieto) requestAnimationFrame(paso); else bloque.animando = false;
+    })();
+  }
+  function pintarBloque() {
+    mapa.setPaintProperty("bloque", "fill-extrusion-height", Math.max(0, bloque.h));
+    if (bloque.meta === 0 && bloque.h <= 0.05) { bloque.id = null; mapa.setFilter("bloque", NADA); }
+  }
+  function tamano(r) {   // lado aproximado de la parcela, en metros
+    var b = new maplibregl.LngLatBounds(r[0], r[0]); r.forEach(function (c) { b.extend(c); });
+    return { b: b, m: b.getNorthEast().distanceTo(b.getSouthWest()) };
+  }
+
+  // Después del giro, la cámara sigue dando vueltas despacio alrededor de la parcela (6° por segundo)
+  // hasta que se toca el mapa o se cierra la ficha
+  var orbita = { on: false, t: 0 };
+  function empezarOrbita() {
+    if (REDUCIDO || elegida == null || orbita.on || orbita.tocado) return;
+    orbita.on = true; orbita.t = performance.now();
+    requestAnimationFrame(function girar(t) {
+      if (!orbita.on) return;
+      mapa.setBearing(mapa.getBearing() + Math.min(50, t - orbita.t) * 0.006); orbita.t = t;
+      requestAnimationFrame(girar);
+    });
+  }
+  function pararOrbita() { orbita.on = false; }
+  // Si se toca el mapa (también durante el giro de entrada), ya no se pone a dar vueltas
+  ["mousedown", "touchstart", "wheel"].forEach(function (ev) { mapa.on(ev, function () { orbita.tocado = true; pararOrbita(); }); });
+
+  var ficha = el("ficha"), temporizadorFicha = 0, pidFicha = 0, urlFoto = null;
+  function abrirFicha(p) {
+    tip.remove();
+    if (elegida === p.id && ficha.classList.contains("abierta")) return;
+    if (bloque.id != null && bloque.id !== p.id) { bloque.h = 0; bloque.v = 0; }
+    pararOrbita(); orbita.tocado = false;
+    elegida = p.id; levantar();
+    // La cámara se centra en la parcela (dejando sitio a la ficha), se inclina y da media vuelta
+    // alrededor de ella mientras crece el bloque
+    var r = anillo(p);
+    if (r) {
+      var t = tamano(r);
+      // Arriba se deja libre la barra de filtros, que flota sobre el mapa
+      var barra = document.querySelector(".barra"), arriba = (barra ? barra.getBoundingClientRect().bottom : 0) + 30;
+      var movil = innerWidth <= 640, hueco = movil ? { top: arriba, bottom: Math.round(innerHeight * 0.55), left: 30, right: 30 }
+        : { top: arriba, bottom: 60, left: 60, right: Math.min(390, innerWidth * 0.45) };
+      var cam = mapa.cameraForBounds(t.b, { padding: hueco, maxZoom: 17 }) || {};
+      mapa.setMaxPitch(60);
+      mapa.easeTo({ center: cam.center || t.b.getCenter(), zoom: Math.min(17, (cam.zoom || mapa.getZoom()) - 0.35),
+        pitch: 52, bearing: mapa.getBearing() + 180, padding: hueco,
+        duration: REDUCIDO ? 0 : 1500, easing: function (k) { return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; }, essential: true });
+      var esta = p.id;
+      mapa.once("moveend", function () { if (elegida === esta) empezarOrbita(); });
+      crecer(p.id, Math.max(12, Math.min(60, t.m * 0.12)));
+    }
+    rellenarFicha(p);
+    ficha.classList.remove("abierta");
+    clearTimeout(temporizadorFicha);
+    temporizadorFicha = setTimeout(function () { ficha.classList.add("abierta"); ficha.setAttribute("aria-hidden", "false"); }, REDUCIDO ? 0 : 950);
+  }
+  function cerrarFicha() {
+    clearTimeout(temporizadorFicha);
+    if (elegida == null) return;
+    pararOrbita();
+    ficha.classList.remove("abierta"); ficha.setAttribute("aria-hidden", "true");
+    elegida = null; levantar();
+    // El bloque baja y la cámara deshace el giro y vuelve a mirar desde arriba
+    crecer(null, 0);
+    mapa.easeTo({ pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: REDUCIDO ? 0 : 1100, essential: true });
+    mapa.once("moveend", function () { if (elegida == null) mapa.setMaxPitch(0); });
+  }
+  el("fichaX").addEventListener("click", cerrarFicha);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") cerrarFicha(); });
+
+  function rellenarFicha(p) {
+    var mi = ++pidFicha;
+    el("fichaT").textContent = p.name;
+    el("fichaS").textContent = [p.crop ? p.crop.charAt(0).toUpperCase() + p.crop.slice(1) : "", p.area_ha ? num(p.area_ha, 2) + " ha" : "", p.zone || ""]
+      .filter(Boolean).join(" · ");
+    el("fichaE").innerHTML = '<i style="background:' + (COLORES[p.state] || COLORES.sin_datos) + '"></i>' + esc(TEXTOS[p.state] || "");
+    el("fichaIr").href = BASE + "parcela/" + p.id;
+    var img = el("fichaImg"); img.style.backgroundImage = "";
+    fetch(API + "/parcels/" + p.id + "/photo?format=image", { headers: cabeceras() })
+      .then(function (r) { return r.ok ? r.blob() : null; })
+      .then(function (blob) {
+        if (!blob || mi !== pidFicha) return;
+        if (urlFoto) URL.revokeObjectURL(urlFoto);
+        urlFoto = URL.createObjectURL(blob); img.style.backgroundImage = "url(" + urlFoto + ")";
+      }).catch(function () {});
+    var lista = el("fichaL");
+    if (!p.sensors.length) { lista.innerHTML = '<p class="ficha-vacio">Esta parcela todavía no tiene sensores.</p>'; return; }
+    lista.innerHTML = p.sensors.map(function (s) {
+      var estado = s.stale ? "sin_senal" : (s.state || "sin_datos");
+      return '<div class="ficha-sensor" data-s="' + esc(s.id) + '"><div class="fila"><span class="nom">' + esc(NOMBRES[s.type] || s.type) + '</span>' +
+        '<span class="est" style="color:' + (COLORES[estado] || COLORES.sin_datos) + '">' + esc(TEXTOS[estado] || "") + '</span></div>' +
+        '<b>' + (s.value == null ? "—" : num(s.unit === "lux" ? s.value / 1000 : s.value, 1)) + '<small>' + esc(s.unit === "lux" ? "klux" : s.unit) + '</small></b>' +
+        '<svg viewBox="0 0 300 34" preserveAspectRatio="none" aria-hidden="true"></svg><div class="eje"><span>Hace 6 h</span><span>Ahora</span></div></div>';
+    }).join("");
+    // Las últimas 6 horas de cada sensor, en una línea pequeña con su tempero detrás
+    var hasta = new Date(), desde = new Date(hasta - 6 * 3600e3);
+    fetch(API + "/parcels/" + p.id + "/series?from=" + encodeURIComponent(desde.toISOString()) + "&to=" + encodeURIComponent(hasta.toISOString()) + "&points=40", { headers: cabeceras() })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || mi !== pidFicha) return;
+        d.series.forEach(function (sr) {
+          var caja = lista.querySelector('[data-s="' + (window.CSS && CSS.escape ? CSS.escape(sr.sensor_id) : sr.sensor_id) + '"] svg');
+          if (caja) caja.innerHTML = linea(sr, desde.getTime(), hasta.getTime());
+        });
+      }).catch(function () {});
+  }
+  function linea(sr, a, b) {
+    var pts = sr.points.filter(function (q) { return q.avg != null; });
+    if (pts.length < 2) return "";
+    var lo = Infinity, hi = -Infinity;
+    pts.forEach(function (q) { lo = Math.min(lo, q.avg); hi = Math.max(hi, q.avg); });
+    var rango = sr.range_low != null && sr.range_high != null;
+    if (rango) { lo = Math.min(lo, sr.range_low); hi = Math.max(hi, sr.range_high); }
+    if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+    var y = function (v) { return 31 - (v - lo) / (hi - lo) * 28; }, x = function (t) { return (Date.parse(t) - a) / (b - a) * 300; };
+    var h = "";
+    if (rango) h += '<rect x="0" y="' + y(sr.range_high).toFixed(1) + '" width="300" height="' + (y(sr.range_low) - y(sr.range_high)).toFixed(1) + '" fill="#6cc24a" opacity=".18"/>';
+    var d = pts.map(function (q, i) { return (i ? "L" : "M") + x(q.t).toFixed(1) + " " + y(q.avg).toFixed(1); }).join("");
+    var u = pts[pts.length - 1];
+    return h + '<path d="' + d + '" fill="none" stroke="#263b2c" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>' +
+      '<circle cx="' + x(u.t).toFixed(1) + '" cy="' + y(u.avg).toFixed(1) + '" r="2.6" fill="#263b2c"/>';
+  }
 
   // ---- Colocar sensores -----------------------------------------------------------
   function sensoresSinColocar() {
@@ -338,6 +563,13 @@
       return cargar(false);
     }).catch(function (e) { avisa(e.message); cargar(false); });
   }
+  // Clic: en una parcela abre su ficha; fuera de las parcelas la cierra
+  mapa.on("click", function (e) {
+    if (editando && colocando) return;
+    var f = mapa.getLayer("parcelas-relleno") ? mapa.queryRenderedFeatures(e.point, { layers: ["parcelas-relleno"] })[0] : null;
+    var p = f ? datos.filter(function (q) { return q.id === f.properties.id; })[0] : null;
+    if (p) abrirFicha(p); else cerrarFicha();
+  });
   mapa.on("click", function (e) {
     if (!editando || !colocando) return;
     var id = colocando; colocando = null;
