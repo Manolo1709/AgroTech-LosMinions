@@ -528,14 +528,67 @@ def _chip(texto, activo, al_pulsar) -> rx.Component:
     return rx.el.button(texto, on_click=al_pulsar, type="button", class_name="chip", aria_pressed=activo)
 
 
+def _icono_nodo(n) -> rx.Component:
+    return rx.cond(n["tipo"] == "grupo", ui.icono("personas"), ui.icono("carpeta"))
+
+
+def _sugerencia(n) -> rx.Component:
+    return rx.el.button(
+        _icono_nodo(n),
+        rx.el.span(rx.el.span(rx.cond(n["tipo"] == "grupo", "Grupo ", "Carpeta ")), rx.el.strong(n["ruta"]), class_name="sug-txt"),
+        rx.el.span(n["n"].to(str) + rx.cond(n["n"] == 1, " finca", " fincas"), class_name="sug-n"),
+        type="button", class_name="sug", on_click=Panel.abrir_sugerencia(n["clave"]),
+    )
+
+
+def _miga(n) -> rx.Component:
+    return rx.fragment(
+        rx.el.span("›", class_name="miga-sep", aria_hidden="true"),
+        rx.el.button(_icono_nodo(n), n["nombre"], type="button", class_name="chip chip-nodo",
+                     aria_pressed=n["clave"] == Panel.carpeta, on_click=Panel.elegir_carpeta(n["clave"])),
+    )
+
+
+def _chip_nodo(n) -> rx.Component:
+    return rx.el.button(
+        _icono_nodo(n), n["nombre"], rx.el.span(n["n"].to(str), class_name="chip-n"),
+        type="button", class_name="chip chip-nodo", aria_pressed=False, on_click=Panel.elegir_carpeta(n["clave"]),
+        title=rx.cond(n["tipo"] == "grupo", "Grupo compartido", "Tu carpeta"),
+    )
+
+
+def _carpetas() -> rx.Component:
+    """Tus carpetas y los grupos como otra forma de llegar a las fincas: se entra en ellas como en un explorador."""
+    return rx.cond(
+        Panel.hay_carpetas,
+        rx.el.div(
+            rx.el.button("Todas las fincas", type="button", class_name="chip", aria_pressed=~Panel.en_carpeta,
+                         on_click=Panel.elegir_carpeta("")),
+            rx.foreach(Panel.ruta_carpeta, _miga),
+            rx.cond(Panel.chips_carpetas.length() > 0, rx.el.span(class_name="chips-sep", aria_hidden="true"), rx.fragment()),
+            rx.foreach(Panel.chips_carpetas, _chip_nodo),
+            class_name="chips chips-carpetas",
+            role="group",
+            aria_label="Carpetas y grupos",
+        ),
+        rx.fragment(),
+    )
+
+
 def _filtros() -> rx.Component:
     return rx.el.div(
         rx.el.div(
             ui.icono("buscar"),
-            rx.el.input(value=Panel.busqueda, on_change=Panel.buscar, placeholder="Buscar finca, cultivo o zona",
+            rx.el.input(value=Panel.busqueda, on_change=Panel.buscar, placeholder="Buscar finca, cultivo, zona o carpeta",
                         aria_label="Buscar finca", type="search"),
+            rx.cond(
+                Panel.sugerencias_carpetas.length() > 0,
+                rx.el.div(rx.foreach(Panel.sugerencias_carpetas, _sugerencia), class_name="sugerencias", role="list"),
+                rx.fragment(),
+            ),
             class_name="buscar",
         ),
+        _carpetas(),
         rx.cond(
             Panel.hay_zonas,
             rx.el.div(
@@ -568,6 +621,8 @@ def _tarjeta_parcela(p: datos.TarjetaParcela) -> rx.Component:
             rx.el.div(
                 rx.el.h3(p["nombre"], class_name="parcela-nombre"),
                 rx.el.p(p["meta"], class_name="pequeno"),
+                rx.cond(p["carpeta"] != "", rx.el.p(ui.icono("carpeta"), rx.el.span(p["carpeta"]), class_name="parcela-carpeta"),
+                        rx.fragment()),
             ),
             rx.cond(p["sensores"].length() > 0, rx.el.div(rx.foreach(p["sensores"], _lectura), class_name="lecturas"), rx.fragment()),
             rx.cond(

@@ -245,7 +245,7 @@ html[data-tilth-tema="oscuro"], html[data-tilth-tema="oscuro"] :is(.radix-themes
 /* --- Buscador y zonas ------------------------------------------------------------------------------- */
 .filtros { display: flex; flex-direction: column; gap: 12px; }
 .buscar { position: relative; width: 100%; max-width: 460px; }
-.buscar .ico { position: absolute; left: 14px; top: 50%; width: 20px; height: 20px; margin-top: -10px; color: var(--tenue); pointer-events: none; }
+.buscar > .ico { position: absolute; left: 14px; top: 50%; width: 20px; height: 20px; margin-top: -10px; color: var(--tenue); pointer-events: none; }
 .buscar input { box-sizing: border-box; width: 100%; min-height: 50px; padding: 0 16px 0 44px; border: 1px solid var(--linea-fuerte); border-radius: 14px;
   background: var(--papel); color: var(--texto); font: 400 17px Inter, sans-serif; transition: border-color 160ms ease, box-shadow 160ms ease; }
 .buscar input::placeholder { color: #6c6d63; }
@@ -256,6 +256,31 @@ html[data-tilth-tema="oscuro"], html[data-tilth-tema="oscuro"] :is(.radix-themes
 .chip:active { transform: scale(0.97); }
 .chip[aria-pressed="true"] { background: var(--bosque); border-color: var(--bosque); color: #fff; }
 @media (hover: hover) and (pointer: fine) { .chip:not([aria-pressed="true"]):hover { background: var(--indicador); border-color: var(--indicador); } }
+
+/* Carpetas y grupos: se entra en ellas como en un explorador (Todas las fincas › Clientes › Juan) */
+.chips-carpetas { align-items: center; }
+.chip-nodo { display: inline-flex; align-items: center; gap: 7px; }
+.chip-nodo .ico, .chip-nodo .ico svg { width: 17px; height: 17px; }
+.chip-n { font: 500 12px/1 var(--etiqueta); color: var(--tenue); background: var(--papel-2); border-radius: 999px; padding: 3px 7px; }
+.chip[aria-pressed="true"] .chip-n { background: #ffffff26; color: inherit; }
+.miga-sep { color: var(--tenue); font-size: 18px; margin: 0 -2px; }
+.chips-sep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--linea-fuerte); }
+/* Sugerencias de carpeta bajo el buscador */
+.sugerencias { position: absolute; z-index: 15; left: 0; right: 0; top: calc(100% + 6px); display: grid; gap: 2px; padding: 6px;
+  background: var(--papel); border: 1px solid var(--linea); border-radius: 14px; box-shadow: 0 10px 28px -12px #222a1f40;
+  transform-origin: top; animation: sug-entra 160ms var(--ease-out); }
+@keyframes sug-entra { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.sug { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--texto); font: 400 15px Inter, sans-serif; text-align: left; cursor: pointer; }
+.sug .ico, .sug .ico svg { width: 18px; height: 18px; color: var(--bosque); flex: none; }
+.sug-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tenue); }
+.sug-txt strong { color: var(--texto); font-weight: 600; }
+.sug-n { font-size: 13px; color: var(--tenue); white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) { .sug:hover { background: var(--indicador); } }
+.parcela-carpeta { display: flex; align-items: center; gap: 5px; margin: 4px 0 0; font-size: 13px; color: var(--tenue); min-width: 0; }
+.parcela-carpeta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parcela-carpeta .ico, .parcela-carpeta .ico svg { width: 14px; height: 14px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .sugerencias { animation: none; } }
 
 /* --- Rejilla de parcelas ------------------------------------------------------------------------------- */
 .parcelas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px; }

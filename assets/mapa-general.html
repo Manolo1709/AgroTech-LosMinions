@@ -104,6 +104,7 @@
   .sug { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; cursor: pointer; color: #222a1f; }
   .sug[aria-selected="true"] { background: #eeece2; }
   .sug i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+  .sug .sug-carpeta { flex: none; width: 16px; height: 16px; color: var(--bosque); }
   .sug .t { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sug .d { flex: none; font-size: 12px; color: #5e5d55; }
   .sug-tit { padding: 8px 10px 4px; font-size: 12px; color: #5e5d55; }
@@ -262,7 +263,7 @@
   var TRANSPARENTE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
   var el = function (id) { return document.getElementById(id); };
-  var datos = [], zona = null, texto = "", editando = false, colocando = null, primeraVez = true, listo = false;
+  var datos = [], nodos = [], carpeta = null, zona = null, texto = "", editando = false, colocando = null, primeraVez = true, listo = false;
   var marcadores = [], sensoresVisibles = null;
 
   var mapa = TilthBase.crear({ container: "mapa" });
@@ -286,6 +287,7 @@
     var palabras = norm(texto).split(/\s+/).filter(Boolean);
     return datos.filter(function (p) {
       if (zona !== null && zonaDe(p) !== zona) return false;
+      if (carpeta !== null && (p.groups || []).indexOf(carpeta) < 0) return false;
       var pajar = norm([p.name, p.crop, p.zone].join(" "));
       return palabras.every(function (w) { return pajar.indexOf(w) >= 0; });
     });
@@ -303,14 +305,19 @@
   }
   function sugerir() {
     var t = norm(q.value.trim()); sugs = [];
+    // Carpetas personales y grupos de la explotación: al elegir uno se ven y se encuadran todas sus fincas
+    var deCarpeta = function (n) { return { tipo: "carpeta", t: n.path, d: (n.kind === "grupo" ? "Grupo · " : "Carpeta · ") + fincas(n.count), v: n.key, carpeta: true }; };
     if (!t) {
+      nodos.forEach(function (n) { sugs.push(deCarpeta(n)); });
+      var conCarpetas = sugs.length;
       grupos("zone").forEach(function (g) { sugs.push({ tipo: "sitio", t: g.k, d: fincas(g.n), v: g.k }); });
-      pintarSugs(sugs.length ? "Sitios" : ""); return;
+      pintarSugs(conCarpetas ? "Carpetas y sitios" : sugs.length ? "Sitios" : ""); return;
     }
     var empieza = function (x) { return norm(x).split(/\s+/).some(function (w) { return w.indexOf(t) === 0; }) || norm(x).indexOf(t) === 0; };
     datos.filter(function (p) { return norm(p.name).indexOf(t) >= 0; }).slice(0, 6).forEach(function (p) {
       sugs.push({ tipo: "finca", t: p.name, d: [mayus(p.crop), p.zone].filter(Boolean).join(" · "), v: p, color: COLORES[p.state] || COLORES.sin_datos });
     });
+    nodos.filter(function (n) { return norm(n.path).indexOf(t) >= 0; }).slice(0, 4).forEach(function (n) { sugs.push(deCarpeta(n)); });
     grupos("zone").filter(function (g) { return empieza(g.k); }).forEach(function (g) { sugs.push({ tipo: "sitio", t: g.k, d: "Sitio · " + fincas(g.n), v: g.k }); });
     grupos("crop").filter(function (g) { return empieza(g.k); }).forEach(function (g) { sugs.push({ tipo: "cultivo", t: mayus(g.k), d: "Cultivo · " + fincas(g.n), v: g.k }); });
     pintarSugs("");
@@ -320,7 +327,8 @@
     if (!sugs.length) { cerrarSugs(); return; }
     lista.innerHTML = (titulo ? '<li class="sug-tit" role="presentation">' + esc(titulo) + "</li>" : "") + sugs.map(function (s, i) {
       return '<li class="sug" role="option" id="sug' + i + '" data-i="' + i + '" aria-selected="false">' +
-        (s.color ? '<i style="background:' + s.color + '"></i>' : "") + '<span class="t">' + esc(s.t) + '</span><span class="d">' + esc(s.d) + "</span></li>";
+        (s.color ? '<i style="background:' + s.color + '"></i>' : "") +
+        (s.carpeta ? '<svg class="sug-carpeta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>' : "") + '<span class="t">' + esc(s.t) + '</span><span class="d">' + esc(s.d) + "</span></li>";
     }).join("");
     lista.hidden = false; q.setAttribute("aria-expanded", "true"); el("capas").hidden = true; el("capasBtn").setAttribute("aria-expanded", "false");
   }
@@ -332,10 +340,11 @@
   }
   function elegirSug(s) {
     cerrarSugs();
-    if (s.tipo === "finca") { q.value = s.t; zona = null; texto = ""; dibujar(false); abrirFicha(s.v); return; }
+    if (s.tipo === "finca") { q.value = s.t; zona = null; carpeta = null; texto = ""; dibujar(false); abrirFicha(s.v); return; }
     cerrarFicha();
-    if (s.tipo === "sitio") { q.value = s.t; zona = s.v; texto = ""; }
-    else { q.value = s.t; zona = null; texto = s.v; }
+    if (s.tipo === "carpeta") { q.value = s.t; zona = null; texto = ""; carpeta = s.v; }
+    else if (s.tipo === "sitio") { q.value = s.t; zona = s.v; texto = ""; carpeta = null; }
+    else { q.value = s.t; zona = null; texto = s.v; carpeta = null; }
     dibujar(true);
   }
   lista.addEventListener("mousedown", function (e) { e.preventDefault(); });   // no quitar el foco de la caja
@@ -462,7 +471,7 @@
     mostrarLista(false);
     el("parcelasBtn").focus();
   });
-  function quitarFiltros() { zona = null; texto = ""; q.value = ""; }
+  function quitarFiltros() { zona = null; carpeta = null; texto = ""; q.value = ""; }
   el("verTodas").addEventListener("click", function () {
     quitarFiltros(); mostrarLista(false); el("parcelasBtn").focus(); cerrarFicha(); dibujar(true);
   });
@@ -1025,7 +1034,7 @@
   });
   var tq;
   el("q").addEventListener("input", function () {
-    texto = this.value; zona = null; clearTimeout(tq); sugerir();
+    texto = this.value; zona = null; carpeta = null; clearTimeout(tq); sugerir();
     tq = setTimeout(function () { dibujar(true); }, 150);
   });
 
@@ -1036,7 +1045,8 @@
       if (!r.ok) throw new Error("No se pudo cargar el mapa (error " + r.status + ").");
       return r.json();
     }).then(function (d) {
-      datos = d.parcels;
+      datos = d.parcels; nodos = d.groups || [];
+      if (carpeta !== null && !nodos.some(function (n) { return n.key === carpeta; })) carpeta = null;
       cargaParcelas = "No tienes parcelas disponibles.";
       opcionesZona(); rellenarParcelas();
       el("editar").hidden = !datos.some(function (p) { return p.can_edit_sensors; });

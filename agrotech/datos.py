@@ -19,6 +19,7 @@ from agrotech.graficas import historico_svg, surco_sin_rango_svg
 from agrotech.rutas import ruta
 from backend.access import visible_parcels
 from backend import fotos, riego, services, texto, tiempo
+from backend.agrupaciones import Nodo, agrupaciones
 from backend.cultivos import CULTIVOS, SUELOS
 from backend.models import User, Alert, Parcel, Sensor
 from marca.tokens import COLOR, ESTADO, surco_svg
@@ -59,6 +60,8 @@ class TarjetaParcela(TypedDict):
     ilustracion: str  # dibujo del cultivo (data: URI) por si la foto no se puede cargar
     meta: str
     zona: str  # "" si no tiene
+    carpeta: str  # carpeta (con su ruta) o grupo en el que está, "" si ninguno
+    en: list[str]  # claves de las carpetas ("c12") y grupos ("g3") que la contienen
     busqueda: str  # texto en minúsculas y sin tildes para el buscador
     estado: str
     estado_texto: str
@@ -88,6 +91,7 @@ class Tablero(TypedDict):
     n_vigilar: int
     n_alerta: int
     n_sin_datos: int
+    agrupaciones: list[Nodo]
 
 
 class TarjetaPrediccionML(TypedDict):
@@ -246,7 +250,7 @@ def tarjeta_sensor(
 
 
 PARCELA_VACIA: TarjetaParcela = {
-    "id": "", "nombre": "", "ilustracion": "", "meta": "", "zona": "", "busqueda": "", "estado": "sin_datos", "estado_texto": "",
+    "id": "", "nombre": "", "ilustracion": "", "meta": "", "zona": "", "carpeta": "", "en": [], "busqueda": "", "estado": "sin_datos", "estado_texto": "",
     "color": "", "sensores": [], "riego_titulo": "", "riego_detalle": "", "riego_color": "", "riego_clase": "r-neutro",
 }
 
@@ -286,6 +290,8 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
     nombre_parcela = {p.id: p.name for p in parcelas_db}
     sensor_por_id = {s.id: s for s in sensores}
 
+    agr = agrupaciones(session, user, {p.id for p in parcelas_db})
+    rutas = {n["clave"]: n["ruta"] for n in agr["nodos"]}
     parcelas: list[TarjetaParcela] = []
     cuentas = {"ok": 0, "vigilar": 0, "alerta": 0, "sin_datos": 0}
     for p in parcelas_db:
@@ -320,7 +326,9 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
                 # Qué hay plantado, delante de la superficie y el sitio ("Olivo · 3,1 ha · Costa Tropical")
                 "meta": (f"{cultivo.split(' (')[0]} · " if p.crop != "otro" else "") + f"{area}{p.location}",
                 "zona": p.zone,
-                "busqueda": normalizar(f"{p.name} {p.location} {p.zone} {cultivo}"),
+                "carpeta": agr["etiqueta"].get(p.id, ""),
+                "en": agr["en"].get(p.id, []),
+                "busqueda": normalizar(" ".join([p.name, p.location, p.zone, cultivo, *(rutas.get(k, "") for k in agr["en"].get(p.id, []))])),
                 "estado": peor,
                 "estado_texto": texto.estado_texto(peor, "", None) if peor != "alerta" else "En alerta",
                 "color": COLOR_OSCURO[peor],
@@ -362,6 +370,7 @@ def tablero(session: Session, ahora: Optional[datetime] = None, con_riego: bool 
         "n_vigilar": cuentas["vigilar"],
         "n_alerta": cuentas["alerta"],
         "n_sin_datos": cuentas["sin_datos"],
+        "agrupaciones": agr["nodos"],
     }
 
 

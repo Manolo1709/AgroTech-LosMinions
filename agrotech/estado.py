@@ -36,6 +36,9 @@ class Panel(rx.State):
     # Buscador y filtro por zona ("todas" = sin filtrar)
     busqueda: str = ""
     zona: str = "todas"
+    # Carpetas personales y grupos: por dónde se puede filtrar y cuál está elegido ("" = ninguno)
+    agrupaciones: list[datos.Nodo] = []
+    carpeta: str = ""
     # Sesión: el token se guarda en el navegador
     token: str = rx.LocalStorage("", name="tilth_token")
     nombre_cuenta: str = ""
@@ -52,8 +55,41 @@ class Panel(rx.State):
             for p in self.parcelas
             if (self.seleccion == "todas" or p["id"] == self.seleccion)
             and (self.zona == "todas" or p["zona"] == self.zona)
+            and (self.carpeta == "" or self.carpeta in p["en"])
             and all(w in p["busqueda"] for w in palabras)
         ]
+
+    @rx.var
+    def chips_carpetas(self) -> list[datos.Nodo]:
+        """Lo que se puede abrir desde donde estás: en la raíz, tus carpetas y los grupos; dentro de una
+        carpeta, sus subcarpetas. Solo las que tienen alguna finca."""
+        return [n for n in self.agrupaciones if n["padre"] == self.carpeta and n["n"] > 0]
+
+    @rx.var
+    def ruta_carpeta(self) -> list[datos.Nodo]:
+        """De la raíz a la carpeta elegida, para la miga de pan ("Mis carpetas › Clientes › Juan")."""
+        por_clave = {n["clave"]: n for n in self.agrupaciones}
+        out, clave = [], self.carpeta
+        while clave and clave in por_clave and len(out) < 20:
+            out.append(por_clave[clave]); clave = por_clave[clave]["padre"]
+        return out[::-1]
+
+    @rx.var
+    def en_carpeta(self) -> bool:
+        return self.carpeta != ""
+
+    @rx.var
+    def hay_carpetas(self) -> bool:
+        return any(n["n"] > 0 for n in self.agrupaciones)
+
+    @rx.var
+    def sugerencias_carpetas(self) -> list[datos.Nodo]:
+        """Carpetas y grupos cuyo nombre encaja con lo que se escribe en el buscador."""
+        palabras = datos.normalizar(self.busqueda).split()
+        if not palabras:
+            return []
+        return [n for n in self.agrupaciones
+                if n["n"] > 0 and n["clave"] != self.carpeta and all(w in datos.normalizar(n["ruta"]) for w in palabras)][:4]
 
     @rx.var
     def zonas(self) -> list[str]:
@@ -66,7 +102,8 @@ class Panel(rx.State):
 
     @rx.var
     def filtrando(self) -> bool:
-        return self.busqueda.strip() != "" or self.zona != "todas" or self.seleccion != "todas"
+        return (self.busqueda.strip() != "" or self.zona != "todas" or self.seleccion != "todas"
+                or self.carpeta != "")
 
     @rx.var
     def sin_resultados(self) -> bool:
@@ -188,6 +225,9 @@ class Panel(rx.State):
         self.n_vigilar = t["n_vigilar"]
         self.n_alerta = t["n_alerta"]
         self.n_sin_datos = t["n_sin_datos"]
+        self.agrupaciones = t["agrupaciones"]
+        if self.carpeta and self.carpeta not in {n["clave"] for n in self.agrupaciones}:
+            self.carpeta = ""
         self.actualizado = datetime.now().strftime("%H:%M:%S")
         self.cargando = False
 
@@ -216,10 +256,21 @@ class Panel(rx.State):
         self.zona = valor
 
     @rx.event
+    def elegir_carpeta(self, clave: str):
+        self.carpeta = clave
+
+    @rx.event
+    def abrir_sugerencia(self, clave: str):
+        """Desde el buscador: entra en la carpeta o grupo y deja el buscador limpio."""
+        self.carpeta = clave
+        self.busqueda = ""
+
+    @rx.event
     def limpiar_filtros(self):
         self.busqueda = ""
         self.zona = "todas"
         self.seleccion = "todas"
+        self.carpeta = ""
 
     # --- Sesión y avisos ----------------------------------------------------
 

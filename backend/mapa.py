@@ -6,9 +6,10 @@
 from sqlmodel import Session, select
 
 from backend import services
+from backend.agrupaciones import agrupaciones
 from backend.mantenimiento import polygon_of
 from backend.models import Parcel, Sensor
-from backend.schemas import MapOut, MapParcel, MapSensor
+from backend.schemas import MapGroup, MapOut, MapParcel, MapSensor
 
 
 def estado_parcela(sensores: list[MapSensor]) -> str:
@@ -28,6 +29,7 @@ def mapa(session: Session, visible: set[int], user=None, *, editable: set[int] |
     resumen = services.dashboard(session, visible, user)
     posiciones = {s.id: (s.lat, s.lon) for s in session.exec(select(Sensor).where(Sensor.parcel_id.in_(visible))).all()}
     parcelas = {p.id: p for p in session.exec(select(Parcel).where(Parcel.id.in_(visible))).all()}
+    agr = agrupaciones(session, user, visible)
     out = []
     for r in resumen.parcels:
         p = parcelas[r.id]
@@ -46,6 +48,9 @@ def mapa(session: Session, visible: set[int], user=None, *, editable: set[int] |
                 id=p.id, name=p.name, zone=p.zone, crop=p.crop, area_ha=p.area_ha, lat=p.lat, lon=p.lon,
                 polygon=polygon_of(p), state=estado_parcela(sensores), soil_moisture=humedad, sensors=sensores,
                 can_edit_sensors=editable is not None and p.id in editable,
+                groups=agr["en"].get(p.id, []),
             )
         )
-    return MapOut(generated_at=resumen.generated_at, parcels=out)
+    grupos = [MapGroup(key=n["clave"], name=n["nombre"], path=n["ruta"], kind=n["tipo"], count=n["n"])
+              for n in agr["nodos"] if n["n"] > 0]
+    return MapOut(generated_at=resumen.generated_at, parcels=out, groups=grupos)

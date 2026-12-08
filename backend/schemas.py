@@ -420,11 +420,23 @@ class MapParcel(BaseModel):
     state: str = "sin_datos"
     soil_moisture: Optional[float] = Field(None, description="Última humedad del suelo (%) si hay lectura fiable")
     sensors: list[MapSensor] = []
+    # Carpetas ("c12") y grupos ("g3") que la contienen, para buscarlas por carpeta en el mapa
+    groups: list[str] = []
+
+
+class MapGroup(BaseModel):
+    """Carpeta personal o grupo de la explotación por el que se pueden encontrar fincas."""
+    key: str
+    name: str
+    path: str
+    kind: str  # carpeta o grupo
+    count: int
 
 
 class MapOut(BaseModel):
     generated_at: str
     parcels: list[MapParcel]
+    groups: list[MapGroup] = []
 
 
 class LogIn(ApiInput):
