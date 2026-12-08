@@ -100,7 +100,7 @@ a { color: var(--bosque); }
   --cal: var(--noche-texto); --muted: var(--noche-secundario);
   --bosque: var(--noche-accion); --indicador: var(--noche-seleccion);
   --verde: var(--noche-bien); --ambar: var(--noche-vigilar); --rojo: var(--noche-alerta);
-  --violeta: #d3c4ff; --azul: var(--noche-accion); --gris: var(--noche-secundario);
+  --violeta: #c9bdf2; --azul: #8fc4c9; --gris: var(--noche-secundario);
   color-scheme: dark;
 }
 :root[data-tilth-tema="oscuro"] button:is([aria-pressed="true"], .activo, .on, [type="submit"], .primario) { color: var(--noche-sobre-accion) !important; }

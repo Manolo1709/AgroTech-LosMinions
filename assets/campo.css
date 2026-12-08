@@ -504,7 +504,7 @@ html[data-tilth-tema="oscuro"] .campo {
   --bosque: var(--noche-accion); --bosque-2: var(--noche-accion-hover); --indicador: var(--noche-seleccion);
   --linea: var(--noche-borde); --linea-fuerte: var(--noche-borde-control);
   --texto: var(--noche-texto); --tenue: var(--noche-secundario);
-  --brote: #98cd74; --ideal: #3c5a79; --insignia: #973b37;
+  --brote: #9ed37f; --ideal: #2f4527; --insignia: #b5483a;
   --ok-fondo: var(--noche-bien-fondo); --ok-tinta: var(--noche-bien);
   --vig-fondo: var(--noche-vigilar-fondo); --vig-tinta: var(--noche-vigilar);
   --ale-fondo: var(--noche-alerta-fondo); --ale-tinta: var(--noche-alerta);

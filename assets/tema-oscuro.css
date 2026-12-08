@@ -1,22 +1,24 @@
-/* Paleta compartida por el tablero y los paneles incrustados. */
+/* Paleta compartida por el tablero y los paneles incrustados: "noche de campo".
+   Los mismos tonos que la landing (#13140e de fondo, #6cc24a de brote): tierra oscura con un punto verde,
+   nada de azules. Las superficies suben de tono en vez de separarse con bordes. */
 :root {
-  --noche-fondo: #0e131c;
-  --noche-superficie: #151d29;
-  --noche-elevada: #1d2735;
-  --noche-borde: #303e50;
-  --noche-borde-control: #63748b;
-  --noche-texto: #e8eef6;
-  --noche-secundario: #a9b8cb;
-  --noche-accion: #9dcaff;
-  --noche-accion-hover: #bddcff;
-  --noche-sobre-accion: #101927;
-  --noche-seleccion: #243b57;
-  --noche-bien: #a8d7a1;
-  --noche-bien-fondo: #21382b;
-  --noche-vigilar: #f3cb82;
-  --noche-vigilar-fondo: #3c301e;
-  --noche-alerta: #ffb4ad;
-  --noche-alerta-fondo: #42282c;
-  --noche-neutro: #bbcbe0;
-  --noche-neutro-fondo: #283548;
+  --noche-fondo: #13140e;
+  --noche-superficie: #1b1d16;
+  --noche-elevada: #23261d;
+  --noche-borde: #2e3127;
+  --noche-borde-control: #464a3c;
+  --noche-texto: #ecebe1;
+  --noche-secundario: #a6a594;
+  --noche-accion: #9ed37f;
+  --noche-accion-hover: #b6e39c;
+  --noche-sobre-accion: #13140e;
+  --noche-seleccion: #2b3a22;
+  --noche-bien: #9ed37f;
+  --noche-bien-fondo: #22311b;
+  --noche-vigilar: #f0c66b;
+  --noche-vigilar-fondo: #352b16;
+  --noche-alerta: #ff9f86;
+  --noche-alerta-fondo: #3a211b;
+  --noche-neutro: #c9c7b8;
+  --noche-neutro-fondo: #2a2c23;
 }

@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<script src="tema-panel.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diario de la parcela</title>
 <style>
@@ -26,9 +27,6 @@
   .admin .borrar { display: inline-block; }
   #msg { padding: 8px 10px; color: var(--ambar); display: none; }
   .vacio { padding: 18px 10px; color: var(--muted); }
-  details { padding: 8px 10px; border-bottom: 1px solid var(--linea); }
-  summary { cursor: pointer; }
-  #riegos { margin: 8px 0; max-height: 12rem; overflow: auto; }
 </style>
 <link rel="stylesheet" href="campo-panel.css">
 </head>
@@ -40,16 +38,6 @@
   <button type="submit">Apuntar</button>
 </form>
 <div id="msg" role="status"></div>
-<details>
-  <summary>Riegos programados</summary>
-  <form id="plan" autocomplete="off">
-    <label>Fecha y hora local <input name="inicio" type="datetime-local" required></label>
-    <label>Agua en mm <input name="mm" type="number" step="any" min="0.01" max="100" required></label>
-    <input name="nota" maxlength="200" placeholder="Nota opcional" aria-label="Nota del riego">
-    <button type="submit">Programar</button>
-  </form>
-  <ul id="riegos"></ul>
-</details>
 <ol id="lista" aria-live="polite"></ol>
 <script>
 (function () {
@@ -57,7 +45,6 @@
   var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
   var COLOR = { nota: "#a3a297", riego: "#5fb0d6", alerta: "#e0553c" };
   var f = document.getElementById("f"), lista = document.getElementById("lista"), msg = document.getElementById("msg");
-  var plan = document.getElementById("plan"), riegos = document.getElementById("riegos");
   var parcela = "/parcels/" + encodeURIComponent(id);
   function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
   function cab(extra) { var h = extra || {}; if (token()) h.Authorization = "Bearer " + token(); return h; }
@@ -82,22 +69,7 @@
       .catch(function () { return {}; })
       .then(function (p) {
         f.classList.toggle("si", !!p.write);
-        plan.classList.toggle("si", !!p.write);
         document.body.classList.toggle("admin", !!p.edit_parcel);
-        return fetch(API + parcela + "/irrigations", { headers: cab() }).then(error).then(function (r) {
-          return r.json();
-        }).then(function (datos) {
-          riegos.innerHTML = datos.length ? datos.map(function (r) {
-            var acciones = p.write && r.status === "pendiente"
-              ? '<button data-riego="' + r.id + '" data-accion="hecho">Marcar hecho</button> ' +
-                '<button data-riego="' + r.id + '" data-accion="cancelar">Cancelar</button>' : "";
-            return "<li><span></span><div>" + fecha(r.start) + " · " + esc(r.mm) + " mm · " +
-              esc(r.status) + (r.note ? '<div class="texto">' + esc(r.note) + "</div>" : "") +
-              "</div><div>" + acciones + "</div></li>";
-          }).join("") : "<li>No hay riegos programados.</li>";
-        });
-      }).catch(function () {
-        riegos.textContent = "No se pudieron cargar los riegos.";
       });
     fetch(API + "/parcels/" + encodeURIComponent(id) + "/log", { headers: cab() }).then(function (r) {
       if (r.status === 401) throw new Error("Entra con tu usuario para ver el diario.");
@@ -124,18 +96,6 @@
   lista.addEventListener("click", function (ev) {
     var b = ev.target.closest(".borrar"); if (!b) return;
     fetch(API + "/parcels/" + encodeURIComponent(id) + "/log/" + b.dataset.id, { method: "DELETE", headers: cab() })
-      .then(error).then(cargar).catch(function (e) { aviso(e.message); });
-  });
-  plan.addEventListener("submit", function (ev) {
-    ev.preventDefault();
-    var cuerpo = { start: new Date(plan.inicio.value).toISOString(), mm: plan.mm.valueAsNumber, note: plan.nota.value };
-    fetch(API + parcela + "/irrigations", { method: "POST", headers: cab({ "Content-Type": "application/json" }), body: JSON.stringify(cuerpo) })
-      .then(error).then(function () { plan.reset(); cargar(); }).catch(function (e) { aviso(e.message); });
-  });
-  riegos.addEventListener("click", function (ev) {
-    var b = ev.target.closest("button[data-riego]"); if (!b) return;
-    var hecho = b.dataset.accion === "hecho", url = API + "/irrigations/" + b.dataset.riego;
-    fetch(hecho ? url + "/done" : url, { method: hecho ? "POST" : "DELETE", headers: cab() })
       .then(error).then(cargar).catch(function (e) { aviso(e.message); });
   });
   cargar();
