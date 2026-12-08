@@ -42,10 +42,12 @@ internal fun FarmOrganization(
     }
 
     PanelHeading("Organización")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FieldFilter(!foldersTab, { foldersTab = false }, label = { Text("Explotaciones") })
-        FieldFilter(foldersTab, { foldersTab = true }, label = { Text("Mis carpetas") })
-    }
+    SettingsDestination("Explotaciones", "Consulta las parcelas y grupos de tu equipo.",
+        R.drawable.nav_organization, selected = !foldersTab) { foldersTab = false }
+    SettingsDestination("Mis carpetas", "Ordena tus parcelas sin cambiar cómo las ve el equipo.",
+        R.drawable.nav_folder, selected = foldersTab) { foldersTab = true }
+    HorizontalDivider(color = FieldLine)
+    PanelHeading(if (foldersTab) "Mis carpetas" else "Explotaciones")
     val result = organizationData(api, online, if (foldersTab) "/folders" else "/organization", refresh)
     if (!online) {
         Text("Conéctate para consultar la organización.", color = InkMuted)

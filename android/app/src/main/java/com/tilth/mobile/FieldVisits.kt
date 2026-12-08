@@ -367,6 +367,7 @@ private fun VisitSketch(row: JSONObject) {
         color = InkMuted, style = MaterialTheme.typography.bodyMedium)
     if (points.isEmpty()) return
     Surface(color = LeafTint, shape = FieldShape) {
+        val forestColor = Forest
         Canvas(Modifier.fillMaxWidth().height(145.dp).padding(14.dp)) {
             val lowLat = points.minOf { it.first }
             val lowLon = points.minOf { it.second }
@@ -384,8 +385,8 @@ private fun VisitSketch(row: JSONObject) {
                     if (index == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
                 }
                 path.close()
-                drawPath(path, Forest.copy(alpha = .14f))
-                drawPath(path, Forest, style = Stroke(width = 2.dp.toPx()))
+                drawPath(path, forestColor.copy(alpha = .14f))
+                drawPath(path, forestColor, style = Stroke(width = 2.dp.toPx()))
             }
             if (point != null) drawCircle(FieldClay, 6.dp.toPx(), if (points.size == 1) this.center else project(point))
         }

@@ -59,7 +59,8 @@ internal fun GoogleAccessButton(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    onError("No se pudo abrir la cuenta de Google. Puedes entrar con tu usuario de Tilth.")
+                    onError(if (register) "No se pudo abrir el selector de Google. Vuelve a intentarlo."
+                        else "No se pudo abrir el selector de Google. Puedes entrar con tu usuario de Tilth.")
                 } finally {
                     choosing = false
                 }
@@ -70,8 +71,30 @@ internal fun GoogleAccessButton(
         colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F)),
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
     ) {
-        Icon(painterResource(R.drawable.google_mark), null, Modifier.size(20.dp), tint = Color.Unspecified)
+        GoogleMark()
         Spacer(Modifier.width(10.dp))
         Text(if (register) "Registrarse con Google" else "Continuar con Google")
     }
+}
+
+@Composable
+internal fun GoogleRegistrationPending() {
+    OutlinedButton(
+        onClick = {}, enabled = false, shape = TilthShape,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = ButtonDefaults.outlinedButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+    ) {
+        GoogleMark()
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text("Registrarse con Google")
+            Text("Pronto", style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun GoogleMark() {
+    Icon(painterResource(R.drawable.google_mark), null, Modifier.size(20.dp), tint = Color.Unspecified)
 }

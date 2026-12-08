@@ -7,7 +7,12 @@ const q = new URLSearchParams(location.search);
 const ID = q.get("parcel");
 const API = "/api";
 if (q.get("demo") === "1") $(".atribucion").textContent = "Maqueta de demostración · datos simulados";
-const REDUCIDO = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const LIGERO = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) ||
+  (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4);
+const REDUCIDO = LIGERO || q.get("reduced") === "1" ||
+  (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+if (q.get("dark") === "1") document.documentElement.setAttribute("data-dark", "");
+if (REDUCIDO) document.documentElement.setAttribute("data-reduced", "");
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const num = (v, d = 1) => (+v).toLocaleString("es-ES", { maximumFractionDigits: d });
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -43,11 +48,14 @@ let luzSol, luzCielo, luzAmb, luzRelleno;
   progreso(0.04, "Leyendo la parcela…");
   const lento = setTimeout(() => { $("#carga-s").textContent = "La primera vez tarda un poco: se descargan la foto aérea y el relieve del IGN. Después queda guardado."; }, 3500);
   try {
-    const mov = true;
+    if (!document.createElement("canvas").getContext("webgl2")) {
+      clearTimeout(lento);
+      return sinGemelo("El visor 3D no está disponible", "Pulsa Mapa 2D para consultar la parcela.");
+    }
     const id = encodeURIComponent(ID);
     const [dash, sens, esc, foto, rg, tm] = await Promise.all([
       api("/dashboard"), api("/parcels/" + id + "/sensors"), api("/parcels/" + id + "/gemelo" + (q.get("sens") ? "?sens=" + encodeURIComponent(q.get("sens")) : "")),
-      pedir("/parcels/" + id + "/gemelo/ortofoto?ancho=" + (mov ? 2048 : 4096)).then((r) => r.blob()),
+      pedir("/parcels/" + id + "/gemelo/ortofoto?ancho=" + (LIGERO ? 1024 : 2048)).then((r) => r.blob()),
       api("/parcels/" + id + "/irrigation").catch(() => null), api("/parcels/" + id + "/weather?days=1").catch(() => null),
     ]);
     clearTimeout(lento);
@@ -354,16 +362,16 @@ async function montar(ortofoto) {
   S.H = esc.mitad_m; S.N = esc.malla; S.poly = esc.poligono; S.h = decodificarAlturas(esc.alturas, S.N);
   S.R = Math.max(30, ...S.poly.map(([x, z]) => Math.hypot(x, z)));
   S.hRef = S.h[(S.N / 2) * (S.N + 1) + S.N / 2]; S.dist = Math.max(220, S.R * 2.6 + S.H * 0.5);
-  renderer = new T.WebGLRenderer({ canvas: lienzo, antialias: true, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.setClearColor(0x000000, 0);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer = new T.WebGLRenderer({ canvas: lienzo, antialias: !LIGERO, alpha: true, powerPreference: LIGERO ? "low-power" : "high-performance" });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, LIGERO ? 1 : 1.5)); renderer.setClearColor(0x000000, 0);
+  renderer.shadowMap.enabled = !LIGERO; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping;
   scene = new T.Scene(); cam = new T.PerspectiveCamera(38, 1, 3, S.H * 12);
   luzSol = new T.DirectionalLight("#ffffff", 3); luzSol.castShadow = true; luzSol.shadow.mapSize.set(1024, 1024);
   const sh = luzSol.shadow.camera, ext = S.R * 1.5 + 40; sh.left = -ext; sh.right = ext; sh.top = ext; sh.bottom = -ext; sh.near = 10; sh.far = S.H * 6; luzSol.shadow.bias = -0.0005; luzSol.shadow.normalBias = 0.6;
   luzCielo = new T.HemisphereLight("#cfe3f0", "#4a3a2a", 1); luzAmb = new T.AmbientLight("#ffffff", 0.15);
   scene.add(luzSol, luzSol.target, luzCielo, luzAmb);
 
-  const TS = Math.min(2048, renderer.capabilities.maxTextureSize);
+  const TS = Math.min(LIGERO ? 1024 : 2048, renderer.capabilities.maxTextureSize);
   lienzoTex = Object.assign(document.createElement("canvas"), { width: TS, height: TS });
   fotoBase = ortofoto; construirIsla(); textoCapas(ortofoto); URL.revokeObjectURL(ortofoto.src);
   luzSol.target.position.set(0, alturaEn(0, 0), 0);
@@ -387,7 +395,9 @@ async function montar(ortofoto) {
   });
   $("#mandos").addEventListener("pointerdown", cancelarAcercamiento);
   vistaInicial(false, false, true);
-  addEventListener("resize", ajustar); new ResizeObserver(ajustar).observe($("#app")); ajustar();
+  addEventListener("resize", ajustar);
+  if (typeof ResizeObserver === "function") new ResizeObserver(ajustar).observe($("#app"));
+  ajustar();
   // Se ve la maqueta entera un momento (para situarse) y se acerca sola a la finca
   if (REDUCIDO) vistaInicial(false);
   else acercamientoInicial = setTimeout(() => vistaInicial(true), 450);

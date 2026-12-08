@@ -51,6 +51,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMapOptions
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: JSONArray? = null,
     saveOutline: ((JSONArray, Double) -> Unit)? = null, sensorName: String? = null,
@@ -254,7 +255,7 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
                                     else -> "${vertices.size} esquinas · Superficie aproximada"
                                 }, color = if (crossed) MaterialTheme.colorScheme.error else InkMuted,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 TextButton(enabled = vertices.isNotEmpty(), onClick = {
                                     vertices.removeAt(vertices.lastIndex)
                                     moving = -1

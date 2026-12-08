@@ -1,7 +1,5 @@
 package com.tilth.mobile
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -9,14 +7,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.ZonedDateTime
-import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -89,43 +83,32 @@ internal fun ForecastCard(api: TilthApi?, parcel: JSONObject, offline: Boolean) 
 
 @Composable
 internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean, admin: Boolean, enabled: Boolean,
-    submit: Submit, generated: String, openResponse: (Int) -> Unit) {
+    submit: Submit, generated: String, openAgenda: () -> Unit, openResponse: (Int) -> Unit) {
     val id = parcel.optInt("id")
     var version by remember(id) { mutableIntStateOf(0) }
     var mode by remember(id) { mutableStateOf("nota") }
     var note by remember(id) { mutableStateOf("") }
     var amount by remember(id) { mutableStateOf("") }
     var wateredArea by remember(id) { mutableStateOf("") }
-    var start by remember(id) { mutableStateOf<ZonedDateTime?>(null) }
     var confirm by remember(id) { mutableStateOf<(() -> Unit)?>(null) }
     val remoteEntries = rememberParcelList(api, "/parcels/$id/log", enabled, version)
-    val remotePlans = rememberParcelList(api, "/parcels/$id/irrigations", enabled, version)
     val entries = if (api == null) parcel.objects("demo_journal") else remoteEntries
-    val plans = if (api == null) parcel.objects("demo_plans") else remotePlans
-    var clock by remember { mutableStateOf(fieldClock(api, generated)) }
     val accessCheck = remember(id, mode) { fieldClock(api, generated) }
     val areaEnabled = if (mode == "riego" && canWrite) {
         rememberWateringLog(api, parcel, !enabled, accessCheck.minusSeconds(60), accessCheck.plusMillis(1), version).supportsArea
     } else false
-    LaunchedEffect(api, plans) {
-        if (api == null || plans.orEmpty().none { it.string("status") == "pendiente" }) return@LaunchedEffect
-        while (true) {
-            clock = Instant.now()
-            delay(15_000)
-        }
-    }
     val mm = amount.replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)
     val area = wateredArea.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
     val totalArea = parcel.optDouble("area_ha").takeIf { it.isFinite() && it > 0 }
-    val context = LocalContext.current
     if (confirm != null) AlertDialog(
         onDismissRequest = { confirm = null }, title = { Text("Confirmar acción") },
         confirmButton = { TextButton(onClick = { confirm?.invoke(); confirm = null }) { Text("Confirmar") } },
         dismissButton = { TextButton(onClick = { confirm = null }) { Text("Volver") } },
     )
-    PanelHeading("Diario y riegos")
+    PanelHeading("Diario de la parcela")
+    FieldAction(onClick = openAgenda) { Text("Abrir agenda de riegos") }
     if (canWrite) {
-        val modes = mapOf("nota" to "Nota", "riego" to "Riego", "programar" to "Programar")
+        val modes = mapOf("nota" to "Nota", "riego" to "Riego realizado")
         HistoryChoice(modes.getValue(mode), modes.toList()) { mode = it }
         OutlinedTextField(note, { note = it.take(200) }, modifier = Modifier.fillMaxWidth(),
             label = { Text("Nota") }, enabled = enabled)
@@ -140,54 +123,18 @@ internal fun ParcelJournal(api: TilthApi?, parcel: JSONObject, canWrite: Boolean
                 else -> "Indícala para estimar el volumen"
             }) },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
-        if (mode == "programar") FieldAction(enabled = enabled, onClick = {
-            val current = start ?: clock.atZone(java.time.ZoneId.systemDefault()).plusHours(1)
-            DatePickerDialog(context, { _, year, month, day ->
-                TimePickerDialog(context, { _, hour, minute ->
-                    start = LocalDate.of(year, month + 1, day).atTime(hour, minute).atZone(current.zone)
-                }, current.hour, current.minute, true).show()
-            }, current.year, current.monthValue - 1, current.dayOfMonth).show()
-        }) { Text(start?.let { localTime(it.toInstant().toString()) } ?: "Elegir fecha y hora") }
-        val valid = when (mode) {
-            "nota" -> note.isNotBlank()
-            "riego" -> mm != null && mm > 0 && mm <= 500 &&
+        val valid = if (mode == "nota") note.isNotBlank()
+            else mm != null && mm > 0 && mm <= 500 &&
                 (wateredArea.isBlank() || areaEnabled && area != null && (totalArea == null || area <= totalArea))
-            else -> start?.toInstant()?.isAfter(clock) == true && mm != null && mm > 0 && mm <= 100
-        }
-        BigButton(if (mode == "programar") "Programar riego" else "Guardar en el diario", enabled && valid) {
-            val path = if (mode == "programar") "irrigations" else "log"
-            val body = if (mode == "programar") JSONObject().put("start", start?.toInstant().toString()).put("note", note.trim())
-                else JSONObject().put("kind", mode).put("text", note.trim())
-            if (mode != "nota") body.put("mm", mm)
-            if (mode == "riego" && area != null) body.put("watered_area_ha", area)
-            submit("/parcels/$id/$path", "POST", body) {
-                note = ""; amount = ""; wateredArea = ""; start = null; version++
+        BigButton("Guardar en el diario", enabled && valid) {
+            val body = JSONObject().put("kind", mode).put("text", note.trim())
+            if (mode == "riego") {
+                body.put("mm", mm)
+                if (area != null) body.put("watered_area_ha", area)
             }
-        }
-    }
-    Text("Riegos programados", style = MaterialTheme.typography.titleLarge)
-    if (plans.isNullOrEmpty()) Text("No hay riegos programados disponibles.", color = InkMuted)
-    for (plan in plans.orEmpty()) {
-        val irrigationId = plan.optInt("id")
-        val pending = plan.string("status") == "pendiente"
-        val due = pending && (plan.optBoolean("due") ||
-            runCatching { Instant.parse(plan.string("start")) <= clock }.getOrDefault(false))
-        val status = when {
-            due -> "Ya toca"
-            pending -> "Pendiente"
-            plan.string("status") == "hecho" -> "Hecho"
-            else -> "Cancelado"
-        }
-        HorizontalDivider(color = FieldLine)
-        Text("$status · ${displayNumber(plan.optDouble("mm"))} mm · ${localTime(plan.string("start"))}")
-        if (plan.string("note").isNotBlank()) Text(plan.string("note"), color = InkMuted)
-        if (enabled && canWrite && pending) Row {
-            if (due) TextButton(onClick = { confirm = {
-                submit("/irrigations/$irrigationId/done", "POST", JSONObject()) { version++ }
-            } }) { Text("Marcar hecho") }
-            TextButton(onClick = { confirm = {
-                submit("/irrigations/$irrigationId", "DELETE", null) { version++ }
-            } }) { Text("Cancelar riego") }
+            submit("/parcels/$id/log", "POST", body) {
+                note = ""; amount = ""; wateredArea = ""; version++
+            }
         }
     }
     Text("Últimas entradas", style = MaterialTheme.typography.titleLarge)

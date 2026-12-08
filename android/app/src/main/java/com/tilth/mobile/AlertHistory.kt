@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -190,7 +191,9 @@ internal fun AlertsSection(
                 val parcel = parcels[alert.optInt("parcel_id")] ?: continue
                 val id = alert.optInt("id")
                 val canChart = alertKind(alert) in setOf("LOW", "HIGH") &&
-                    alert.optDouble("value").isFinite() && alert.string("sensor_id").isNotBlank() &&
+                    alert.optDouble("value").isFinite() && parcel.objects("sensors").any {
+                        it.string("id") == alert.string("sensor_id")
+                    } &&
                     runCatching { Instant.parse(alert.string("timestamp")) }.isSuccess
                 key(id) {
                     if (leaving[id] != null) LaunchedEffect(id) {
@@ -254,20 +257,22 @@ private fun orderAlerts(rows: List<JSONObject>, order: AlertOrder, parcels: Map<
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoticeCard(
     alert: JSONObject, parcel: JSONObject, active: Boolean, canMarkSeen: Boolean, enabled: Boolean,
     open: () -> Unit, openChart: (() -> Unit)?, openVisit: () -> Unit, mark: () -> Unit,
 ) {
     val priority = alertPriority(alert)
+    val dark = MaterialTheme.colorScheme.background.luminance() < .5f
     val color = when (priority) {
-        2 -> Color(0xFF963D29)
-        1 -> Color(0xFF625390)
+        2 -> if (dark) Color(0xFFFFAB92) else Color(0xFF963D29)
+        1 -> if (dark) Color(0xFFCEC1FF) else Color(0xFF625390)
         else -> Forest
     }
     val tint = when (priority) {
-        2 -> Color(0xFFF9E5DC)
-        1 -> Color(0xFFEDE7F7)
+        2 -> if (dark) Color(0xFF402C2D) else Color(0xFFF9E5DC)
+        1 -> if (dark) Color(0xFF332D48) else Color(0xFFEDE7F7)
         else -> LeafTint
     }
     val acknowledged = alert.optBoolean("acknowledged")
@@ -282,7 +287,7 @@ private fun NoticeCard(
         else -> "Registrada"
     }
     Surface(
-        color = FieldPaper, contentColor = Forest,
+        color = FieldPaper, contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, if (active && !acknowledged) color.copy(alpha = .37f) else FieldLine),
         shape = FieldShape, modifier = Modifier.fillMaxWidth(),
     ) {
@@ -291,7 +296,7 @@ private fun NoticeCard(
                 Modifier.fillMaxWidth().background(header).padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(color = badge, contentColor = Color.White, shape = FieldRounded) {
+                Surface(color = badge, contentColor = if (dark) Night else Color.White, shape = FieldRounded) {
                     AnimatedContent(acknowledged, modifier = Modifier.size(36.dp),
                         transitionSpec = { screenMotion(1, vertical = true) }, label = "Confirmación de aviso") { seen ->
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -320,12 +325,13 @@ private fun NoticeCard(
                 val timestamp = alert.string("timestamp")
                 Text(listOfNotNull(state, timestamp.ifBlank { null }?.let(::localTime)).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium, color = InkMuted)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = open) { Text("Ver parcela") }
                     if (canMarkSeen) FieldAction(onClick = mark, enabled = enabled) { Text("Marcar vista") }
                 }
-                if (openChart != null) FieldAction(onClick = openChart) { Text("Ver evolución") }
+                if (openChart != null) FieldAction(onClick = openChart) { Text("Ver gráfica del sensor") }
                 FieldAction(onClick = openVisit) { Text("Revisar en campo") }
             }
         }

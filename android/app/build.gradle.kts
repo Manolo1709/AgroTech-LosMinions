@@ -13,8 +13,8 @@ android {
         applicationId = "com.tilth.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 26
-        versionName = "0.19.0"
+        versionCode = 30
+        versionName = "1.1"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

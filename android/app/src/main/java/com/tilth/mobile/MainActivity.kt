@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private lateinit var store: LocalData
     private var login by mutableStateOf<Login?>(null)
+    private var themePreference by mutableStateOf<Boolean?>(null)
     private var dashboard by mutableStateOf<JSONObject?>(null)
     private var demo by mutableStateOf<JSONObject?>(null)
     private var offline by mutableStateOf(false)
@@ -77,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 .takeIf { it.remainingSeconds() > 0 }
         }
         store = LocalData(this)
+        themePreference = store.darkTheme
         login = store.login()
         if (login != null) dashboard = store.snapshot()
         offline = dashboard != null
@@ -87,13 +90,18 @@ class MainActivity : ComponentActivity() {
                 val session = login
                 val sample = demo
                 val fieldOpen = session != null || sample != null
+                val dark = themePreference ?: isSystemInDarkTheme()
+                val changeTheme = {
+                    themePreference = !dark
+                    store.darkTheme = !dark
+                }
                 if (fieldOpen) SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView).apply {
-                        isAppearanceLightStatusBars = true
-                        isAppearanceLightNavigationBars = true
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
                     }
                 }
-                Surface(Modifier.fillMaxSize(), color = if (fieldOpen) FieldBackground else Night) {
+                Surface(Modifier.fillMaxSize(), color = if (fieldOpen) appBackground(dark) else Night) {
                     when {
                         session != null -> key(session.token) {
                             DashboardScreen(
@@ -115,6 +123,7 @@ class MainActivity : ComponentActivity() {
                                 consumeNotification = { notificationParcel = null },
                                 visits = remember(session) { store.visitBook(session) },
                                 places = remember(session) { store.parcelPlaces(session) },
+                                dark = dark, changeTheme = changeTheme, changePassword = ::updatePassword,
                             )
                         }
                         sample != null -> key("demo") {
@@ -137,12 +146,13 @@ class MainActivity : ComponentActivity() {
                                 consumeNotification = { notificationParcel = null },
                                 visits = remember { VisitBook() },
                                 places = remember { ParcelPlaces() },
+                                dark = dark, changeTheme = changeTheme,
                                 testNotification = ::postDemoNotice,
                             )
                         }
                         else -> LoginScreen(
                             store.server, busy, message, loginCooldown, ::signIn, ::signInGoogle,
-                            if (BuildConfig.DEBUG) ::openDemo else null,
+                            if (BuildConfig.DEBUG) ::openDemo else null, dark, changeTheme,
                         )
                     }
                 }
@@ -296,7 +306,7 @@ class MainActivity : ComponentActivity() {
             if (login != session) return
             if (error.status == 401 || error.status == 403) {
                 clearSession()
-                message = "Vuelve a iniciar sesión."
+                message = "Tu sesión ya no está activa. Vuelve a entrar."
             } else offline = true
         } catch (_: IOException) {
             if (login == session) offline = true
@@ -410,6 +420,14 @@ class MainActivity : ComponentActivity() {
         val response = TilthApi(session.server, session.token).request("/parcels", "POST", body) as JSONObject
         refresh(session)
         if (login == session) done(response.getInt("id"))
+    }
+
+    private fun updatePassword(current: String, replacement: String) = launchAction {
+        val session = login ?: return@launchAction
+        val body = JSONObject().put("current_password", current).put("new_password", replacement)
+        TilthApi(session.server, session.token).request("/me/password", "POST", body)
+        if (login == session) clearSession()
+        if (login == null) message = "Contraseña guardada. Vuelve a iniciar sesión."
     }
 
     private fun submit(path: String, method: String, body: JSONObject?, then: () -> Unit) = launchAction {

@@ -114,6 +114,8 @@ class TilthApi(server: String, private val token: String = "") {
         transfer("/alerts/$alertId/reviews/$key/photo", "GET") { it.readLimited(120_000) }
     }
 
+    internal fun accountPreferenceKey(username: String): String = "$address/$username"
+
     internal fun twinResource(path: String, method: String = "GET", data: JSONObject? = null): ByteArray =
         transfer(path, method, data?.toString()?.toByteArray(Charsets.UTF_8), "application/json",
             readTimeoutMillis = 60_000) { it.readLimited(8 * 1024 * 1024) }
@@ -186,6 +188,14 @@ private fun java.io.InputStream.readLimited(limit: Int): ByteArray {
 
 class LocalData(context: Context) {
     private val prefs = context.getSharedPreferences("tilth", Context.MODE_PRIVATE)
+    var darkTheme: Boolean?
+        get() = if (prefs.contains("dark_theme")) prefs.getBoolean("dark_theme", false) else null
+        set(value) {
+            val edit = prefs.edit()
+            if (value == null) edit.remove("dark_theme") else edit.putBoolean("dark_theme", value)
+            edit.apply()
+        }
+
     private val alias = "tilth-cache-v1"
     private val key: SecretKey
         get() {

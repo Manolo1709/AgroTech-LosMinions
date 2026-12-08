@@ -43,6 +43,7 @@ private fun AgendaRecord.date(zone: ZoneId, actual: Boolean = false): LocalDate?
     else fieldInstant(item.string(if (actual && item.string("status") == "hecho") "done_at" else "start"))
         ?.atZone(zone)?.toLocalDate()
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FieldAgenda(
     api: TilthApi?, parcels: List<JSONObject>, offline: Boolean, busy: Boolean, canWrite: Boolean,
@@ -61,6 +62,7 @@ internal fun FieldAgenda(
     var remote by remember(api) { mutableStateOf<AgendaData?>(null) }
     var editing by remember { mutableStateOf<AgendaRecord?>(null) }
     var confirm by remember { mutableStateOf<AgendaRecord?>(null) }
+    var cancelling by remember { mutableStateOf(false) }
     val names = parcels.associate { it.optInt("id") to it.string("name") }
     val ids = names.keys
     val writable = parcels.filter { it.allowsParcelAction("write", canWrite) }.map { it.optInt("id") }.toSet()
@@ -144,7 +146,7 @@ internal fun FieldAgenda(
     val context = LocalContext.current
     PanelHeading("Agenda de campo")
     HistoryChoice(names[filter] ?: "Todas las parcelas", listOf(0 to "Todas las parcelas") + names.toList()) { filter = it }
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         for (option in listOf("Calendario", "Tratamientos")) {
             FieldFilter(view == option, { view = option }, label = { Text(option) })
         }
@@ -233,14 +235,16 @@ internal fun FieldAgenda(
             Text("Pendientes de días anteriores", style = MaterialTheme.typography.titleLarge)
             for (record in pending) AgendaCard(record, names.getValue(record.parcelId), now, editable(record.parcelId),
                 { openParcel(record.parcelId) }, { editing = record },
-                { if (record.treatment) markApplied(record) else confirm = record })
+                { if (record.treatment) markApplied(record) else { cancelling = false; confirm = record } },
+                cancel = { cancelling = true; confirm = record })
         }
         Text(if (day == today) "Hoy" else day.agendaLabel(), style = MaterialTheme.typography.titleLarge)
         if (daily.isEmpty() && data != null && !data.failed && !offline) Text("No hay tareas para este día.", color = InkMuted)
         for (record in daily) AgendaCard(record, names.getValue(record.parcelId), now, editable(record.parcelId),
             { openParcel(record.parcelId) }, { editing = record },
-            { if (record.treatment) markApplied(record) else confirm = record },
-            applied = record.treatment && record.date(zone, true) == day)
+            { if (record.treatment) markApplied(record) else { cancelling = false; confirm = record } },
+            applied = record.treatment && record.date(zone, true) == day,
+            cancel = { cancelling = true; confirm = record })
     } else {
         val treatments = records.filter(AgendaRecord::treatment).sortedWith(compareBy({ it.date(zone) == null }, { it.date(zone) }))
         if (treatments.isEmpty() && data != null && !offline && !data.failed && !data.treatmentsUnavailable)
@@ -253,21 +257,24 @@ internal fun FieldAgenda(
             { editing = null }, { editing = null; version++ })
     }
     confirm?.let { record ->
-        AlertDialog(onDismissRequest = { confirm = null }, title = { Text("¿Marcar el riego como hecho?") },
+        AlertDialog(onDismissRequest = { confirm = null },
+            title = { Text(if (cancelling) "¿Cancelar el riego programado?" else "¿Marcar el riego como hecho?") },
+            text = { ErrorText(message) },
             confirmButton = { TextButton(enabled = editable(record.parcelId), onClick = {
-                submit("/irrigations/${record.item.optInt("id")}/done", "POST", JSONObject()) {
-                    confirm = null
-                    version++
-                }
+                val path = "/irrigations/" + record.item.optInt("id")
+                val saved: () -> Unit = { confirm = null; version++ }
+                if (cancelling) submit(path, "DELETE", null, saved)
+                else submit("$path/done", "POST", JSONObject(), saved)
             }) { Text("Confirmar") } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Volver") } })
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AgendaCard(
     record: AgendaRecord, name: String, now: Instant, editable: Boolean, open: () -> Unit,
-    edit: () -> Unit, done: () -> Unit, applied: Boolean = false,
+    edit: () -> Unit, done: () -> Unit, applied: Boolean = false, cancel: (() -> Unit)? = null,
 ) {
     val item = record.item
     val pending = item.string("status") == "pendiente"
@@ -294,12 +301,14 @@ private fun AgendaCard(
                 Text("${localTime(date)} · ${displayNumber(mm)} mm")
             }
             if (item.string("note").isNotBlank()) Text(item.string("note"), color = InkMuted)
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 TextButton(onClick = open) { Text("Ver parcela") }
                 if (editable && (record.treatment || pending)) TextButton(onClick = edit) {
                     Text(if (record.treatment) "Actualizar" else "Reprogramar")
                 }
             }
+            if (editable && !record.treatment && pending && cancel != null)
+                TextButton(onClick = cancel) { Text("Cancelar riego") }
             if (editable && (due || record.treatment && !applied && item.string("next_on").isNotBlank()))
                 FieldAction(onClick = done) { Text(if (record.treatment) "Marcar aplicado" else "Marcar hecho") }
         }

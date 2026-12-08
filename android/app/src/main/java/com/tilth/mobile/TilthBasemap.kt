@@ -9,7 +9,8 @@ import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
@@ -70,9 +71,10 @@ internal fun basemapStyle(provider: Basemap?, showSigpac: Boolean = false): Styl
     return Style.Builder().fromJson("""{"version":8,$glyphs"sources":$sources,"layers":[$ground$base$boundaries$names]}""")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BasemapPicker(current: Basemap, choose: (Basemap) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         for (provider in Basemap.entries) {
             FieldFilter(selected = provider == current, onClick = { choose(provider) },
                 label = { Text(provider.label) }, modifier = Modifier.heightIn(min = 46.dp))

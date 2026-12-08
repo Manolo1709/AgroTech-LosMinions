@@ -26,7 +26,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
-internal val LeafTint = Color(0xFFE6EDD6)
 internal val FieldRounded = RoundedCornerShape(percent = 50)
 internal val FieldClay = Color(0xFFA7462C)
 
@@ -101,7 +100,7 @@ internal fun FieldSummary(
         Triple(1, "Bien", Color(0xFFC1E3A3)), Triple(0, "Sin lecturas", Color(0xFFCED8DB)))
     val arrival = rememberReveal()
     val motionEnabled = ValueAnimator.areAnimatorsEnabled()
-    Surface(shape = FieldShape, color = Forest, contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = FieldShape, color = Forest, contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.fillMaxWidth()) {
         Box {
             Image(painterResource(R.drawable.tilth_olive_terraces), null,
                 modifier = Modifier.matchParentSize().graphicsLayer {
@@ -153,6 +152,32 @@ internal fun FieldSummary(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsDestination(
+    title: String, detail: String, icon: Int, selected: Boolean = false, enabled: Boolean = true,
+    open: () -> Unit,
+) {
+    Surface(onClick = open, enabled = enabled, shape = FieldShape,
+        border = BorderStroke(1.dp, if (selected) Forest else FieldLine),
+        color = if (selected) LeafTint else FieldPaper,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(shape = FieldRounded, color = if (selected) FieldPaper else LeafTint, contentColor = Forest) {
+                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(icon), null, Modifier.size(22.dp))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(detail, style = MaterialTheme.typography.bodyMedium, color = InkMuted)
+            }
+            Icon(painterResource(R.drawable.nav_chevron), null, Modifier.size(18.dp), tint = Forest)
         }
     }
 }
