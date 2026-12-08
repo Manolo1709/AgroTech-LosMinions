@@ -8,6 +8,11 @@
 
 :root:has(.campo) { background: #f7f5ed; color-scheme: light; }
 :root:has(.campo) body { background: #f7f5ed; color: #222a1f; }
+/* El modo de color de Reflex escribe "color-scheme: dark" en <html> aunque el tema de Tilth sea claro.
+   Si la página y los paneles (iframes) no tienen el mismo color-scheme, el navegador pinta los iframes con
+   un fondo blanco opaco y se ven como un cuadro: lo fijamos según el tema de Tilth. */
+html[data-tilth-tema="claro"], html[data-tilth-tema="claro"] :is(.radix-themes, .campo, .campo iframe) { color-scheme: light !important; }
+html[data-tilth-tema="oscuro"], html[data-tilth-tema="oscuro"] :is(.radix-themes, .campo, .campo iframe) { color-scheme: dark !important; }
 
 .campo {
   /* Paleta (Android) */
