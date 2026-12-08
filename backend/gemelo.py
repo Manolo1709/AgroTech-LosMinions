@@ -432,4 +432,3 @@ def escena(contorno_latlon: list[list[float]], cultivo: str = "", sensores: Opti
         "marco_m": marco,
         "sensores": {k: zona.posicion(la, lo) for k, (la, lo) in (sensores or {}).items()},
     }
-

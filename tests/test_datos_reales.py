@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from sqlmodel import Session, select
 
 from backend import datos_reales
-from backend.models import Parcel, Sensor, SensorData
+from backend.models import Holding, Parcel, Sensor, SensorData
 
 AHORA = datetime(2026, 11, 30, 12, 30, tzinfo=timezone.utc)
 
@@ -30,6 +30,41 @@ def test_crea_parcelas_y_sensores_una_sola_vez(engine):
         assert "datos reales" in s.get(Parcel, 101).name
         assert "estimados" in s.get(Sensor, "r101s").description
         assert s.get(Parcel, 104).indoor_cover is True
+
+
+def test_datos_de_ejemplo_respetan_ids_de_fincas_existentes(engine):
+    with Session(engine) as session:
+        holding_id = session.get(Parcel, 1).holding_id
+        session.add(Parcel(id=101, holding_id=holding_id, name="Finca de produccion"))
+        session.add(Sensor(id="r102s", parcel_id=1, type="humedad_suelo", unit="%"))
+        session.commit()
+        datos_reales.crear(session)
+        assert not datos_reales.estado(session)["parcelas"][0]["existe"]
+        datos_reales.actualizar(session, falso, AHORA)
+        assert not session.exec(select(SensorData).where(SensorData.sensor_id == "r102s")).all()
+        assert datos_reales.borrar(session) == len(datos_reales.PARCELAS) - 1
+        assert session.get(Parcel, 101).name == "Finca de produccion"
+        assert session.get(Sensor, "r102s").parcel_id == 1
+
+
+def test_datos_de_ejemplo_respetan_la_explotacion(engine):
+    with Session(engine) as session:
+        datos_reales.crear(session)
+        parcela = session.get(Parcel, 101)
+        parcela.name = "Ejemplo renombrado"
+        otra_explotacion = Holding(name="Otra explotacion")
+        session.add(otra_explotacion)
+        session.commit()
+        assert datos_reales.estado(session)["parcelas"][0]["existe"]
+
+        parcela.holding_id = otra_explotacion.id
+        session.add(parcela)
+        session.commit()
+        assert not datos_reales.estado(session)["parcelas"][0]["existe"]
+        datos_reales.actualizar(session, falso, AHORA)
+        assert not session.exec(select(SensorData).where(SensorData.sensor_id == "r101t")).all()
+        assert datos_reales.borrar(session) == len(datos_reales.PARCELAS) - 1
+        assert session.get(Parcel, 101) is not None
 
 
 def test_actualizar_guarda_horas_pasadas_sin_repetir(engine):

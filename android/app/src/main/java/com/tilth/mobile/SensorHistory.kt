@@ -4,6 +4,8 @@ package com.tilth.mobile
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +23,7 @@ import kotlin.math.sin
 
 private enum class Period(val title: String, val hours: Long, val interval: String) {
     Day("24 h", 24, "hour"),
+    TwoDays("48 h", 48, "hour"),
     Week("7 días", 168, "day"),
     Month("30 días", 720, "day"),
 }
@@ -34,8 +37,8 @@ internal fun SensorHistory(api: TilthApi?, sensor: JSONObject, offline: Boolean)
     var error by remember(sensor.string("id"), period) { mutableStateOf(false) }
     PanelHeading(sensorLabel(sensor.string("type")))
     Text("Histórico · ${sensor.string("id")}", color = InkMuted)
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        for (option in Period.entries) FilterChip(selected = period == option, onClick = { period = option },
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        for (option in Period.entries) FieldFilter(selected = period == option, onClick = { period = option },
             label = { Text(option.title) }, modifier = Modifier.heightIn(min = 48.dp))
     }
 
@@ -57,9 +60,9 @@ internal fun SensorHistory(api: TilthApi?, sensor: JSONObject, offline: Boolean)
     val demoValue = sensor.optJSONObject("last")?.optDouble("value")?.takeIf { it.isFinite() }
     val sample = remember(period, demoEnd, demoValue) {
         if (api == null && demoEnd != null && demoValue != null) {
-            val count = if (period == Period.Day) 24 else (period.hours / 24).toInt()
+            val count = if (period.interval == "hour") period.hours.toInt() else (period.hours / 24).toInt()
             List(count) { i ->
-                val step = if (period == Period.Day) 3600 else 86400
+                val step = if (period.interval == "hour") 3600 else 86400
                 val variation = if (i == count - 1) 0.0 else sin(i * .65) * (abs(demoValue) * .10 + 1)
                 Bucket(demoEnd - (count - 1L - i) * step, (demoValue + variation).coerceAtLeast(0.0))
             }
@@ -85,18 +88,29 @@ internal fun SensorHistory(api: TilthApi?, sensor: JSONObject, offline: Boolean)
         val unit = sensor.string("unit")
         val min = result?.optDouble("min")?.takeIf { it.isFinite() } ?: points.minOf { it.mean }
         val max = result?.optDouble("max")?.takeIf { it.isFinite() } ?: points.maxOf { it.mean }
+        val average = result?.optDouble("avg")?.takeIf { it.isFinite() } ?: points.map { it.mean }.average()
+        val count = result?.optInt("count") ?: points.size
+        for (pair in listOf(
+            listOf("Mínimo" to "${displayNumber(min)} $unit", "Media" to "${displayNumber(average)} $unit"),
+            listOf("Máximo" to "${displayNumber(max)} $unit", "Lecturas" to count.toString()),
+        )) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, value) in pair) Surface(Modifier.weight(1f), color = FieldPaper, shape = FieldShape) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(label, color = InkMuted, style = MaterialTheme.typography.labelLarge)
+                    Text(value, color = Forest, style = MaterialTheme.typography.titleLarge)
+                }
+            }
+        }
         val from = result?.string("date_from")?.let(::parseTime) ?: points.first().time
         val to = result?.string("date_to")?.let(::parseTime) ?: points.last().time
         Surface(color = FieldPaper, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("Mín. ${displayNumber(min)} $unit · Máx. ${displayNumber(max)} $unit",
-                    style = MaterialTheme.typography.labelLarge)
                 TrendChart(points, from, to, period, low, high)
                 Text("${localTime(Instant.ofEpochSecond(from).toString())} – ${localTime(Instant.ofEpochSecond(to).toString())}",
                     style = MaterialTheme.typography.bodySmall, color = InkMuted)
                 if (low != null && high != null) Text("Franja verde · Rango ideal ${displayNumber(low)}–${displayNumber(high)} $unit",
                     style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                Text(if (period == Period.Day) "Media por hora" else "Media diaria", color = InkMuted)
+                Text(if (period.interval == "hour") "Media por hora" else "Media diaria", color = InkMuted)
             }
         }
     }
@@ -111,7 +125,7 @@ private fun TrendChart(points: List<Bucket>, from: Long, to: Long, period: Perio
     val padding = ((top - bottom) * .1).coerceAtLeast(.1)
     val min = bottom - padding
     val span = top + padding - min
-    val gap = if (period == Period.Day) 3600L else 86400L
+    val gap = if (period.interval == "hour") 3600L else 86400L
     Canvas(Modifier.fillMaxWidth().height(170.dp)) {
         fun y(value: Double) = size.height * (1 - (value - min) / span).toFloat()
         fun x(time: Long) = size.width * ((time - from).toDouble() / (to - from).coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)

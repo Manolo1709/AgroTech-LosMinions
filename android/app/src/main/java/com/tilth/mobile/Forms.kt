@@ -3,83 +3,70 @@ package com.tilth.mobile
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.AnimatedContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.Normalizer
 
 private fun decimal(value: String): Double? = value.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 private fun decimalValid(value: String) = value.isBlank() || decimal(value) != null
 
-private fun searchable(value: String) =
-    Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
-
 @Composable
-private fun Choices(label: String, selected: String, values: JSONObject, onSelect: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
-    val name = values.string(selected)
-    OutlinedButton(onClick = { search = ""; open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-        Text(if (name.isNotBlank()) "$label · $name" else "Elegir ${label.lowercase()}")
-    }
-    if (open) AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text(label) },
-        text = {
-            Column {
-                Input("Buscar", search) { search = it }
-                val matches = values.keys().asSequence().filter {
-                    searchable(values.getString(it)).contains(searchable(search))
-                }.toList()
-                if (matches.isEmpty()) Text("No hay coincidencias")
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 250.dp)) {
-                    items(matches.size) { index ->
-                        val id = matches[index]
-                        TextButton(modifier = Modifier.fillMaxWidth(), onClick = { onSelect(id); open = false }) {
-                            Text(values.getString(id))
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("Cerrar") } }
-    )
+private fun Choices(label: String, selected: String, values: JSONObject, enabled: Boolean, onSelect: (String) -> Unit) {
+    val catalog = remember(values) { values.keys().asSequence().map { it to values.string(it) }.toList() }
+    ParcelChoice(label, selected, catalog, "Elegir ${label.lowercase()}", onSelect,
+        enabled = enabled, allowEmpty = false)
 }
 
 @Composable
-fun ParcelForm(api: TilthApi, parcel: JSONObject?, enabled: Boolean, submit: Submit, done: () -> Unit,
-    shared: Boolean, refresh: () -> Unit) {
-    var catalog by remember { mutableStateOf<JSONObject?>(null) }
+internal fun ParcelForm(api: TilthApi?, parcel: JSONObject?, enabled: Boolean, submit: Submit, done: () -> Unit,
+    shared: Boolean, refresh: () -> Unit, create: CreateParcel, created: (Int?) -> Unit, places: ParcelPlaces,
+    visibleParcels: List<JSONObject>, nearby: JSONObject? = null) {
+    var catalog by remember { mutableStateOf<JSONObject?>(if (api == null) sharedCatalog() else null) }
     var error by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
     var advanced by remember { mutableStateOf(false) }
     var map by remember { mutableStateOf(false) }
-    var drawing by remember { mutableStateOf(false) }
-    var outline by remember { mutableStateOf(parcel?.optJSONArray("polygon")) }
-    var outlineLoaded by remember { mutableStateOf(parcel == null || parcel.has("polygon")) }
-    var outlineChanged by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf(parcel?.string("name").orEmpty()) }
-    var location by remember { mutableStateOf(parcel?.string("location").orEmpty()) }
-    var zone by remember { mutableStateOf(parcel?.string("zone").orEmpty()) }
-    var photoUrl by remember { mutableStateOf(parcel?.string("photo_url").orEmpty()) }
-    var crop by remember { mutableStateOf(parcel?.string("crop").orEmpty().ifBlank { "aguacate" }) }
-    var soil by remember { mutableStateOf(parcel?.string("soil_type").orEmpty().ifBlank { "franco_arenoso" }) }
-    var area by remember { mutableStateOf(parcel?.string("area_ha").orEmpty()) }
-    var coefficient by remember { mutableStateOf(parcel?.string("kc").orEmpty()) }
-    var indoor by remember { mutableStateOf(parcel?.optBoolean("indoor_cover") == true) }
-    var lat by remember { mutableStateOf(parcel?.string("lat").orEmpty()) }
-    var lon by remember { mutableStateOf(parcel?.string("lon").orEmpty()) }
+    var drawing by rememberSaveable { mutableStateOf(false) }
+    val creating = parcel == null
+    var step by rememberSaveable { mutableIntStateOf(1) }
+    fun previous() {
+        error = ""
+        if (step > 1) step-- else done()
+    }
+    BackHandler(creating && step > 1 && !drawing && !map) { previous() }
+    var outlineText by rememberSaveable { mutableStateOf(parcel?.optJSONArray("polygon")?.toString()) }
+    val outline = remember(outlineText) { outlineText?.let { org.json.JSONArray(it) } }
+    var outlineLoaded by rememberSaveable { mutableStateOf(parcel == null || parcel.has("polygon")) }
+    var outlineChanged by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf(parcel?.string("name").orEmpty()) }
+    var location by rememberSaveable { mutableStateOf(parcel?.string("location").orEmpty()) }
+    var zone by rememberSaveable { mutableStateOf(parcel?.string("zone").orEmpty()) }
+    var photoUrl by rememberSaveable { mutableStateOf(parcel?.string("photo_url").orEmpty()) }
+    var crop by rememberSaveable { mutableStateOf(parcel?.string("crop").orEmpty().ifBlank { "aguacate" }) }
+    var soil by rememberSaveable { mutableStateOf(parcel?.string("soil_type").orEmpty().ifBlank { "franco_arenoso" }) }
+    var area by rememberSaveable { mutableStateOf(parcel?.string("area_ha").orEmpty()) }
+    var coefficient by rememberSaveable { mutableStateOf(parcel?.string("kc").orEmpty()) }
+    var indoor by rememberSaveable { mutableStateOf(parcel?.optBoolean("indoor_cover") == true) }
+    var lat by rememberSaveable { mutableStateOf(parcel?.string("lat").orEmpty()) }
+    var lon by rememberSaveable { mutableStateOf(parcel?.string("lon").orEmpty()) }
     LaunchedEffect(retry) {
+        if (api == null) return@LaunchedEffect
         try {
             catalog = api.request("/catalog") as JSONObject
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -92,64 +79,136 @@ fun ParcelForm(api: TilthApi, parcel: JSONObject?, enabled: Boolean, submit: Sub
                 val details = (api.request("/parcels") as org.json.JSONArray).objects()
                     .firstOrNull { it.optInt("id") == parcel.optInt("id") }
                 if (details != null) {
-                    outline = details.optJSONArray("polygon")
+                    outlineText = details.optJSONArray("polygon")?.toString()
                     outlineLoaded = true
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { error = "No se pudo cargar el contorno de la parcela." }
         }
     }
-    Text(if (parcel == null) "Nueva parcela" else "Editar parcela", style = MaterialTheme.typography.headlineMedium)
-    Input("Nombre de la parcela", name) { name = it }
-    Input("Ubicación", location) { location = it }
-    Input("Zona para agrupar fincas", zone) { zone = it.take(60) }
-    catalog?.optJSONObject("crops")?.let { choices ->
-        Choices("Cultivo", crop, choices) { if (it != crop) { crop = it; coefficient = "" } }
+    PanelHeading(if (creating) "Añadir parcela" else "Editar parcela")
+    val nameFields: @Composable () -> Unit = {
+        Input("Nombre de la parcela", name, enabled = enabled) { name = it.take(80) }
+        val locations = placeOptions(listOf(location) + visibleParcels.map { it.string("location") } + places.locations)
+        val zones = placeOptions(listOf(zone) + visibleParcels.map { it.string("zone") } + places.zones)
+        ParcelChoice("Localidad o paraje", locations.firstOrNull { placeKey(it) == placeKey(location) }.orEmpty(),
+            locations.map { it to it }, "Sin localidad", { location = it }, enabled,
+            CustomChoice("Otra localidad", "Localidad o paraje", 120))
+        ParcelChoice("Zona", zones.firstOrNull { placeKey(it) == placeKey(zone) }.orEmpty(),
+            zones.map { it to it }, "Sin zona", { zone = it }, enabled,
+            CustomChoice("Otra zona", "Nombre de la zona", 60))
+        Text("La zona sirve para agrupar las fincas en Inicio.", style = MaterialTheme.typography.bodyMedium, color = InkMuted)
     }
-    if ((catalog == null || !outlineLoaded) && error.isNotEmpty()) TextButton(onClick = { error = ""; retry++ }) { Text("Reintentar catálogo") }
-    OutlinedButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
-        Text(if (advanced) "Ocultar más datos" else "Añadir más datos")
-    }
-    if (advanced) {
-        catalog?.optJSONObject("soils")?.let { Choices("Tipo de suelo", soil, it) { value -> soil = value } }
-        Input("Superficie (ha)", area) { area = it }
-        if (!shared) Input("Foto (enlace HTTPS)", photoUrl) { photoUrl = it }
-        if (parcel != null) {
-            var photoVersion by remember { mutableIntStateOf(0) }
-            ParcelPhoto(api, parcel, Modifier.fillMaxWidth().height(150.dp), photoVersion.toString())
-            PhotoControls(api, parcel.optInt("id"), enabled, shared) { photoVersion++; refresh() }
-        }
-        else Text("Después de guardar podrás hacer o subir una foto.", color = InkMuted)
-        Input("Coeficiente de cultivo", coefficient) { coefficient = it }
-        Check("Cultivo bajo cubierta", indoor) { indoor = it }
-        if (lat.isNotBlank() || lon.isNotBlank()) {
-            Text("Punto guardado · $lat, $lon")
-            TextButton(onClick = { lat = ""; lon = "" }) { Text("Quitar punto") }
-        }
-        OutlinedButton(onClick = { map = true }) { Text("Elegir punto en el mapa") }
-        OutlinedButton(onClick = { drawing = true }, enabled = outlineLoaded) { Text("Dibujar perímetro") }
-        if (outline != null) TextButton(onClick = { outline = null; outlineChanged = true }) { Text("Quitar perímetro") }
-        if (drawing) ParcelMap(decimal(lat), decimal(lon), { drawing = false },
-            existingOutline = outline, saveOutline = { polygon, hectares ->
-                outline = polygon
-                outlineChanged = true
-                if (lat.isBlank() || lon.isBlank()) {
-                    val vertices = (0 until polygon.length()).map { polygon.getJSONArray(it) }
-                    lat = vertices.map { it.getDouble(0) }.average().toString()
-                    lon = vertices.map { it.getDouble(1) }.average().toString()
+    val mapFields: @Composable () -> Unit = {
+        Surface(color = LeafTint, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Superficie de la parcela", style = MaterialTheme.typography.titleLarge)
+                if (outline != null && area.isNotBlank()) {
+                    val hectares = decimal(area)
+                    Text(if (hectares != null) areaLabel(hectares) else "$area ha",
+                        style = MaterialTheme.typography.headlineMedium, color = Forest)
+                } else {
+                    val instruction = "Marca las esquinas de la parcela para calcular las hectáreas."
+                    Text(if (creating) "$instruction Puedes saltar este paso." else instruction, color = InkMuted)
                 }
-                area = java.math.BigDecimal.valueOf(hectares).setScale(3, java.math.RoundingMode.HALF_UP)
-                    .max(java.math.BigDecimal("0.001")).stripTrailingZeros().toPlainString()
-                drawing = false
-            }, select = { _, _ -> })
-        if (map) ParcelMap(decimal(lat), decimal(lon), { map = false }, select = { latitude, longitude ->
-            lat = latitude.toString()
-            lon = longitude.toString()
-            map = false
-        })
+                FieldAction(onClick = { drawing = true }, enabled = outlineLoaded && enabled,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Icon(painterResource(R.drawable.nav_map), null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (outline == null) "Dibujar en el mapa" else "Editar contorno")
+                }
+            }
+        }
+        if (outline == null) Input("Hectáreas", area) { area = it }
+        if (outline != null) TextButton(onClick = {
+            outlineText = null
+            outlineChanged = true
+            area = ""
+        }) { Text("Quitar perímetro") }
     }
+    val cropFields: @Composable () -> Unit = {
+        (catalog ?: sharedCatalog()).optJSONObject("crops")?.let { choices ->
+            Choices("Cultivo", crop, choices, enabled) { if (it != crop) { crop = it; coefficient = "" } }
+        }
+    }
+    if (creating) {
+        val steps = listOf("Nombre", "En el mapa", "Cultivo")
+        Text("Paso $step de 3 · ${steps[step - 1]}", style = MaterialTheme.typography.titleMedium, color = Forest)
+        LinearProgressIndicator(progress = { step / 3f }, modifier = Modifier.fillMaxWidth(), color = Forest, trackColor = LeafTint)
+        AnimatedContent(targetState = step,
+            transitionSpec = { screenMotion(if (targetState > initialState) 1 else -1) },
+            label = "Pasos de nueva parcela", modifier = Modifier.fillMaxWidth()) { shownStep ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (shownStep) {
+                    1 -> nameFields()
+                    2 -> mapFields()
+                    3 -> cropFields()
+                }
+            }
+        }
+        FieldAction(onClick = { previous() }) { Text(if (step > 1) "‹  Volver" else "Cancelar") }
+        if (step < 3) BigButton("Siguiente", enabled && name.trim().isNotEmpty()) {
+            if (step == 2 && area.isNotBlank() && decimal(area)?.let { it > 0 && it <= 100000 } != true) {
+                error = "Escribe una superficie válida en hectáreas."
+            } else {
+                error = ""
+                step++
+            }
+        }
+    } else {
+        nameFields()
+        mapFields()
+        cropFields()
+        if ((catalog == null || !outlineLoaded) && error.isNotEmpty())
+            TextButton(onClick = { error = ""; retry++ }) { Text("Reintentar carga") }
+        FieldAction(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (advanced) "Ocultar más datos" else "Añadir más datos")
+        }
+        if (advanced) {
+            (catalog ?: sharedCatalog()).optJSONObject("soils")?.let {
+                Choices("Tipo de suelo", soil, it, enabled) { value -> soil = value }
+            }
+            if (!shared) Input("Foto (enlace HTTPS)", photoUrl) { photoUrl = it }
+            if (api != null) {
+                var photoVersion by remember { mutableIntStateOf(0) }
+                ParcelPhoto(api, parcel, Modifier.fillMaxWidth().height(150.dp), photoVersion.toString())
+                PhotoControls(api, parcel.optInt("id"), enabled, shared) { photoVersion++; refresh() }
+            }
+            Input("Coeficiente de cultivo", coefficient) { coefficient = it }
+            Check("Cultivo bajo cubierta", indoor) { indoor = it }
+            if (lat.isNotBlank() || lon.isNotBlank()) {
+                Text("Punto guardado · $lat, $lon")
+                TextButton(onClick = { lat = ""; lon = "" }) { Text("Quitar punto") }
+            }
+            FieldAction(onClick = { map = true }) { Text("Elegir punto en el mapa") }
+            if (map) ParcelMap(decimal(lat), decimal(lon), { map = false }, select = { latitude, longitude ->
+                lat = latitude.toString()
+                lon = longitude.toString()
+                map = false
+            })
+        }
+    }
+    if (drawing) ParcelMap(
+        decimal(lat) ?: nearby?.optDouble("lat")?.takeIf(Double::isFinite),
+        decimal(lon) ?: nearby?.optDouble("lon")?.takeIf(Double::isFinite),
+        { drawing = false },
+        existingOutline = outline, saveOutline = { polygon, hectares ->
+            outlineText = polygon.toString()
+            outlineChanged = true
+            if (parcel == null || lat.isBlank() || lon.isBlank()) {
+                val vertices = (0 until polygon.length()).map { polygon.getJSONArray(it) }
+                lat = vertices.map { it.getDouble(0) }.average().toString()
+                val base = vertices.first().getDouble(1)
+                val mean = vertices.map { Math.IEEEremainder(it.getDouble(1) - base, 360.0) }.average() + base
+                lon = Math.IEEEremainder(mean, 360.0).toString()
+            }
+            area = java.math.BigDecimal.valueOf(hectares).stripTrailingZeros().toPlainString()
+            drawing = false
+        }, select = { _, _ -> },
+    )
     ErrorText(error)
-    BigButton("Guardar parcela", enabled && name.trim().length >= 2 && crop.isNotBlank()) {
+    if (!creating || step == 3) BigButton(if (creating) "Crear parcela" else "Guardar parcela",
+        enabled && name.trim().isNotEmpty() && crop.isNotBlank()) {
         if (!decimalValid(area) || !decimalValid(coefficient)) {
             error = "Revisa la superficie y el coeficiente."
         } else {
@@ -166,7 +225,14 @@ fun ParcelForm(api: TilthApi, parcel: JSONObject?, enabled: Boolean, submit: Sub
             if (soil.isNotEmpty()) body.put("soil_type", soil)
             decimal(coefficient)?.let { body.put("kc", it) }
             val id = parcel?.optInt("id")
-            submit(if (id == null) "/parcels" else "/parcels/$id", if (id == null) "POST" else "PATCH", body, done)
+            val rememberPlaces = { places.rememberSaved(body.string("location"), body.string("zone")) }
+            if (id == null) create(body) { newId ->
+                rememberPlaces()
+                created(newId.takeIf { outline != null })
+            } else submit("/parcels/$id", "PATCH", body) {
+                rememberPlaces()
+                done()
+            }
         }
     }
 }
@@ -183,8 +249,9 @@ private fun sharedCatalog(): JSONObject = JSONObject()
 
 @Composable
 fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Checkbox(checked, onChange)
+    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Checkbox(checked, onCheckedChange = null)
         Text(label)
     }
 }
@@ -202,7 +269,7 @@ fun LinkForm(parcelId: Int, enabled: Boolean, submit: Submit, done: () -> Unit) 
     }
     Text("Vincular sensor", style = MaterialTheme.typography.headlineMedium)
     Input("Código del sensor", code) { code = it }
-    OutlinedButton(onClick = {
+    FieldAction(onClick = {
         if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scan()
         else permission.launch(Manifest.permission.CAMERA)
     }) { Text("Escanear código QR") }
@@ -263,7 +330,7 @@ fun LimitsForm(api: TilthApi, id: Int, sensor: JSONObject, enabled: Boolean, sub
             }
         }
     }
-    if (sensor.optBoolean("limit_override")) OutlinedButton(enabled = enabled, onClick = {
+    if (sensor.optBoolean("limit_override")) FieldAction(enabled = enabled, onClick = {
         submit("/sensors/$sensorId/limit", "PUT", JSONObject().put("enabled", false), done)
     }) { Text("Quitar excepción de este sensor") }
 }
@@ -301,7 +368,7 @@ fun AccessForm(api: TilthApi, parcelId: Int, enabled: Boolean, submit: Submit) {
     ErrorText(error)
     if (error.isNotEmpty()) TextButton(onClick = { reload++ }) { Text("Reintentar") }
     if (users.length() == 0) Text("Las cuentas disponibles aparecerán aquí.")
-    else Choices("Usuario", selected, users) { selected = it }
+    else Choices("Usuario", selected, users, enabled) { selected = it }
     if (selected.isBlank()) return
     val grant = grants.firstOrNull { it.string("user_id") == selected }
     key(selected, reload, grant?.toString()) {
@@ -317,7 +384,7 @@ fun AccessForm(api: TilthApi, parcelId: Int, enabled: Boolean, submit: Submit) {
         BigButton("Guardar acceso", enabled) {
             submit(path, "PUT", JSONObject().put("edit_parcel", edit).put("edit_limits", limits).put("link_sensors", link)) { reload++ }
         }
-        if (grant != null) OutlinedButton(onClick = { confirm = true }, enabled = enabled) { Text("Retirar acceso") }
+        if (grant != null) FieldAction(onClick = { confirm = true }, enabled = enabled) { Text("Retirar acceso") }
         if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("¿Retirar acceso?") },
             text = { Text("Esta cuenta dejará de ver la parcela.") },
             confirmButton = { TextButton(onClick = { confirm = false; submit(path, "DELETE", null) { reload++ } }) { Text("Retirar acceso") } },

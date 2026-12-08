@@ -107,8 +107,8 @@ internal fun TilthLoginTheme(dark: Boolean, content: @Composable () -> Unit) {
 
 private val FieldColors = lightColorScheme(
     primary = Forest, onPrimary = Color.White,
-    primaryContainer = Color(0xFFDDE9D8), onPrimaryContainer = Forest,
-    secondary = Color(0xFF5C7358), secondaryContainer = Color(0xFFDDE9D8),
+    primaryContainer = LeafTint, onPrimaryContainer = Forest,
+    secondary = Color(0xFF5C7358), secondaryContainer = LeafTint,
     onSecondaryContainer = Forest,
     background = FieldBackground, onBackground = Color(0xFF222A1F),
     surface = FieldPaper, onSurface = Color(0xFF222A1F),
@@ -120,5 +120,13 @@ private val FieldColors = lightColorScheme(
 
 @Composable
 internal fun TilthFieldTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = FieldColors, typography = TilthTypography, content = content)
+    MaterialTheme(
+        colorScheme = FieldColors,
+        typography = TilthTypography.copy(
+            headlineLarge = label(37, 43), headlineMedium = label(31, 37), titleLarge = label(22, 28),
+        ),
+        shapes = Shapes(RoundedCornerShape(12.dp), RoundedCornerShape(16.dp),
+            RoundedCornerShape(21.dp), FieldShape, RoundedCornerShape(32.dp)),
+        content = content,
+    )
 }

@@ -300,7 +300,7 @@ def add_reading(
     session.refresh(row)
     if alert:
         session.refresh(alert)
-        notificar.avisar([alert], {sensor.id: sensor}, session=session)
+        notificar.avisar([alert], {sensor.id: sensor}, session)
     return row, alert
 
 
@@ -558,7 +558,7 @@ def check_stale(session: Session, now: Optional[datetime] = None) -> list[Alert]
         session.commit()
         for a in nuevas:
             session.refresh(a)
-        notificar.avisar(nuevas, {s.id: s for s in sensores}, session=session)
+        notificar.avisar(nuevas, {s.id: s for s in sensores}, session)
     return nuevas
 
 
@@ -619,6 +619,9 @@ def dashboard(session: Session, visible: set[int] | None = None, user: User | No
             items.append(
                 SensorSummary(
                     id=s.id,
+                    source=("arduino" if s.id.startswith(f"arduino-{s.parcel_id}-")
+                            else "open_meteo" if "Open-Meteo, estimados" in s.description
+                            else "device" if s.device_user_id is not None else None),
                     type=s.type,
                     unit=s.unit,
                     last=data_out(last, s) if last else None,

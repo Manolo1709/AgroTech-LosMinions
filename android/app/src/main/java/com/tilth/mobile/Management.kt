@@ -3,6 +3,8 @@ package com.tilth.mobile
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,14 +24,15 @@ internal fun Management(
 ) {
     var section by remember { mutableStateOf("Parcelas") }
     PanelHeading("Gestión")
-    HistoryChoice(section, listOf("Parcelas", "Usuarios", "Copias de seguridad").map { it to it }) { section = it }
+    HistoryChoice(section, listOf("Parcelas", "Usuarios", "Copias de seguridad", "Datos de ejemplo").map { it to it }) { section = it }
     when (section) {
         "Parcelas" -> {
             BigButton("Añadir parcela", enabled, create)
             for (parcel in parcels) ParcelRow(parcel) { edit(parcel.optInt("id")) }
         }
         "Usuarios" -> ManageUsers(api, username, enabled, submit)
-        else -> ManageBackups(api, enabled, submit)
+        "Copias de seguridad" -> ManageBackups(api, enabled, submit)
+        else -> SampleParcels(api, enabled, submit)
     }
 }
 
@@ -48,7 +51,8 @@ private fun ManageUsers(api: TilthApi, username: String, enabled: Boolean, submi
         HorizontalDivider(color = FieldLine)
         Text(user.string("username"), style = MaterialTheme.typography.titleMedium)
         Text(roleName(user.string("role")), color = InkMuted)
-        OutlinedButton(onClick = { selected = user }, enabled = enabled) { Text("Editar cuenta") }
+        user.string("email_google").takeIf(String::isNotBlank)?.let { Text(it, color = InkMuted) }
+        FieldAction(onClick = { selected = user }, enabled = enabled) { Text("Editar cuenta") }
     }
     val account = selected
     if (account != null || creating) {
@@ -65,6 +69,11 @@ private fun EditAccount(account: JSONObject?, protected: Boolean, enabled: Boole
     val currentRole = account?.string("role") ?: "agricultor"
     var role by remember(account) { mutableStateOf(currentRole) }
     var name by remember(account) { mutableStateOf(account?.string("username").orEmpty()) }
+    val currentGoogle = account?.string("email_google").orEmpty()
+    var google by remember(account) { mutableStateOf(currentGoogle) }
+    val googleChanged = google.trim() != currentGoogle
+    val googleValid = google.isBlank() || (google.trim().length <= 120 &&
+        android.util.Patterns.EMAIL_ADDRESS.matcher(google.trim()).matches())
     var password by remember(account) { mutableStateOf("") }
     var confirmDelete by remember(account) { mutableStateOf(false) }
     val editing = account != null
@@ -75,26 +84,32 @@ private fun EditAccount(account: JSONObject?, protected: Boolean, enabled: Boole
         title = { Text(if (confirmDelete) "¿Borrar la cuenta de $name?" else if (editing) name else "Crear usuario") },
         text = {
             if (confirmDelete) Text("La cuenta perderá el acceso a Tilth.")
-            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else Column(Modifier.heightIn(max = 410.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!editing) OutlinedTextField(name, { name = it }, label = { Text("Usuario") }, singleLine = true)
                 if (protected) Text(roleName(currentRole)) else HistoryChoice(roleName(role), Roles) { role = it }
                 OutlinedTextField(password, { password = it }, label = {
                     Text(if (editing) "Nueva clave (opcional)" else "Contraseña")
                 }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                OutlinedTextField(google, { google = it }, label = { Text("Cuenta de Google (opcional)") },
+                    singleLine = true, isError = !googleValid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 if (editing && !protected) TextButton(onClick = { confirmDelete = true }, enabled = enabled) { Text("Borrar cuenta") }
             }
         },
         confirmButton = {
-            val changed = if (editing) (password.isEmpty() && role != currentRole) || passwordOk
+            val changed = if (editing) (password.isEmpty() || passwordOk) &&
+                (role != currentRole || passwordOk || googleChanged)
                 else name.trim().matches(Regex("[a-z0-9._-]{3,30}")) && passwordOk
-            TextButton(enabled = enabled && (confirmDelete || changed), onClick = {
+            TextButton(enabled = enabled && (confirmDelete || (changed && googleValid)), onClick = {
                 if (confirmDelete) submit(path, "DELETE", null, saved)
                 else {
                     val body = JSONObject()
                     if (!editing) body.put("username", name.trim())
                     if (!editing || role != currentRole) body.put("role", role)
                     if (password.isNotEmpty()) body.put("password", password)
+                    if (googleChanged) body.put("email_google", google.trim())
                     submit(path, if (editing) "PATCH" else "POST", body, saved)
                 }
             }) { Text(if (confirmDelete) "Borrar cuenta" else "Guardar") }
@@ -137,7 +152,7 @@ private fun ManageBackups(api: TilthApi, enabled: Boolean, submit: Submit) {
         val name = copy.string("name")
         Text(name, style = MaterialTheme.typography.titleMedium)
         Text(localTime(copy.string("created")), color = InkMuted)
-        OutlinedButton(enabled = enabled && !downloading, onClick = {
+        FieldAction(enabled = enabled && !downloading, onClick = {
             fileName = name
             destination.launch(name)
         }) { Text("Descargar") }

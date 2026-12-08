@@ -2,29 +2,57 @@
 package com.tilth.mobile
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.text.Collator
+import java.util.Locale
+
+private enum class AlertOrder(val label: String) {
+    Date("Más recientes"), Priority("Por prioridad"), Parcel("Por parcela"),
+}
+
+private data class AlertQuery(
+    val filter: String, val parcel: Int, val kind: String, val days: Int, val limit: Int, val retry: Int, val query: String,
+)
 
 @Composable
 internal fun AlertsSection(
     api: TilthApi?, dashboard: JSONObject?, offline: Boolean, busy: Boolean,
-    filter: String, changeFilter: (String) -> Unit, openParcel: (Int) -> Unit, seen: (Int) -> Unit,
+    filter: String, changeFilter: (String) -> Unit, openParcel: (Int) -> Unit, seen: (Int, () -> Unit) -> Unit,
     testNotification: ((Int) -> Unit)?, canWrite: Boolean, sharedServer: Boolean,
+    openChart: (JSONObject) -> Unit,
+    openVisit: (JSONObject, JSONObject) -> Unit,
     markAll: (Int, () -> Unit) -> Unit,
 ) {
     val active = dashboard?.objects("open_alerts").orEmpty()
     val parcels = dashboard?.objects("parcels").orEmpty().associateBy { it.optInt("id") }
-    var parcelFilter by remember { mutableStateOf(0) }
+    var parcelFilter by rememberSaveable { mutableStateOf(0) }
+    var order by rememberSaveable { mutableStateOf(AlertOrder.Date) }
+    var search by rememberSaveable { mutableStateOf("") }
+    val query by produceState("", search) {
+        delay(300)
+        value = search.trim()
+    }
     var kind by remember { mutableStateOf("") }
     var days by remember { mutableStateOf(0) }
     val kinds = mapOf("" to "Todos los avisos", "LOW" to "Lectura baja", "HIGH" to "Lectura alta", "OFFLINE" to "Sensor sin lecturas")
@@ -36,17 +64,25 @@ internal fun AlertsSection(
     var retry by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
+    var successfulQuery by remember { mutableStateOf<AlertQuery?>(null) }
+    val requestLimit = if (order == AlertOrder.Date) limit else 1000
+    val currentQuery = AlertQuery(filter, parcelFilter, kind, days, requestLimit, retry, query)
+    val refreshingInBackground = successfulQuery == currentQuery
     var confirmation by remember { mutableStateOf(false) }
+    val acknowledged = remember { mutableStateMapOf<Int, JSONObject>() }
+    val leaving = remember { mutableStateMapOf<Int, Boolean>() }
     val activeIds = active.map { it.optInt("id") }
     val latestTimestamp = active.firstOrNull()?.string("timestamp")
-    LaunchedEffect(filter, api, offline, limit, retry, dashboard?.string("generated_at"), activeIds, latestTimestamp, parcelFilter, kind, days) {
+    val refreshWindow = dashboard?.string("generated_at")?.let(::fieldInstant)?.epochSecond?.div(40)
+    LaunchedEffect(currentQuery, api, offline, sharedServer, refreshWindow, activeIds, latestTimestamp) {
         if (api == null || offline) return@LaunchedEffect
         loading = true
         loadError = false
         try {
             val url = buildString {
-                append("/alerts?limit=$limit")
+                append("/alerts?limit=$requestLimit")
                 if (filter != "history") append("&acknowledged=${filter == "seen"}")
+                if (query.isNotBlank()) append("&q=${android.net.Uri.encode(query)}")
                 if (!sharedServer) {
                     if (parcelFilter > 0) append("&parcel_id=$parcelFilter")
                     if (filter == "history" && kind.isNotEmpty()) append("&kind=$kind")
@@ -55,6 +91,7 @@ internal fun AlertsSection(
             }
             val result = api.request(url) as JSONArray
             history = result.objects()
+            successfulQuery = currentQuery
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -64,27 +101,35 @@ internal fun AlertsSection(
         }
     }
 
-    PanelHeading("Alertas")
+    FieldReveal(90) { PanelHeading("Alertas") }
+    OutlinedTextField(search, { search = it.take(100); limit = 40 }, label = { Text("Buscar en los avisos") },
+        singleLine = true, shape = FieldRounded, modifier = Modifier.fillMaxWidth())
     val sampleParcel = active.firstOrNull()?.optInt("parcel_id")?.takeIf { it > 0 }
     if (testNotification != null && sampleParcel != null) {
-        OutlinedButton(onClick = { testNotification(sampleParcel) }) { Text("Probar notificación") }
+        FieldAction(onClick = { testNotification(sampleParcel) }) { Text("Probar notificación") }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        FilterChip(selected = filter == "active", onClick = { changeFilter("active"); limit = 40 },
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        FieldFilter(selected = filter == "active", onClick = { changeFilter("active"); limit = 40 },
             label = { Text("Sin ver") })
-        FilterChip(selected = filter == "history", onClick = { changeFilter("history"); limit = 40 },
+        FieldFilter(selected = filter == "history", onClick = { changeFilter("history"); limit = 40 },
             label = { Text("Todos") })
-        FilterChip(selected = filter == "seen", onClick = { changeFilter("seen"); limit = 40 },
+        FieldFilter(selected = filter == "seen", onClick = { changeFilter("seen"); limit = 40 },
             label = { Text("Vistos") })
     }
     HistoryChoice(parcels[parcelFilter]?.string("name") ?: "Todas las parcelas",
         listOf(0 to "Todas las parcelas") + parcels.map { (id, parcel) -> id to parcel.string("name") }) { parcelFilter = it; limit = 40 }
-    if (filter == "history") {
-        HistoryChoice(kinds.getValue(kind), kinds.toList()) { kind = it; limit = 40 }
-        HistoryChoice(periods.getValue(days), periods.toList()) { days = it; limit = 40 }
+    HistoryChoice("Orden: ${order.label}", AlertOrder.entries.map { it to it.label }) {
+        order = it
+        limit = 40
+    }
+    AnimatedVisibility(filter == "history", enter = panelEnter(), exit = panelExit()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            HistoryChoice(kinds.getValue(kind), kinds.toList()) { kind = it; limit = 40 }
+            HistoryChoice(periods.getValue(days), periods.toList()) { days = it; limit = 40 }
+        }
     }
     if (api != null && !offline && canWrite && filter == "active") {
-        OutlinedButton(onClick = { confirmation = true }, enabled = !busy) { Text("Marcar todos como vistos") }
+        FieldAction(onClick = { confirmation = true }, enabled = !busy) { Text("Marcar todos como vistos") }
     }
     if (confirmation) AlertDialog(
         onDismissRequest = { confirmation = false },
@@ -98,44 +143,85 @@ internal fun AlertsSection(
     )
     AnimatedContent(
         targetState = filter, modifier = Modifier.fillMaxWidth(),
-        transitionSpec = { screenMotion(if (targetState == "active") -1 else 1) },
+        transitionSpec = {
+            val filters = listOf("active", "history", "seen")
+            screenMotion(if (filters.indexOf(targetState) > filters.indexOf(initialState)) 1 else -1)
+        },
         label = "Filtros de avisos",
     ) { shownFilter ->
-        Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        Column {
             val source = when {
                 api == null && shownFilter == "active" -> active
                 api == null -> dashboard?.objects("alert_history").orEmpty()
                 offline && shownFilter == "active" -> active
                 else -> history
             }
-            val entries = source.filter { a ->
-                (parcelFilter == 0 || a.optInt("parcel_id") == parcelFilter) &&
-                    (shownFilter == "history" || a.optBoolean("acknowledged") == (shownFilter == "seen")) &&
+            val candidates = (source.map {
+                if (it.optBoolean("acknowledged")) it else acknowledged[it.optInt("id")] ?: it
+            } + acknowledged.values).distinctBy { it.optInt("id") }
+            val term = parcelSearchKey(query)
+            val matching = candidates.filter { a ->
+                val matchesSearch = term.isBlank() || listOf(a.string("title"), a.string("message"),
+                    a.string("sensor_id"), parcels[a.optInt("parcel_id")]?.string("name").orEmpty())
+                    .any { parcelSearchKey(it).contains(term) }
+                val leavingActive = shownFilter == "active" && a.optInt("id") in leaving
+                matchesSearch && (parcelFilter == 0 || a.optInt("parcel_id") == parcelFilter) &&
+                    (leavingActive || shownFilter == "history" || a.optBoolean("acknowledged") == (shownFilter == "seen")) &&
                     (shownFilter != "history" || kind.isEmpty() || alertKind(a) == kind) &&
                     (shownFilter != "history" || cutoff == null ||
                         runCatching { Instant.parse(a.string("timestamp")) >= cutoff }.getOrDefault(false))
             }
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val sorted = remember(matching, order, parcels) { orderAlerts(matching, order, parcels) }
+            val entries = if (order == AlertOrder.Date) sorted else sorted.take(limit)
+            AnimatedVisibility(loading && !refreshingInBackground, enter = panelEnter(), exit = panelExit()) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
             if (offline && api != null) Text("Conéctate para actualizar los avisos.", color = InkMuted)
             if (loadError) {
                 ErrorText("No se pudieron cargar los avisos.")
                 TextButton(onClick = { retry++ }) { Text("Reintentar") }
             }
-            if (entries.isEmpty() && !loading && !loadError && dashboard != null) {
+            if (entries.isEmpty() && (!loading || refreshingInBackground) && !loadError && dashboard != null) {
                 Text("No hay avisos con estos filtros.", color = InkMuted)
             }
             for (alert in entries) {
                 val parcel = parcels[alert.optInt("parcel_id")] ?: continue
-                val stillActive = alert.optInt("id") in activeIds
-                NoticeCard(
-                    alert, parcel, stillActive,
-                    canMarkSeen = api != null && !offline && !busy && canWrite && !alert.optBoolean("acknowledged"),
-                    open = { openParcel(parcel.optInt("id")) },
-                    mark = { seen(alert.optInt("id")) },
-                )
+                val id = alert.optInt("id")
+                val canChart = alertKind(alert) in setOf("LOW", "HIGH") &&
+                    alert.optDouble("value").isFinite() && alert.string("sensor_id").isNotBlank() &&
+                    runCatching { Instant.parse(alert.string("timestamp")) }.isSuccess
+                key(id) {
+                    if (leaving[id] != null) LaunchedEffect(id) {
+                        delay(420)
+                        leaving[id] = false
+                        delay(320)
+                        leaving.remove(id)
+                    }
+                    AnimatedVisibility(shownFilter != "active" || leaving[id] != false,
+                        enter = panelEnter(), exit = panelExit()) {
+                        Box(Modifier.padding(bottom = 15.dp)) {
+                            NoticeCard(
+                                alert, parcel, id in activeIds,
+                                canMarkSeen = !offline && canWrite && !alert.optBoolean("acknowledged"),
+                                enabled = !busy,
+                                open = { openParcel(parcel.optInt("id")) },
+                                openChart = if (canChart) ({ openChart(alert) }) else null,
+                                openVisit = { openVisit(alert, parcel) },
+                                mark = {
+                                    seen(id) {
+                                        if (shownFilter == "active") leaving[id] = true
+                                        acknowledged[id] = JSONObject(alert.toString()).put("acknowledged", true)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
             }
-            if (api != null && history.size >= limit && limit < 1000 && !offline) {
-                OutlinedButton(onClick = { limit = (limit + 40).coerceAtMost(1000) }, enabled = !loading) { Text("Cargar más alertas") }
+            val more = if (order == AlertOrder.Date) api != null && !offline && history.size >= limit
+                else sorted.size > entries.size
+            if (more && limit < 1000) {
+                FieldAction(onClick = { limit = (limit + 40).coerceAtMost(1000) }, enabled = !loading) { Text("Cargar más alertas") }
             }
         }
     }
@@ -146,32 +232,99 @@ private fun alertKind(alert: JSONObject): String = when (val type = alert.string
     else -> type
 }
 
+private fun alertPriority(alert: JSONObject): Int = when (alertKind(alert)) {
+    "HIGH", "LOW" -> 2
+    "OFFLINE" -> 1
+    else -> 0
+}
+
+private fun orderAlerts(rows: List<JSONObject>, order: AlertOrder, parcels: Map<Int, JSONObject>): List<JSONObject> {
+    val recent = compareByDescending<JSONObject> { it.string("timestamp") }.thenByDescending { it.optInt("id") }
+    return when (order) {
+        AlertOrder.Date -> rows.sortedWith(recent)
+        AlertOrder.Priority -> rows.sortedWith(compareByDescending<JSONObject>(::alertPriority).then(recent))
+        AlertOrder.Parcel -> {
+            val spanish = Collator.getInstance(Locale.forLanguageTag("es-ES"))
+            rows.sortedWith(compareBy<JSONObject, String>(spanish) {
+                parcels[it.optInt("parcel_id")]?.string("name").orEmpty()
+            }.then(recent))
+        }
+    }
+}
+
 @Composable
-private fun NoticeCard(alert: JSONObject, parcel: JSONObject, active: Boolean, canMarkSeen: Boolean,
-                       open: () -> Unit, mark: () -> Unit) {
-    val offlineSensor = alertKind(alert) == "OFFLINE"
-    val tone = if (offlineSensor) stateColors(0) else if (alert.string("type") == "HIGH") stateColors(2) else stateColors(3)
+private fun NoticeCard(
+    alert: JSONObject, parcel: JSONObject, active: Boolean, canMarkSeen: Boolean, enabled: Boolean,
+    open: () -> Unit, openChart: (() -> Unit)?, openVisit: () -> Unit, mark: () -> Unit,
+) {
+    val priority = alertPriority(alert)
+    val color = when (priority) {
+        2 -> Color(0xFF963D29)
+        1 -> Color(0xFF625390)
+        else -> Forest
+    }
+    val tint = when (priority) {
+        2 -> Color(0xFFF9E5DC)
+        1 -> Color(0xFFEDE7F7)
+        else -> LeafTint
+    }
+    val acknowledged = alert.optBoolean("acknowledged")
+    val header by animateColorAsState(if (acknowledged) LeafTint else tint,
+        tween(440, easing = TilthEase), label = "Color del aviso visto")
+    val badge by animateColorAsState(if (acknowledged) Forest else color,
+        tween(440, easing = TilthEase), label = "Color del icono")
+    val state = when {
+        alert.optBoolean("resolved") -> "Resuelta"
+        alert.optBoolean("acknowledged") -> "Vista"
+        active -> "Activa"
+        else -> "Registrada"
+    }
     Surface(
-        color = if (active) tone.background else FieldPaper, contentColor = Forest,
-        border = BorderStroke(1.dp, if (active) Color.Transparent else FieldLine),
+        color = FieldPaper, contentColor = Forest,
+        border = BorderStroke(1.dp, if (active && !acknowledged) color.copy(alpha = .37f) else FieldLine),
         shape = FieldShape, modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(alert.string("title"), style = MaterialTheme.typography.titleLarge, color = tone.ink)
-            Text(parcel.string("name"), style = MaterialTheme.typography.labelLarge)
-            Text(alert.string("message"))
-            val timestamp = alert.string("timestamp")
-            val state = when {
-                alert.optBoolean("resolved") -> "Resuelta"
-                alert.optBoolean("acknowledged") -> "Vista"
-                active -> "Activa"
-                else -> "Registrada"
+        Column {
+            Row(
+                Modifier.fillMaxWidth().background(header).padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(color = badge, contentColor = Color.White, shape = FieldRounded) {
+                    AnimatedContent(acknowledged, modifier = Modifier.size(36.dp),
+                        transitionSpec = { screenMotion(1, vertical = true) }, label = "Confirmación de aviso") { seen ->
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(if (seen) R.drawable.state_ok
+                                else if (priority == 2) R.drawable.state_alerta else R.drawable.nav_info),
+                            null, Modifier.size(19.dp))
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(when (priority) { 2 -> "Prioridad alta"; 1 -> "Prioridad media"; else -> "Información" },
+                        color = color, style = MaterialTheme.typography.labelLarge)
+                    Text(alert.string("title"), style = MaterialTheme.typography.titleLarge)
+                }
             }
-            Text(listOfNotNull(state, timestamp.ifBlank { null }?.let(::localTime)).joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium, color = InkMuted)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = open) { Text("Ver parcela") }
-                if (canMarkSeen) TextButton(onClick = mark) { Text("Marcar como vista") }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(parcel.string("name"), style = MaterialTheme.typography.titleMedium)
+                val message = alert.string("message")
+                val name = parcel.string("name")
+                val prefix = listOf("$name · ", "$name: ", "$name — ").firstOrNull {
+                    name.isNotBlank() && message.startsWith(it, ignoreCase = true)
+                }
+                val detail = if (prefix == null) message else message.substring(prefix.length).trim()
+                if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyMedium)
+                val timestamp = alert.string("timestamp")
+                Text(listOfNotNull(state, timestamp.ifBlank { null }?.let(::localTime)).joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = open) { Text("Ver parcela") }
+                    if (canMarkSeen) FieldAction(onClick = mark, enabled = enabled) { Text("Marcar vista") }
+                }
+                if (openChart != null) FieldAction(onClick = openChart) { Text("Ver evolución") }
+                FieldAction(onClick = openVisit) { Text("Revisar en campo") }
             }
         }
     }
@@ -181,7 +334,7 @@ private fun NoticeCard(alert: JSONObject, parcel: JSONObject, active: Boolean, c
 internal fun <T> HistoryChoice(label: String, options: List<Pair<T, String>>, change: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }) { Text(label) }
+        FieldAction(onClick = { expanded = true }) { Text(label) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for ((value, title) in options) DropdownMenuItem(text = { Text(title) }, onClick = { expanded = false; change(value) })
         }

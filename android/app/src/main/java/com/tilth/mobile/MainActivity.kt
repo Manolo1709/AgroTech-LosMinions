@@ -17,6 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,6 +34,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.firebase.messaging.FirebaseMessaging
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -42,7 +48,6 @@ class MainActivity : ComponentActivity() {
     private var demo by mutableStateOf<JSONObject?>(null)
     private var offline by mutableStateOf(false)
     private var message by mutableStateOf("")
-    private var easyReading by mutableStateOf(false)
     private var busy by mutableStateOf(false)
     private var loginCooldown by mutableStateOf<LoginCooldown?>(null)
     private var refreshInProgress = false
@@ -72,7 +77,6 @@ class MainActivity : ComponentActivity() {
                 .takeIf { it.remainingSeconds() > 0 }
         }
         store = LocalData(this)
-        easyReading = store.easyReading
         login = store.login()
         if (login != null) dashboard = store.snapshot()
         offline = dashboard != null
@@ -106,9 +110,11 @@ class MainActivity : ComponentActivity() {
                                 refresh = { lifecycleScope.launch { refresh(session) } },
                                 logout = ::signOut,
                                 submit = ::submit,
+                                createParcel = ::createParcel,
                                 notificationParcel = notificationParcel,
                                 consumeNotification = { notificationParcel = null },
-                                easyReading = easyReading, toggleEasy = { easyReading = !easyReading; store.easyReading = easyReading },
+                                visits = remember(session) { store.visitBook(session) },
+                                places = remember(session) { store.parcelPlaces(session) },
                             )
                         }
                         sample != null -> key("demo") {
@@ -125,15 +131,17 @@ class MainActivity : ComponentActivity() {
                                 enablePush = {},
                                 refresh = {},
                                 logout = { demo = null },
-                                submit = { _, _, _, _ -> },
+                                submit = ::submitDemo,
+                                createParcel = ::createDemoParcel,
                                 notificationParcel = notificationParcel,
                                 consumeNotification = { notificationParcel = null },
-                                easyReading = easyReading, toggleEasy = { easyReading = !easyReading; store.easyReading = easyReading },
+                                visits = remember { VisitBook() },
+                                places = remember { ParcelPlaces() },
                                 testNotification = ::postDemoNotice,
                             )
                         }
                         else -> LoginScreen(
-                            store.server, busy, message, loginCooldown, ::signIn,
+                            store.server, busy, message, loginCooldown, ::signIn, ::signInGoogle,
                             if (BuildConfig.DEBUG) ::openDemo else null,
                         )
                     }
@@ -212,7 +220,30 @@ class MainActivity : ComponentActivity() {
             return@launchAction
         }
         if (loginCooldown?.server == server) loginCooldown = null
-        val session = Login(server, username.trim(), response.getString("access_token"), response.getString("role"))
+        finishSignIn(server, username.trim(), response)
+    }
+
+    private fun signInGoogle(address: String, credential: String, register: Boolean) = launchAction {
+        val server = serverAddress(address)
+        require(server.startsWith("https://"))
+        if (loginCooldown?.let { it.server == server && it.remainingSeconds() > 0 } == true) return@launchAction
+        val response = try {
+            val path = if (register) "/auth/google/registro" else "/auth/google"
+            TilthApi(server).request(path, "POST", JSONObject().put("credential", credential)) as JSONObject
+        } catch (error: ApiError) {
+            if (error.status != 429) throw error
+            loginCooldown = LoginCooldown(server, SystemClock.elapsedRealtime() + (error.retryAfterSeconds ?: 30L) * 1000)
+            return@launchAction
+        }
+        val payload = response.getString("access_token").split('.')[1]
+        val username = JSONObject(android.util.Base64.decode(payload, android.util.Base64.URL_SAFE).toString(Charsets.UTF_8))
+            .getString("sub")
+        loginCooldown = null
+        finishSignIn(server, username, response)
+    }
+
+    private suspend fun finishSignIn(server: String, username: String, response: JSONObject) {
+        val session = Login(server, username, response.getString("access_token"), response.getString("role"))
         if (session.role in listOf("simulator", "device")) throw IllegalArgumentException("Usa una cuenta personal de Tilth.")
         store.clear()
         store.saveLogin(session)
@@ -225,8 +256,18 @@ class MainActivity : ComponentActivity() {
         val token = pushToken
         notificationParcel = null
         clearSession()
-        if (session != null && token != null) lifecycleScope.launch {
-            runCatching { TilthApi(session.server, session.token).request("/push-devices", "DELETE", JSONObject().put("token", token)) }
+        if (session != null) lifecycleScope.launch {
+            val api = TilthApi(session.server, session.token)
+            if (token != null) runCatching { api.request("/push-devices", "DELETE", JSONObject().put("token", token)) }
+            runCatching { api.request("/auth/logout", "POST") }
+            try {
+                androidx.credentials.CredentialManager.create(this@MainActivity)
+                    .clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: androidx.credentials.exceptions.ClearCredentialException) {
+                // A credential provider may not be installed.
+            }
             if (firebaseReady(this@MainActivity)) FirebaseMessaging.getInstance().deleteToken()
         }
     }
@@ -284,6 +325,93 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun submitDemo(path: String, method: String, body: JSONObject?, done: () -> Unit) {
+        val sample = demo ?: return
+        val parts = path.trim('/').split('/')
+        val target = parts.getOrNull(1)?.toIntOrNull() ?: return
+        val updated = JSONObject(sample.toString())
+        if (parts.first() == "alerts" && parts.getOrNull(2) == "ack" && method == "POST") {
+            val history = updated.objects("alert_history")
+            history.firstOrNull { it.optInt("id") == target }?.put("acknowledged", true)
+            updated.put("open_alerts", JSONArray(updated.objects("open_alerts").filter { it.optInt("id") != target }))
+        } else {
+            val parcels = updated.objects("parcels")
+            val now = fieldClock(null, sample.string("generated_at")).toString()
+            fun addJournal(parcel: JSONObject, record: JSONObject) {
+                val entries = parcel.objects("demo_journal")
+                val id = (entries.maxOfOrNull { it.optInt("id") } ?: 0) + 1
+                parcel.put("demo_journal", JSONArray(entries + record.put("id", id).put("t", now).put("author", "Demo")))
+            }
+            if (parts.first() == "parcels" && body != null) {
+                val parcel = parcels.firstOrNull { it.optInt("id") == target } ?: return
+                val record = JSONObject(body.toString())
+                when (parts.getOrNull(2)) {
+                    "log" -> if (method == "POST") {
+                        val mm = record.optDouble("mm").takeIf(Double::isFinite)
+                        val title = if (mm == null) "Nota" else "Riego de ${displayNumber(mm)} mm"
+                        addJournal(parcel, record.put("title", title))
+                    } else return
+                    "irrigations" -> if (method == "POST") {
+                        val id = (parcels.flatMap { it.objects("demo_plans") }.maxOfOrNull { it.optInt("id") } ?: 0) + 1
+                        parcel.put("demo_plans", JSONArray(parcel.objects("demo_plans") +
+                            record.put("id", id).put("status", "pendiente")))
+                    } else return
+                    "treatments" -> if (method == "PUT") {
+                        val product = record.string("product")
+                        val treatments = parcel.objects("demo_treatments")
+                        val previous = treatments.firstOrNull { it.string("product").equals(product, ignoreCase = true) }
+                        val id = previous?.optInt("id") ?: ((treatments.maxOfOrNull { it.optInt("id") } ?: 0) + 1)
+                        parcel.put("demo_treatments", JSONArray(treatments.filter { it.optInt("id") != id } + record.put("id", id)))
+                    } else return
+                    else -> return
+                }
+            } else if (parts.first() == "irrigations") {
+                val parcel = parcels.firstOrNull { candidate -> candidate.objects("demo_plans").any { it.optInt("id") == target } } ?: return
+                val plan = parcel.objects("demo_plans").first { it.optInt("id") == target }
+                if (plan.string("status") != "pendiente") return
+                when {
+                    method == "PATCH" && body != null -> {
+                        for (key in listOf("start", "mm", "note")) plan.put(key, body.get(key))
+                        plan.remove("due")
+                    }
+                    method == "DELETE" -> plan.put("status", "cancelado")
+                    method == "POST" && parts.getOrNull(2) == "done" -> {
+                        val mm = plan.optDouble("mm")
+                        plan.put("status", "hecho").put("done_at", now).put("done_mm", mm)
+                        addJournal(parcel, JSONObject().put("kind", "riego").put("mm", mm)
+                            .put("title", "Riego de ${displayNumber(mm)} mm").put("text", plan.string("note")))
+                    }
+                    else -> return
+                }
+            } else return
+        }
+        demo = updated
+        message = ""
+        done()
+    }
+
+    private fun createDemoParcel(body: JSONObject, done: (Int) -> Unit) {
+        val sample = demo ?: return
+        val parcels = sample.objects("parcels")
+        val name = body.string("name")
+        if (parcels.any { it.string("name").equals(name, ignoreCase = true) }) {
+            message = "Ya hay una parcela con ese nombre."
+            return
+        }
+        val id = (parcels.maxOfOrNull { it.optInt("id") } ?: 0) + 1
+        val parcel = JSONObject(body.toString()).put("id", id).put("sensors", org.json.JSONArray())
+        demo = JSONObject(sample.toString()).put("parcels", org.json.JSONArray(parcels + parcel))
+        message = ""
+        done(id)
+    }
+
+    private fun createParcel(body: JSONObject, done: (Int) -> Unit) = launchAction {
+        val session = login ?: return@launchAction
+        val response = TilthApi(session.server, session.token).request("/parcels", "POST", body) as JSONObject
+        refresh(session)
+        if (login == session) done(response.getInt("id"))
+    }
+
     private fun submit(path: String, method: String, body: JSONObject?, then: () -> Unit) = launchAction {
         val session = login ?: return@launchAction
         TilthApi(session.server, session.token).request(path, method, body)
@@ -319,6 +447,7 @@ class MainActivity : ComponentActivity() {
 }
 
 typealias Submit = (String, String, JSONObject?, () -> Unit) -> Unit
+typealias CreateParcel = (JSONObject, (Int) -> Unit) -> Unit
 
 @Composable
 fun Page(content: @Composable ColumnScope.() -> Unit) {
@@ -345,7 +474,13 @@ fun Input(
 
 @Composable
 fun BigButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick, enabled = enabled, shape = TilthShape, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val radius by animateDpAsState(if (pressed) 18.dp else 30.dp, tween(130), label = "Forma del botón")
+    val scale by animateFloatAsState(if (pressed) .98f else 1f, tween(130), label = "Pulsación")
+    Button(onClick, enabled = enabled, shape = androidx.compose.foundation.shape.RoundedCornerShape(radius),
+        interactionSource = interaction,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).graphicsLayer { scaleX = scale; scaleY = scale }) {
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }

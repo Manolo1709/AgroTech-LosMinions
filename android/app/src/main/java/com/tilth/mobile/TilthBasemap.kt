@@ -1,6 +1,7 @@
 
 package com.tilth.mobile
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -9,8 +10,16 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.maps.MapLibreMap
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.FilterChip
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,18 +42,29 @@ internal enum class Basemap(val label: String, val tiles: String, val credit: St
 
 internal fun basemapStyle(provider: Basemap?): Style.Builder {
     val ground = """{"id":"ground","type":"background","paint":{"background-color":"#e2e7d6"}}"""
+    val satellite = provider == Basemap.Satellite
+    val placeSource = if (satellite) ""","places":{"type":"vector","url":"https://tiles.openfreemap.org/planet"}""" else ""
     val sources = provider?.let {
-        """{"tiles":{"type":"raster","tiles":["${it.tiles}"],"tileSize":256,"maxzoom":19}}"""
+        """{"tiles":{"type":"raster","tiles":["${it.tiles}"],"tileSize":256,"maxzoom":19}$placeSource}"""
     } ?: "{}"
     val base = if (provider == null) "" else """,{"id":"base","source":"tiles","type":"raster"}"""
-    return Style.Builder().fromJson("""{"version":8,"sources":$sources,"layers":[$ground$base]}""")
+    val names = if (satellite) """,{
+      "id":"satellite-names","type":"symbol","source":"places","source-layer":"place","minzoom":5,"maxzoom":17,
+      "filter":["match",["get","class"],["city","town","village","hamlet","suburb"],true,false],
+      "layout":{"text-field":["coalesce",["get","name:es"],["get","name"]],"text-font":["Noto Sans Regular"],
+      "text-size":["interpolate",["linear"],["zoom"],5,11,14,16],"text-max-width":8,
+      "symbol-sort-key":["coalesce",["get","rank"],99]},
+      "paint":{"text-color":"#ffffff","text-halo-color":"#23251c","text-halo-width":1.5}
+    }""".trimIndent() else ""
+    val glyphs = if (satellite) """"glyphs":"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",""" else ""
+    return Style.Builder().fromJson("""{"version":8,$glyphs"sources":$sources,"layers":[$ground$base$names]}""")
 }
 
 @Composable
 internal fun BasemapPicker(current: Basemap, choose: (Basemap) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (provider in Basemap.entries) {
-            FilterChip(selected = provider == current, onClick = { choose(provider) },
+            FieldFilter(selected = provider == current, onClick = { choose(provider) },
                 label = { Text(provider.label) }, modifier = Modifier.heightIn(min = 46.dp))
         }
     }
@@ -54,7 +74,8 @@ internal fun BasemapPicker(current: Basemap, choose: (Basemap) -> Unit) {
 internal fun BasemapAttribution(provider: Basemap) {
     val uri = LocalUriHandler.current
     TextButton(onClick = { uri.openUri(provider.creditUrl) }) {
-        Text(provider.credit, style = MaterialTheme.typography.labelMedium)
+        Text(if (provider == Basemap.Satellite) "${provider.credit} · OpenFreeMap / OSM" else provider.credit,
+            style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -80,4 +101,24 @@ internal fun rememberMapInternet(): Boolean {
         }
     }
     return online
+}
+
+@Composable
+internal fun MapZoomControls(map: MapLibreMap?, modifier: Modifier = Modifier) {
+    Surface(modifier, color = FieldPaper, contentColor = Forest, shape = FieldRounded, shadowElevation = 4.dp) {
+        Column {
+            for ((glyph, label, amount) in listOf(Triple("+", "Acercar mapa", .5), Triple("−", "Alejar mapa", -.5))) {
+                IconButton(
+                    onClick = {
+                        map?.let { controller ->
+                            val zoom = CameraUpdateFactory.zoomBy(amount)
+                            if (ValueAnimator.areAnimatorsEnabled()) controller.animateCamera(zoom, 230)
+                            else controller.moveCamera(zoom)
+                        }
+                    },
+                    enabled = map != null, modifier = Modifier.size(51.dp).semantics { contentDescription = label },
+                ) { Text(glyph, style = MaterialTheme.typography.headlineSmall) }
+            }
+        }
+    }
 }

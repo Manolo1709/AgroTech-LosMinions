@@ -15,8 +15,10 @@ from backend.seed import seed
 def limite_limpio():
     # El contador de intentos fallidos vive en memoria: cada test empieza de cero.
     limite._fallos.clear()
+    limite._envios_correo.clear()
     yield
     limite._fallos.clear()
+    limite._envios_correo.clear()
 
 
 @pytest.fixture(autouse=True)

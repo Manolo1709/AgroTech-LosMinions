@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/datos-reales", tags=["datos reales (admin)"], de
 
 @router.get("")
 def ver(session: Session = Depends(get_session)):
-    return datos_reales.estado(session)
+    return {**datos_reales.estado(session), "identidad_verificada": True}
 
 
 @router.post("", status_code=201)

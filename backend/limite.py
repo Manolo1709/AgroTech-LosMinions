@@ -15,9 +15,11 @@ import time
 from collections import deque
 
 MAX_FALLOS = 5
+MAX_FALLOS_CUENTA = 15
 VENTANA = 15 * 60  # segundos
 
 _fallos: dict[str, deque] = {}
+_envios_correo: dict[tuple[str, str], deque] = {}
 _cerrojo = threading.Lock()
 
 
@@ -31,8 +33,10 @@ def ip_real(ip_conexion: str, cabeceras) -> str:
         local = False
     if local:
         real = (cabeceras.get("x-real-ip") or "").strip()
-        if real:
-            return real
+        try:
+            return str(ipaddress.ip_address(real))
+        except ValueError:
+            pass
     return ip_conexion or "desconocida"
 
 
@@ -41,7 +45,7 @@ def _limpiar(cola: deque, ahora: float) -> None:
         cola.popleft()
 
 
-def espera(ip: str) -> int:
+def espera(ip: str, max_fallos: int = MAX_FALLOS) -> int:
     """Segundos que le faltan a esa IP para poder volver a intentarlo (0 si puede ya)."""
     ahora = time.monotonic()
     with _cerrojo:
@@ -49,7 +53,7 @@ def espera(ip: str) -> int:
         if not cola:
             return 0
         _limpiar(cola, ahora)
-        if len(cola) < MAX_FALLOS:
+        if len(cola) < max_fallos:
             return 0
         return max(1, int(VENTANA - (ahora - cola[0])) + 1)
 
@@ -68,6 +72,30 @@ def anotar_fallo(ip: str) -> None:
 def anotar_acierto(ip: str) -> None:
     with _cerrojo:
         _fallos.pop(ip, None)
+
+
+def reservar_envio_correo(tipo: str, user_id: int, correo: str) -> int:
+    """Reserva un envío manual. Devuelve segundos de espera si se agota alguna cuota."""
+    cuotas = (
+        ((tipo, f"cuenta:{user_id}"), 1 if tipo == "prueba" else 10),
+        (("correo", correo.strip().casefold()), 2),
+        (("correo", "global"), 40),
+    )
+    with _cerrojo:
+        ahora = time.monotonic()
+        for clave, cola in list(_envios_correo.items()):
+            _limpiar(cola, ahora)
+            if not cola:
+                del _envios_correo[clave]
+        espera = 0
+        for clave, maximo in cuotas:
+            cola = _envios_correo.get(clave)
+            if cola and len(cola) >= maximo:
+                espera = max(espera, int(VENTANA - (ahora - cola[0])) + 1)
+        if not espera:
+            for clave, _ in cuotas:
+                _envios_correo.setdefault(clave, deque()).append(ahora)
+        return espera
 
 
 def mensaje_espera(segundos: int) -> str:

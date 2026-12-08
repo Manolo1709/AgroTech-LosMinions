@@ -374,10 +374,6 @@ function elegir(id) {
 }
 
 /* ───────── colocar sensores (solo admin: lo comprueba el servidor) ───────── */
-function esAdmin() {
-  const t = token(); if (!t) return false;
-  try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role === "admin"; } catch (e) { return false; }
-}
 let avisoT = 0;
 function avisar(t) { aviso(t); clearTimeout(avisoT); avisoT = setTimeout(() => aviso(""), 3500); }
 async function ponerSensor(s, x, z) {
@@ -501,7 +497,10 @@ async function montar(ortofoto) {
     else if (S.colocando) return avisar("Toca primero un sensor");
     if (S.sel) elegir(S.sel);
   }
-  S.admin = esAdmin(); $("#b-colocar").hidden = !S.admin;
+  pedir("/parcels/" + encodeURIComponent(ID) + "/permissions")
+    .then((r) => r.json())
+    .then((p) => { S.admin = !!p.link_sensors; $("#b-colocar").hidden = !S.admin; })
+    .catch(() => { $("#b-colocar").hidden = true; });
   progreso(1); setTimeout(() => $("#carga").classList.add("fuera"), 150);
   window.__gemelo = { S, pines, cam, controles, scene, renderer, arboles: () => arboles };
   const v = new T.Vector3();

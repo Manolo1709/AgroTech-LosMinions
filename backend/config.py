@@ -4,6 +4,8 @@
 """Configuración leída de variables de entorno (con valores por defecto para desarrollo)."""
 
 import os
+from secrets import token_urlsafe
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -12,12 +14,30 @@ load_dotenv()
 #   postgresql+psycopg://usuario:clave@localhost/agrotech
 DATABASE_URL = os.getenv("AGRO_DATABASE_URL", "sqlite:///agrotech.db")
 
-# Clave para firmar los tokens JWT. En producción hay que cambiarla.
-SECRET_KEY = os.getenv("AGRO_SECRET_KEY", "cambia-esta-clave-en-produccion-por-una-larga")
+_environment = os.getenv("AGRO_ENV", "development").strip().lower()
+if _environment not in {"development", "production"}:
+    raise RuntimeError("AGRO_ENV debe ser development o production")
+PRODUCTION = _environment == "production"
+_configured_secret = os.getenv("AGRO_SECRET_KEY", "").strip()
+if PRODUCTION and len(_configured_secret.encode()) < 32:
+    raise RuntimeError("Define AGRO_SECRET_KEY con una clave aleatoria de al menos 32 bytes")
+if _configured_secret in {"cambia-esto", "cambia-esta-clave-en-produccion-por-una-larga"}:
+    raise RuntimeError("Sustituye la clave de firma de ejemplo")
+SECRET_KEY = _configured_secret or token_urlsafe(48)
 TOKEN_MINUTES = int(os.getenv("AGRO_TOKEN_MINUTES", "720"))
+CORS_ORIGINS = [origin.strip() for origin in os.getenv("AGRO_CORS_ORIGINS", "").split(",")
+                if origin.strip() and origin.strip() != "*"]
 
 # Habilitar exclusivamente en una instancia de demostración con datos ficticios.
 PUBLIC_READ = os.getenv("AGRO_PUBLIC_READ", "0") == "1"
+if PRODUCTION and PUBLIC_READ:
+    raise RuntimeError("AGRO_PUBLIC_READ no se puede activar en produccion")
+
+DEMO_ACCOUNTS = (
+    ("admin", "admin123", "admin"),
+    ("tecnico", "tecnico123", "tecnico"),
+    ("simulador", "simulador123", "simulator"),
+)
 
 # Copias SQLite. Las programadas se activan al definir AGRO_BACKUP_HOURS.
 BACKUP_DIR = os.getenv("AGRO_BACKUP_DIR", "./backups")
@@ -50,18 +70,19 @@ TELEGRAM_TOKEN = os.getenv("AGRO_TELEGRAM_TOKEN", "")
 TELEGRAM_CHAT = os.getenv("AGRO_TELEGRAM_CHAT", "")
 
 # Avisos por correo (opcional): con AGRO_SMTP_HOST, cada usuario puede activarlos en la página de Avisos.
-# AGRO_SMTP_SEGURIDAD: "starttls" (puerto 587), "ssl" (puerto 465) o "ninguna".
+# AGRO_SMTP_SEGURIDAD: "starttls" (puerto 587) o "ssl" (puerto 465).
 SMTP_HOST = os.getenv("AGRO_SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("AGRO_SMTP_PORT", "587"))
 SMTP_USER = os.getenv("AGRO_SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("AGRO_SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("AGRO_SMTP_FROM", "") or SMTP_USER
 SMTP_SEGURIDAD = os.getenv("AGRO_SMTP_SEGURIDAD", "starttls")
+INVITE_LOGIN_URL = os.getenv("AGRO_INVITE_LOGIN_URL", "https://tilth.es/entrar.html")
 
 # "Continuar con Google": ID de cliente de Google Cloud (tipo "Aplicación web"). Sin él, el botón no aparece.
 GOOGLE_CLIENT_ID = os.getenv("AGRO_GOOGLE_CLIENT_ID", "")
 
 # Registrarse con Google: cualquiera con cuenta de Google puede crearse un usuario de solo consulta, sin acceso a
 # ninguna parcela hasta que el administrador se lo dé. Con "0" solo entran los usuarios dados de alta por el admin.
-GOOGLE_REGISTRO = os.getenv("AGRO_GOOGLE_REGISTRO", "1") == "1"
+GOOGLE_REGISTRO = os.getenv("AGRO_GOOGLE_REGISTRO", "0") == "1"
 GOOGLE_REGISTRO_MAX = int(os.getenv("AGRO_GOOGLE_REGISTRO_MAX", "500"))  # tope de usuarios en total

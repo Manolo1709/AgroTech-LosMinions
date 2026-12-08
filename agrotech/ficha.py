@@ -4,18 +4,26 @@
 """Página de una parcela (/parcela/<id>): su riego, el tiempo de la semana y una gráfica con todos sus datos."""
 
 import reflex as rx
+from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlmodel import Session
 
 from agrotech import datos, ui
 from agrotech.estado import Panel
+from agrotech.gestion import _campo_g
 from backend import config, db
-from backend.access import token_user, visible_parcels
+from backend.access import permissions, token_user, visible_parcels
+from backend.api.routes import post_data
 from backend.ml_predictions import predictions_for_parcels
+from backend.models import Sensor
+from backend.schemas import DataIn
 
 
 class FichaParcela(Panel):
     f: datos.Ficha = datos.FICHA_VACIA
     cargando_ficha: bool = True
+    puede_escribir: bool = False
+    mensaje_lectura: str = ""
     prediccion_ml: datos.TarjetaPrediccionML = datos.PREDICCION_ML_VACIA
     ml_warning: str = "Predicción demostrativa con etiquetas y estado de humedad sintéticos; no es una medición ni recomendación agronómica."
     ml_error: str = ""
@@ -28,6 +36,7 @@ class FichaParcela(Panel):
         with Session(db.engine) as session:
             user = token_user(session, self.token)
             visible = visible_parcels(session, user, demo=config.PUBLIC_READ and not self.token)
+            self.puede_escribir = permissions(session, user, parcela_id).get("write", False)
             if parcela_id in visible:
                 self.f = datos.ficha(session, parcela_id)
                 try:
@@ -50,6 +59,7 @@ class FichaParcela(Panel):
         if str(self.f["id"]) != str(self.router.page.params.get("parcela_id", "")):
             self.cargando_ficha = True
             self.f = datos.FICHA_VACIA
+            self.mensaje_lectura = ""
             yield
         self._cargar()
         self.cargando_ficha = False
@@ -57,6 +67,50 @@ class FichaParcela(Panel):
     @rx.event
     def refrescar_ficha(self, _fecha: str):
         self._cargar()
+
+    @rx.event
+    async def apuntar_lectura(self, form: dict):
+        try:
+            data = DataIn(value=form.get("valor"))
+            with Session(db.engine) as session:
+                user = token_user(session, self.token)
+                if user is None:
+                    raise HTTPException(401, "Entra para registrar lecturas")
+                sensor = session.get(Sensor, form.get("sensor", ""))
+                if sensor is None or str(sensor.parcel_id) != self.f["id"]:
+                    raise HTTPException(404, "Sensor no encontrado en esta parcela")
+                await post_data(sensor.id, data, session, user)
+        except ValidationError:
+            self.mensaje_lectura = "Introduce un valor numérico"
+        except HTTPException as e:
+            self.mensaje_lectura = str(e.detail)
+        else:
+            self.mensaje_lectura = "Lectura guardada"
+        self._cargar()
+
+
+def _lectura():
+    return rx.cond(
+        FichaParcela.puede_escribir & (FichaParcela.f["sensores"].length() > 0),
+        rx.el.details(
+            rx.el.summary("Registrar lectura", class_name="g-avanzado"),
+            rx.form(
+                rx.el.label(
+                    rx.el.span("Sensor", class_name="g-rotulo"),
+                    rx.el.select(
+                        rx.foreach(FichaParcela.f["sensores"], lambda s: rx.el.option(
+                            s["nombre"] + " · " + s["id"] + " (" + s["unidad"] + ")", value=s["id"],
+                        )),
+                        name="sensor", class_name="g-input", required=True,
+                    ), class_name="g-campo",
+                ),
+                _campo_g("valor", "Valor", requerido=True, modo="decimal"),
+                rx.el.button("Guardar lectura", type="submit", class_name="btn btn-borde"),
+                rx.el.p(FichaParcela.mensaje_lectura, role="status"),
+                on_submit=FichaParcela.apuntar_lectura, reset_on_submit=False, class_name="g-tarjeta",
+            ),
+        ), rx.fragment(),
+    )
 
 
 def _dia(d: datos.DiaFicha) -> rx.Component:
@@ -220,6 +274,7 @@ def pagina() -> rx.Component:
                                 rx.el.div(rx.foreach(f["tarjetas"], _sensor), class_name="sensores"),
                                 rx.el.div("Esta parcela todavía no tiene sensores.", class_name="vacio"),
                             ),
+                            _lectura(),
                         ),
                     ),
                     class_name="ficha-rejilla",
