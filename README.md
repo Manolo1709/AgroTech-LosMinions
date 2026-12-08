@@ -1,8 +1,15 @@
-# Tilth · La tierra, en su punto
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tilth-logo-fondo-oscuro.svg">
+    <img src="assets/tilth-logo-fondo-claro.svg" alt="Tilth" width="196">
+  </picture>
+</p>
+
+<h1 align="center">La tierra, en su punto</h1>
 
 Proyecto del equipo **Los Minions** para el **II Reto Agrotech 2026** (Granada).
 
-Tilth es una aplicación web de monitorización de sensores de suelo, clima y luz en tiempo real. Avisa al agricultor de cuándo regar, cuándo esperar y cuándo algo se sale de su punto.
+Tilth es una aplicación web y Android para consultar las lecturas de los sensores de suelo, clima y luz de tus parcelas. Te ayuda a decidir cuándo regar, cuándo esperar y qué avisos necesitan atención.
 
 > *Tilth* (/tɪlθ/): en inglés, el estado de la tierra labrada cuando está lista para sembrar: suelta, húmeda en su justa medida, viva. En español, **tempero**.
 
@@ -12,60 +19,87 @@ Tilth es una aplicación web de monitorización de sensores de suelo, clima y lu
 - [Estructura](#estructura)
 - [Landing](#landing)
 - [Marca](#marca)
-- [Backend y app](#backend-y-app-reflex--api)
+- [Backend y aplicación web](#backend-y-aplicación-web-reflex--api)
   - [Instalación](#instalación)
   - [Ejecución](#ejecución)
   - [API](#api)
 - [Cómo trabajamos con Git](#cómo-trabajamos-con-git)
+- [Tilth para Android](#tilth-para-android)
 - [Licencia](#licencia)
 
 ## Recursos
 
 - [Web oficial de Tilth](https://tilth.es/)
+- [Descargar Tilth 1.1 para Android](https://raw.githubusercontent.com/Manolo1709/AgroTech-LosMinions/aplicacion/android/entrega/Tilth-1.1.apk)
+- [Guía de instalación y uso para Android](https://github.com/Manolo1709/AgroTech-LosMinions/blob/aplicacion/android/README.md)
 
 ## Estructura
 
-```
+```text
 .
-├── agrotech/           App Reflex (interfaz). Monta la API dentro con api_transformer
-│   ├── estado.py         Estado de la app: datos del tablero, sesión, avisos
-│   ├── vistas.py         Pantallas y piezas (tarjeta Surco, avisos, login)
-│   └── datos.py          De la base de datos a los textos que se muestran
-├── assets/             Logotipo y estilos globales de la app
-├── backend/            Base de datos, API REST, alertas y WebSocket
-│   ├── models.py         Tablas: users, parcels, sensors, sensor_data, alerts
-│   ├── services.py       Lógica (guardar lecturas, alertas, histórico, resumen)
-│   ├── api/              Rutas /api/... y /ws/...
-│   └── seed.py           Datos de ejemplo
-├── simulator/          Simulador de sensores que envía datos a la API
-├── tests/              Tests de la API (pytest)
-├── docs/               Arquitectura, plan del backend y evolución del trabajo
-├── landing/            Landing de presentación (prototipo HTML)
-│   ├── index.html
-│   └── media/          Vídeo e imágenes que usa la landing
-├── marca/              Ficha de diseño (DESIGN.md + ficha-diseno.html), tokens y logotipos
-├── originales/         Vídeo y foto originales de los que salen los recursos del hero
-├── LICENSE             GNU GPL v3
+├── agrotech/                 Aplicación web en Reflex
+│   ├── agrotech.py           Configuración de la app y sus páginas
+│   ├── estado.py             Sesión, tablero y avisos
+│   └── vistas.py             Componentes de la interfaz
+├── android/                  Aplicación Android en Kotlin
+│   ├── app/                  Código y recursos de la app
+│   │   └── build.gradle.kts  Configuración y versión de la APK
+│   ├── settings.gradle.kts   Configuración del proyecto Android
+│   └── README.md             Instalación, uso y compilación
+├── assets/                   Estilos, imágenes y paneles de la app web
+│   ├── campo.css             Estilos del tablero
+│   └── mapa-general.html     Mapa interactivo
+├── backend/                  API, base de datos y servicios
+│   ├── api/                  Rutas de la API
+│   ├── main.py               Punto de entrada de FastAPI
+│   ├── models.py             Modelos de datos
+│   ├── services.py           Lecturas, alertas y resúmenes
+│   └── seed.py               Carga de datos de ejemplo
+├── deploy/                   Configuración del servidor web
+│   └── nginx.conf            Rutas públicas y proxy
+├── docs/                     Documentación y capturas
+│   ├── ARQUITECTURA.md       Diseño del sistema
+│   └── DESPLIEGUE.md         Guía de despliegue
+├── landing/                  Portada pública
+│   ├── index.html            Presentación de Tilth
+│   ├── entrar.html           Acceso y registro
+│   └── media/                Imágenes y vídeo de la portada
+├── marca/                    Identidad visual y logotipos
+│   ├── DESIGN.md             Guía de diseño
+│   └── tokens.css            Variables visuales
+├── ml/                       Datos, entrenamiento y predicciones
+│   ├── README_DATASET.md     Documentación del conjunto de datos
+│   └── train.py              Entrenamiento del modelo
+├── originales/              Archivos originales de imagen y vídeo
+├── simulator/               Simulador de lecturas de sensores
+│   └── simulate.py           Ejecución del simulador
+├── tests/                   Pruebas automáticas del servidor
+├── .env.example             Ejemplo de configuración
+├── Dockerfile               Imagen del proyecto
+├── docker-compose.yml       Servicios del despliegue
+├── requirements.txt         Dependencias de Python
+├── rxconfig.py               Configuración de Reflex
+├── LICENSE                   Licencia GNU GPL v3
 └── README.md
 ```
 
 ## Landing
 
-La landing es un prototipo en un solo `index.html`, con *scrollytelling*:
+La portada presenta Tilth con escenas que avanzan al desplazarte por la página.
 
 1. **Hero:** el logo es una ventana a la tierra. Al hacer scroll, el vídeo avanza y la cámara sube hasta Sierra Nevada.
 2. **El nombre:** explicación de *tilth*. La hoja del logo pasa por varias tierras hasta quedarse en verde.
 3. **«Si el suelo hablara…»:** maqueta 3D de una finca simulada (olivar, almendros, aguacates, maíz, tierra labrada y una finca seca) en three.js.
    - Al pasar el ratón por una parcela, se levanta y muestra su lectura; al hacer clic, sube girando 180° y abre un panel con humedad, temperatura y luz.
    - Al hacer scroll, la cámara pasa a vista cenital y la finca se convierte en un mapa de humedad con la cifra de cada parcela. Aparece el remate *«ahora lo hace.»* y cada parcela "piensa" en voz alta con un globo de pensamiento (una de ellas encharcada, otra seca).
-4. **Y si se queja, te avisa:** el globo de la finca seca vuela hasta un iPhone 17 Pro y se convierte en una notificación real de la app, sobre una pantalla de bloqueo de iOS 26. Esta secuencia va por tiempo (2,2 s), no por scroll: se ve entera aunque se baje rápido.
-5. **Cierre:** el lema y los botones para probar la demo y ver el código.
+4. **Y si se queja, te avisa:** el globo de la finca seca se convierte en un aviso simulado en un móvil.
+5. **Cómo funciona y cierre:** una demostración enseña cómo Tilth mide, compara y avisa.
 
-Cada paso entre secciones tiene su propia transición. El scroll es suave y continuo (Lenis, como en [inversa.com](https://inversa.com), la web en la que se inspira el estilo), con dos paradas suaves en la finca: la vista de campo con «Si el suelo hablara…» y la vista de datos con los globos. Al llegar a una parada, la inercia del gesto no cuenta: para seguir hace falta un gesto nuevo.
+El navegador controla el desplazamiento. Si detecta que se ha activado el movimiento reducido, que la conexión es muy lenta o que las animaciones tardan en cargar, Tilth muestra la versión ligera con el mismo contenido y los enlaces de navegación.
 
 ### Ejecutarla en local
 
-El vídeo del hero se carga entero para poder avanzar y retroceder fotograma a fotograma, así que hay que abrirla desde un servidor local (no con doble clic):
+Abre la portada desde un servidor local para que el navegador pueda servir el vídeo y el resto de recursos.
 
 ```bash
 cd landing
@@ -76,7 +110,6 @@ python3 -m http.server 8080
 ### Dependencias (por CDN)
 
 - [GSAP 3.12 + ScrollTrigger](https://gsap.com/) para las animaciones de scroll
-- [Lenis 1.3](https://lenis.darkroom.engineering/) (MIT) para el scroll suave. Si el sistema pide reducir el movimiento, no se usa
 - [three.js r128](https://threejs.org/) para la maqueta 3D (todo el modelado está hecho en código, sin modelos externos)
 - Google Fonts: Inter (titulares, cifras y texto; en cursiva fina para lo que "piensa" el suelo) y JetBrains Mono (botones, etiquetas y datos)
 
@@ -84,8 +117,6 @@ python3 -m http.server 8080
 
 | Qué | Dónde |
 |---|---|
-| Suavidad del scroll | `lerp` y `wheelMultiplier` en `new Lenis(...)` (más bajo, más lento) |
-| Paradas suaves en la finca | `PARADAS` (fracción del recorrido de la finca: `[0.005, 0.47]`) |
 | Duración de la secuencia del aviso en el móvil | `AVISO_S` (segundos) y su disparo en `pnS` |
 | Largo de la sección de la finca | `.p3d` (CSS, `600vh`) |
 | Recorrido extra de "El nombre" | `--hold` (CSS, `120vh`) |
@@ -117,9 +148,9 @@ La guía completa para el frontend está en [`marca/DESIGN.md`](marca/DESIGN.md)
 
 Tipografías: **Inter** (titulares en peso 400, cifras y texto; el logotipo es Inter Display Medium) y **JetBrains Mono** (botones, etiquetas y datos). Todo plano, sin sombras y con esquinas de 3,6px.
 
-## Backend y app (Reflex + API)
+## Backend y aplicación web (Reflex + API)
 
-La app se hace con Python y [Reflex](https://reflex.dev); la API REST con FastAPI va montada dentro de Reflex. Base de datos SQLite (cambiable a PostgreSQL/MySQL/MariaDB).
+La aplicación web usa Python y [Reflex](https://reflex.dev). La API REST de FastAPI se ejecuta dentro de Reflex. Base de datos SQLite (cambiable a PostgreSQL/MySQL/MariaDB).
 
 ### Instalación
 
@@ -138,7 +169,7 @@ python -m backend.seed --history   # crea la BD con datos de ejemplo (6 parcelas
 
 ### Ejecución
 
-Para usar las cuentas y el simulador de ejemplo, configura `AGRO_ENV=development` y `AGRO_PUBLIC_READ=1` en una instancia aislada con datos ficticios. Para Android y un servidor con datos reales, consulta [la guía de la APK](android/README.md).
+Para usar las cuentas y el simulador de ejemplo, configura `AGRO_ENV=development` y `AGRO_PUBLIC_READ=1` en una instancia aislada con datos ficticios. Para Android y un servidor con datos reales, consulta la sección [Tilth para Android](#tilth-para-android).
 
 ![Tablero de Tilth en el ordenador](docs/capturas/tablero-escritorio.png)
 
@@ -351,6 +382,12 @@ print(api.get("/api/sensors/hs001/data", params={"limit": 5}).json())
 
 Más detalle en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md), el plan en
 [docs/PLAN_BACKEND.md](docs/PLAN_BACKEND.md) y la evolución en [docs/EVOLUCION.md](docs/EVOLUCION.md).
+
+## Tilth para Android
+
+Consulta desde el móvil tus parcelas, las lecturas de los sensores, los avisos y la agenda de riego. Entra con tu cuenta de Tilth o explora la demo sin conexión con datos ficticios. Requiere **Android 8.0 o posterior**.
+
+[Descargar Tilth 1.1](https://raw.githubusercontent.com/Manolo1709/AgroTech-LosMinions/aplicacion/android/entrega/Tilth-1.1.apk) · [Guía de instalación y uso](https://github.com/Manolo1709/AgroTech-LosMinions/blob/aplicacion/android/README.md)
 
 ## Licencia
 
