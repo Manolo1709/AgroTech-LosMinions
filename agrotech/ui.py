@@ -225,6 +225,17 @@ def _tema() -> rx.Component:
     )
 
 
+def _interruptor_tema() -> rx.Component:
+    """Claro | Oscuro en el pie del menú: la pastilla se desliza al lado elegido (tema.js lo cambia)."""
+    return rx.el.button(
+        rx.el.span(class_name="tema-pastilla", aria_hidden="true"),
+        rx.el.span(icono("sol"), rx.el.span("Claro", class_name="tema-txt"), class_name="tema-op tema-op-claro"),
+        rx.el.span(icono("luna"), rx.el.span("Oscuro", class_name="tema-txt"), class_name="tema-op tema-op-oscuro"),
+        type="button", class_name="tema-switch", aria_label="Modo oscuro", aria_pressed="false",
+        title="Activar modo oscuro", custom_attrs={"data-tema-toggle": ""},
+    )
+
+
 def esq(alto: str, ancho: str = "100%", radio: str = "", margen: str = "") -> rx.Component:
     """Un bloque gris con un brillo que pasa: el hueco de algo que aún se está cargando."""
     estilo = {"height": alto, "width": ancho}
@@ -260,14 +271,13 @@ def pagina(actual: str, *contenido, refresco: bool = True, pantalla_completa: bo
                     *_items(actual), aria_label="Secciones",
                     style={"display": "flex", "flex_direction": "column", "gap": "4px"},
                 ),
-                rx.el.div(vivo(), _usuario(), class_name="lateral-pie"),
+                rx.el.div(_interruptor_tema(), vivo(), _usuario(), class_name="lateral-pie"),
                 class_name="lateral",
             ),
             rx.el.header(
                 rx.link(logo, href="/", underline="none"), vivo(), _cuenta_movil(),
                 _tema() if not pantalla_completa else rx.fragment(), class_name="barra-movil",
             ),
-            rx.el.div(_tema(), class_name="tema-escritorio") if not pantalla_completa else rx.fragment(),
             rx.el.main(
                 rx.cond(
                     Panel.sesion_caducada & ~Panel.con_sesion,

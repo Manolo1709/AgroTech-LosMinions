@@ -489,10 +489,6 @@ details[open] > .g-avanzado { margin-bottom: 12px; }
 
 /* Preferencia visual de la aplicación */
 .campo .marca-oscura { display: none; }
-.tema-escritorio { display: none; }
-@media (min-width: 1024px) {
-  .tema-escritorio { position: absolute; top: 12px; right: 16px; z-index: 20; display: block; }
-}
 .barra-movil { background: var(--fondo); background: color-mix(in srgb, var(--fondo) 92%, transparent); }
 @media (max-width: 370px) { .barra-movil .vivo { display: none; } .barra-movil > a { margin-right: auto; } }
 html[data-tilth-tema="oscuro"]:has(.campo),
