@@ -12,6 +12,7 @@
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   }
   * { box-sizing: border-box; }
+  .hud[hidden] { display: none; }
   html { color-scheme: light; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #f7f5ed; color: var(--texto); font: 14px/1.35 Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
   #app { position: fixed; inset: 0; background: #f7f5ed; touch-action: none; }
@@ -28,13 +29,38 @@
   .arriba-izq svg { width: 28px; height: 28px; flex: none; }
   .arriba-izq b { display: block; font-size: 15px; }
   .arriba-izq span { color: var(--tenue); font-size: 12px; }
-  .arriba-der { right: 12px; top: 12px; padding: 6px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: min(430px, calc(100% - 24px)); }
+  /* Mandos: columna de iconos arriba a la derecha, como los controles de un mapa */
+  .mandos { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 2; }
+  .grupo { position: relative; display: flex; flex-direction: column; padding: 4px; gap: 2px; border-radius: 14px; }
+  .grupo button.ico { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border-radius: 10px; position: relative; color: var(--texto); }
+  .grupo button.ico svg { width: 19px; height: 19px; }
+  .grupo button.ico.actual { background: var(--ok-fondo); color: var(--bosque); }
+  .grupo button.ico[aria-expanded=true] { background: var(--papel-2); }
+  @media (hover: hover) and (pointer: fine) {
+    .grupo button.ico[data-tip]::after { content: attr(data-tip); position: absolute; right: calc(100% + 10px); top: 50%; transform: translate(4px, -50%); opacity: 0; pointer-events: none;
+      background: var(--bosque); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; padding: 4px 9px; border-radius: 8px;
+      transition: opacity 125ms var(--ease-out), transform 125ms var(--ease-out); }
+    .grupo button.ico[data-tip]:hover::after { opacity: 1; transform: translate(0, -50%); transition-delay: 300ms; }
+    .grupo:hover button.ico[data-tip]:hover::after { transition-delay: 0ms; }
+    .grupo button.ico.actual:hover { background: var(--ok-fondo); }
+  }
+  .pop { position: absolute; right: calc(100% + 8px); top: 0; width: 220px; padding: 6px; border-radius: 14px; transform-origin: top right;
+    transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out); }
+  .pop[hidden] { display: block; opacity: 0; transform: scale(0.96); pointer-events: none; visibility: hidden; }
+  .pop .tit { margin: 6px 10px 4px; font-size: 12px; font-weight: 600; color: var(--tenue); }
+  .pop button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; font-size: 13.5px; font-weight: 500; text-align: left; }
+  .pop button[data-capa][aria-pressed] { background: transparent; color: var(--texto); }
+  @media (hover: hover) and (pointer: fine) { .pop button:hover, .pop button[data-capa][aria-pressed=true]:hover { background: var(--papel-2); } }
+  .pop button[data-capa]::after { content: ""; flex: none; width: 30px; height: 18px; border-radius: 999px; background: #cfd3c4 radial-gradient(circle 7px at 9px 50%, #fff 6.5px, transparent 7px); transition: background-color 160ms ease, background-position 160ms var(--ease-out); background-position: 0 0; background-repeat: no-repeat; }
+  .pop button[data-capa][aria-pressed=true]::after { background-color: var(--ok); background-position: 12px 0; }
+  .pop .linea { height: 1px; background: var(--linea); margin: 6px 4px; }
+  .pop #b-colocar[aria-pressed=true] { background: var(--bosque); color: #fff; }
+  .pop #b-colocar svg { width: 16px; height: 16px; flex: none; }
   button { font: inherit; font-size: 12.5px; font-weight: 600; border: 1px solid transparent; background: transparent; color: var(--texto); border-radius: 999px; padding: 6px 11px; cursor: pointer; transition: transform 140ms var(--ease-out), background 140ms ease; }
   button:active { transform: scale(0.97); }
   button[aria-pressed=true] { background: var(--bosque); color: #fff; }
   @media (hover: hover) and (pointer: fine) { button:hover:not([aria-pressed=true]) { background: var(--papel-2); } }
   button:focus-visible { outline: 2px solid var(--bosque); outline-offset: 2px; }
-  .sep { width: 1px; background: var(--linea); margin: 4px 2px; }
   .abajo-izq { left: 12px; bottom: 34px; width: min(330px, calc(100% - 24px)); padding: 12px 14px; }
   .abajo-izq h2 { margin: 0 0 2px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
   .abajo-izq p { margin: 4px 0 0; color: var(--tenue); font-size: 12.5px; }
@@ -67,13 +93,11 @@
   .vacio b { font-size: 16px; } .vacio p { color: var(--tenue); max-width: 320px; margin: 6px auto 14px; }
   .vacio button { background: var(--bosque); color: #fff; padding: 8px 16px; }
   @media (max-width: 560px) {
-    .arriba-der { left: 12px; right: 12px; max-width: none; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
-    .arriba-der button, .arriba-der .sep { flex: none; white-space: nowrap; }
-    .arriba-izq { top: 66px; padding: 6px 10px; }
+    .arriba-izq { max-width: calc(100% - 82px); padding: 6px 10px; }
+    .grupo button.ico { width: 36px; height: 36px; }
     .abajo-izq { width: calc(100% - 24px); padding: 9px 12px; }
     .abajo-izq p, .abajo-izq .dato:nth-of-type(n+3) { display: none; }
-    .abajo-der { bottom: auto; top: 124px; right: 12px; }
-    .arriba-der button { padding: 6px 9px; }
+    .abajo-der { bottom: auto; top: 70px; right: 64px; width: auto; left: 12px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition-duration: 1ms !important; } }
 </style>
@@ -83,17 +107,25 @@
   <canvas id="lienzo" tabindex="0" aria-label="Maqueta 3D de la parcela. Arrastra para girar, rueda o pellizco para acercar."></canvas>
   <div id="etiquetas"></div>
   <div class="hud arriba-izq" id="tiempo" hidden></div>
-  <div class="hud arriba-der" id="mandos" role="toolbar" aria-label="Capas y vista">
-    <button type="button" data-capa="sensores" aria-pressed="true">Sensores</button>
-    <button type="button" data-capa="arboles" aria-pressed="true">Árboles</button>
-    <button type="button" data-capa="riego" aria-pressed="true">Riego</button>
-    <button type="button" data-capa="tiempo" aria-pressed="true">Tiempo</button>
-    <span class="sep"></span>
-    <button type="button" id="b-finca" title="Acercar a la finca">Finca</button>
-    <button type="button" id="b-aerea" title="Vista desde arriba">Aérea</button>
-    <button type="button" id="b-general" title="Ver toda la maqueta">General</button>
-    <button type="button" id="b-colocar" aria-pressed="false" title="Mover un sensor a su sitio en la finca" hidden>Colocar sensores</button>
-    <button type="button" id="b-girar" aria-pressed="false" title="Girar solo">Girar</button>
+  <div class="mandos" id="mandos">
+    <div class="hud grupo" role="group" aria-label="Vista">
+      <button type="button" class="ico actual" id="b-finca" data-tip="Finca" aria-label="Acercar a la finca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+      <button type="button" class="ico" id="b-aerea" data-tip="Desde arriba" aria-label="Vista desde arriba"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8M8.5 7.5 12 11l3.5-3.5"/><path d="m3.5 16.5 8.5-4 8.5 4-8.5 4Z"/></svg></button>
+      <button type="button" class="ico" id="b-general" data-tip="Toda la zona" aria-label="Ver toda la maqueta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="hud grupo" role="group" aria-label="Más opciones">
+      <button type="button" class="ico" id="b-girar" aria-pressed="false" data-tip="Girar solo" aria-label="Girar solo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4.5h-4.5"/></svg></button>
+      <button type="button" class="ico" id="b-capas" aria-expanded="false" aria-controls="pop-capas" data-tip="Capas" aria-label="Capas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 21 8 12 13 3 8Z"/><path d="m3 12.5 9 5 9-5"/></svg></button>
+      <div class="hud pop" id="pop-capas" hidden>
+        <p class="tit">Mostrar</p>
+        <button type="button" data-capa="sensores" aria-pressed="true">Sensores</button>
+        <button type="button" data-capa="arboles" aria-pressed="true">Árboles</button>
+        <button type="button" data-capa="riego" aria-pressed="true">Riego</button>
+        <button type="button" data-capa="tiempo" aria-pressed="true">Tiempo</button>
+        <div class="linea" id="linea-colocar" hidden></div>
+        <button type="button" id="b-colocar" aria-pressed="false" hidden>Colocar sensores <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10Z"/><circle cx="12" cy="11" r="2"/></svg></button>
+      </div>
+    </div>
   </div>
   <div class="aviso" id="aviso" role="status"></div>
   <div class="hud abajo-izq" id="riego" hidden></div>
@@ -479,7 +511,7 @@ async function montar(ortofoto) {
   controles.enableDamping = !REDUCIDO; controles.dampingFactor = 0.08; controles.minDistance = 12; controles.maxDistance = S.H * 3.4; controles.maxPolarAngle = Math.PI * 0.47;
   controles.target.set(0, alturaEn(0, 0) + 2, 0); controles.autoRotateSpeed = 0.5; controles.zoomSpeed = 0.9;
   controles.autoRotate = !REDUCIDO; $("#b-girar").setAttribute("aria-pressed", controles.autoRotate);
-  controles.addEventListener("start", () => { controles.autoRotate = false; $("#b-girar").setAttribute("aria-pressed", "false"); });
+  controles.addEventListener("start", () => { marcarVista(null); controles.autoRotate = false; $("#b-girar").setAttribute("aria-pressed", "false"); });
   vistaInicial(false, false, true);
   addEventListener("resize", ajustar); new ResizeObserver(ajustar).observe($("#app")); ajustar();
   // Se ve la maqueta entera un momento (para situarse) y se acerca sola a la finca
@@ -500,7 +532,7 @@ async function montar(ortofoto) {
   }
   pedir("/parcels/" + encodeURIComponent(ID) + "/permissions")
     .then((r) => r.json())
-    .then((p) => { S.admin = !!p.link_sensors; $("#b-colocar").hidden = !S.admin; })
+    .then((p) => { S.admin = !!p.link_sensors; $("#b-colocar").hidden = $("#linea-colocar").hidden = !S.admin; })
     .catch(() => { $("#b-colocar").hidden = true; });
   progreso(1); setTimeout(() => $("#carga").classList.add("fuera"), 150);
   window.__gemelo = { S, pines, cam, controles, scene, renderer, arboles: () => arboles };
@@ -564,15 +596,19 @@ document.querySelectorAll("[data-capa]").forEach((b) => b.addEventListener("clic
   if (c === "tiempo") aplicarTiempo();
 }));
 function refrescarTextura() { if (fotoBase) textoCapas(fotoBase); }
-$("#b-finca").addEventListener("click", () => vistaInicial(true));
-$("#b-aerea").addEventListener("click", () => vistaInicial(true, true));
-$("#b-general").addEventListener("click", () => vistaInicial(true, false, true));
+function marcarVista(id) { ["b-finca", "b-aerea", "b-general"].forEach((i) => $("#" + i).classList.toggle("actual", i === id)); }
+$("#b-finca").addEventListener("click", () => { vistaInicial(true); marcarVista("b-finca"); });
+$("#b-aerea").addEventListener("click", () => { vistaInicial(true, true); marcarVista("b-aerea"); });
+$("#b-general").addEventListener("click", () => { vistaInicial(true, false, true); marcarVista("b-general"); });
+function abrirCapas(si) { $("#pop-capas").hidden = !si; $("#b-capas").setAttribute("aria-expanded", si); }
+$("#b-capas").addEventListener("click", (e) => { e.stopPropagation(); abrirCapas($("#pop-capas").hidden); });
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#pop-capas, #b-capas")) abrirCapas(false); });
 $("#b-colocar").addEventListener("click", (e) => {
-  S.colocando = !S.colocando; e.target.setAttribute("aria-pressed", S.colocando); $("#lienzo").style.cursor = S.colocando ? "crosshair" : "";
+  S.colocando = !S.colocando; e.currentTarget.setAttribute("aria-pressed", S.colocando); $("#lienzo").style.cursor = S.colocando ? "crosshair" : "";
   avisar(S.colocando ? "Toca un sensor y luego el sitio del terreno donde está" : "");
 });
-$("#b-girar").addEventListener("click", (e) => { controles.autoRotate = !controles.autoRotate; e.target.setAttribute("aria-pressed", controles.autoRotate); });
-addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sel) elegir(S.sel); });
+$("#b-girar").addEventListener("click", (e) => { controles.autoRotate = !controles.autoRotate; e.currentTarget.setAttribute("aria-pressed", controles.autoRotate); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!$("#pop-capas").hidden) return abrirCapas(false); if (S.sel) elegir(S.sel); } });
 </script>
 </body>
 </html>

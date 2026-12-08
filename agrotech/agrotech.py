@@ -60,6 +60,8 @@ app = rx.App(
     stylesheets=[FONT_URL, "/app.css", "/campo.css"],
     head_components=[
         rx.el.link(rel="icon", type="image/svg+xml", href=ruta("/tilth-simbolo.svg")),
+        # Transición "pasada de arado" de la landing para cambiar de página (p. ej. Abrir la parcela desde el mapa)
+        rx.script(src=ruta("/arado.js")),
         # Lateral plegable: se aplica antes de pintar (sin parpadeo) y el botón lo alterna y lo recuerda
         rx.script("""(function(){var K="tilth_lateral",h=document.documentElement;
 try{if(localStorage.getItem(K)==="1")h.classList.add("lateral-plegado")}catch(e){}

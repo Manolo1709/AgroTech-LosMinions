@@ -589,6 +589,12 @@
     sin_senal: ["#6b5cb0", "Sin señal", '<path d="M12 18h.01"/><path d="M9.17 15.17a4 4 0 0 1 5.66 0"/><path d="M6.34 12.34a8 8 0 0 1 4.2 -2.2"/><path d="M3 3l18 18"/>'],
     sin_datos: ["#5e5d55", "Sin datos", '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 8h.01"/><path d="M11 12h1v4h1"/>']
   };
+  // "Abrir la parcela" cambia de página con la pasada de arado de la landing (la pone la app, fuera del iframe)
+  el("fichaIr").addEventListener("click", function (ev) {
+    var t = null; try { t = window.top !== window && window.top.tilthArado; } catch (e) {}
+    if (!t || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button) return;
+    ev.preventDefault(); t(el("fichaIr").href);
+  });
   function rellenarFicha(p) {
     var mi = ++pidFicha, n = p.sensors.length;
     el("fichaT").textContent = p.name;
