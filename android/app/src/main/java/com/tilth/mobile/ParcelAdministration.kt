@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -57,23 +58,66 @@ internal fun SampleParcels(api: TilthApi, enabled: Boolean, submit: Submit) {
 }
 
 @Composable
-internal fun ManageParcelSensors(api: TilthApi, parcel: JSONObject, enabled: Boolean, submit: Submit, removed: () -> Unit) {
+internal fun ManageParcelSensors(
+    api: TilthApi, parcel: JSONObject, enabled: Boolean, mayDeleteParcel: Boolean,
+    error: String, submit: Submit, removed: () -> Unit,
+) {
     val parcelId = parcel.optInt("id")
-    var editingId by remember(parcelId) { mutableStateOf<String?>(null) }
-    var creating by remember(parcelId) { mutableStateOf(false) }
+    var editingId by rememberSaveable(parcelId) { mutableStateOf<String?>(null) }
+    var draftId by rememberSaveable(parcelId) { mutableStateOf<String?>(null) }
+    var sensorToPlace by rememberSaveable(parcelId) { mutableStateOf<String?>(null) }
+    var initialLatitude by rememberSaveable(parcelId) { mutableStateOf<Double?>(null) }
+    var initialLongitude by rememberSaveable(parcelId) { mutableStateOf<Double?>(null) }
     var deleteParcel by remember(parcelId) { mutableStateOf(false) }
-    PanelHeading("Administrar parcela")
+    var notice by rememberSaveable(parcelId) { mutableStateOf("") }
+
+    fun place(id: String, latitude: Double? = null, longitude: Double? = null) {
+        initialLatitude = latitude
+        initialLongitude = longitude
+        sensorToPlace = id
+    }
+
+    PanelHeading("Administrar sensores")
     Text(parcel.string("name"), style = MaterialTheme.typography.titleLarge)
-    FieldAction(onClick = { creating = true }, enabled = enabled) { Text("Crear sensor") }
+    if (notice.isNotBlank()) Text(notice, color = Forest)
+    FieldAction(onClick = {
+        notice = ""
+        draftId = java.util.UUID.randomUUID().toString().replace("-", "").take(15)
+    }, enabled = enabled) { Text("Añadir sensor") }
     for (sensor in parcel.objects("sensors")) {
         FieldAction(onClick = { editingId = sensor.string("id") }, enabled = enabled) {
             Text("${sensorLabel(sensor.string("type"))} · ${sensor.string("id")}")
         }
     }
-    val hasSensors = parcel.objects("sensors").isNotEmpty()
-    TextButton(onClick = { deleteParcel = true }, enabled = enabled && !hasSensors) { Text("Borrar parcela") }
-    if (hasSensors) Text("Borra primero los sensores para poder eliminar la parcela.", color = InkMuted)
-    if (creating) EditSensor(parcelId, null, enabled, submit) { creating = false }
+    if (mayDeleteParcel) {
+        val hasSensors = parcel.objects("sensors").isNotEmpty()
+        TextButton(onClick = { deleteParcel = true }, enabled = enabled && !hasSensors) { Text("Borrar parcela") }
+        if (hasSensors) Text("Borra primero los sensores para poder eliminar la parcela.", color = InkMuted)
+    }
+    draftId?.let { draft ->
+        AddSensor(parcelId, draft, enabled, error, submit, { draftId = null }) { id ->
+            draftId = null
+            place(id)
+        }
+    }
+    sensorToPlace?.let { id ->
+        val lat = initialLatitude ?: parcel.optDouble("lat").takeIf(Double::isFinite)
+        val lon = initialLongitude ?: parcel.optDouble("lon").takeIf(Double::isFinite)
+        ParcelMap(
+            lat, lon, dismiss = {
+                sensorToPlace = null
+                notice = "Puedes colocar el sensor $id más tarde desde esta pantalla."
+            },
+            existingOutline = parcel.optJSONArray("polygon"),
+            sensorName = id, allowSelection = enabled, selectionError = error,
+        ) { latitude, longitude ->
+            val position = JSONObject().put("lat", latitude).put("lon", longitude)
+            submit("/sensors/${Uri.encode(id)}", "PATCH", position) {
+                sensorToPlace = null
+                notice = "Posición de $id guardada."
+            }
+        }
+    }
     editingId?.let { sensorId ->
         val loadedSensor by produceState<Result<JSONObject>?>(null, api, parcelId, sensorId) {
             value = try {
@@ -87,7 +131,11 @@ internal fun ManageParcelSensors(api: TilthApi, parcel: JSONObject, enabled: Boo
         }
         val loaded = loadedSensor
         val sensor = loaded?.getOrNull()
-        if (sensor != null) EditSensor(parcelId, sensor, enabled, submit) { editingId = null }
+        if (sensor != null) EditSensor(sensor, enabled, error, submit, { editingId = null }) {
+            editingId = null
+            place(sensorId, sensor.optDouble("lat").takeIf(Double::isFinite),
+                sensor.optDouble("lon").takeIf(Double::isFinite))
+        }
         else AlertDialog(
             onDismissRequest = { editingId = null },
             title = { Text("Editar sensor") },
@@ -104,16 +152,54 @@ internal fun ManageParcelSensors(api: TilthApi, parcel: JSONObject, enabled: Boo
     }
 }
 
+private enum class SensorKind(
+    val key: String, val prefix: String, val unit: String,
+    val thresholdLow: Double?, val thresholdHigh: Double?, val rangeLow: Double?, val rangeHigh: Double?,
+) {
+    Temperature("temperatura", "t", "ºC", 5.0, 35.0, 16.0, 28.0),
+    SoilHumidity("humedad_suelo", "hs", "%", 20.0, 70.0, 30.0, 60.0),
+    AirHumidity("humedad_ambiente", "ha", "%", 30.0, 90.0, 40.0, 75.0),
+    Light("luminosidad", "l", "lux", null, 100000.0, null, null),
+}
+
 @Composable
-private fun EditSensor(parcel: Int, sensor: JSONObject?, enabled: Boolean, submit: Submit, close: () -> Unit) {
-    val kinds = listOf("temperatura" to "°C", "humedad_suelo" to "%", "humedad_ambiente" to "%", "luminosidad" to "lx")
-    val existing = sensor != null
-    var id by remember { mutableStateOf(sensor?.string("id").orEmpty()) }
-    var type by remember { mutableStateOf(sensor?.string("type") ?: kinds.first().first) }
-    var unit by remember { mutableStateOf(sensor?.string("unit") ?: kinds.first().second) }
-    var description by remember { mutableStateOf(sensor?.string("description").orEmpty()) }
-    var confirm by remember { mutableStateOf(false) }
-    val path = if (existing) "/sensors/${Uri.encode(id)}" else "/sensors"
+private fun AddSensor(parcel: Int, draft: String, enabled: Boolean, error: String,
+    submit: Submit, close: () -> Unit, created: (String) -> Unit) {
+    var kind by rememberSaveable(draft) { mutableStateOf(SensorKind.Temperature) }
+    AlertDialog(
+        onDismissRequest = { if (enabled) close() },
+        title = { Text("Añadir sensor") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("¿Qué mide el sensor?")
+                HistoryChoice(sensorLabel(kind.key), SensorKind.entries.map { it to sensorLabel(it.key) }) { kind = it }
+                Text("Tilth asigna el código, la unidad y los límites iniciales.", color = InkMuted)
+                ErrorText(error)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = enabled, onClick = {
+                val id = "${kind.prefix}-$draft"
+                val body = JSONObject().put("id", id).put("parcel_id", parcel).put("type", kind.key)
+                    .put("unit", kind.unit).put("threshold_low", kind.thresholdLow ?: JSONObject.NULL)
+                    .put("threshold_high", kind.thresholdHigh ?: JSONObject.NULL)
+                    .put("range_low", kind.rangeLow ?: JSONObject.NULL).put("range_high", kind.rangeHigh ?: JSONObject.NULL)
+                submit("/sensors", "POST", body) { created(id) }
+            }) { Text("Añadir") }
+        },
+        dismissButton = { TextButton(onClick = close, enabled = enabled) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+private fun EditSensor(sensor: JSONObject, enabled: Boolean, error: String, submit: Submit,
+    close: () -> Unit, place: () -> Unit) {
+    val id = sensor.string("id")
+    var type by remember(id) { mutableStateOf(sensor.string("type")) }
+    var unit by remember(id) { mutableStateOf(sensor.string("unit")) }
+    var description by remember(id) { mutableStateOf(sensor.string("description")) }
+    var confirm by remember(id) { mutableStateOf(false) }
+    val path = "/sensors/${Uri.encode(id)}"
     if (confirm) {
         ConfirmParcelAction("¿Borrar el sensor $id?", "Se elimina su historial de lecturas.", enabled, { confirm = false }) {
             submit(path, "DELETE", null, close)
@@ -122,27 +208,26 @@ private fun EditSensor(parcel: Int, sensor: JSONObject?, enabled: Boolean, submi
     }
     AlertDialog(
         onDismissRequest = { if (enabled) close() },
-        title = { Text(if (existing) "Editar sensor $id" else "Crear sensor") },
+        title = { Text("Editar sensor $id") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (!existing) OutlinedTextField(id, { id = it }, label = { Text("Identificador") }, singleLine = true)
-                HistoryChoice(sensorLabel(type), (kinds.map { it.first } + type).distinct().map { it to sensorLabel(it) }) { choice ->
+                HistoryChoice(sensorLabel(type), (SensorKind.entries.map { it.key } + type).distinct().map { it to sensorLabel(it) }) { choice ->
                     type = choice
-                    kinds.firstOrNull { it.first == choice }?.let { unit = it.second }
+                    SensorKind.entries.firstOrNull { it.key == choice }?.let { unit = it.unit }
                 }
                 OutlinedTextField(unit, { unit = it.take(12) }, label = { Text("Unidad") }, singleLine = true)
                 OutlinedTextField(description, { description = it.take(200) }, label = { Text("Descripción") })
-                if (existing) TextButton(onClick = { confirm = true }, enabled = enabled) { Text("Borrar sensor") }
+                ErrorText(error)
+                TextButton(onClick = place, enabled = enabled) { Text("Colocar en el mapa") }
+                TextButton(onClick = { confirm = true }, enabled = enabled) { Text("Borrar sensor") }
             }
         },
         confirmButton = {
-            TextButton(enabled = enabled && unit.isNotBlank() && (existing || id.trim().matches(Regex("[a-z0-9][a-z0-9_-]{1,19}"))),
-                onClick = {
-                    val body = JSONObject().put("type", type).put("unit", unit.trim()).put("description", description.trim())
-                    if (!existing) body.put("id", id.trim()).put("parcel_id", parcel)
-                    submit(path, if (existing) "PATCH" else "POST", body, close)
-                }) { Text("Guardar") }
+            TextButton(enabled = enabled && unit.isNotBlank(), onClick = {
+                val body = JSONObject().put("type", type).put("unit", unit.trim()).put("description", description.trim())
+                submit(path, "PATCH", body, close)
+            }) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = close, enabled = enabled) { Text("Cancelar") } },
     )

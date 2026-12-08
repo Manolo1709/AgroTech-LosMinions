@@ -40,12 +40,16 @@ internal enum class Basemap(val label: String, val tiles: String, val credit: St
         "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
 }
 
-internal fun basemapStyle(provider: Basemap?): Style.Builder {
+internal fun basemapStyle(provider: Basemap?, showSigpac: Boolean = false): Style.Builder {
     val ground = """{"id":"ground","type":"background","paint":{"background-color":"#e2e7d6"}}"""
     val satellite = provider == Basemap.Satellite
     val placeSource = if (satellite) ""","places":{"type":"vector","url":"https://tiles.openfreemap.org/planet"}""" else ""
+    val sigpac = provider != null && showSigpac
+    val sigpacSource = if (sigpac) ""","sigpac":{"type":"vector",
+      "tiles":["https://sigpac-hubcloud.es/mvt/recinto@3857@pbf/{z}/{x}/{y}.pbf"],
+      "minzoom":15,"maxzoom":15,"attribution":"SIGPAC © FEGA"}""".trimIndent() else ""
     val sources = provider?.let {
-        """{"tiles":{"type":"raster","tiles":["${it.tiles}"],"tileSize":256,"maxzoom":19}$placeSource}"""
+        """{"tiles":{"type":"raster","tiles":["${it.tiles}"],"tileSize":256,"maxzoom":19}$placeSource$sigpacSource}"""
     } ?: "{}"
     val base = if (provider == null) "" else """,{"id":"base","source":"tiles","type":"raster"}"""
     val names = if (satellite) """,{
@@ -56,8 +60,14 @@ internal fun basemapStyle(provider: Basemap?): Style.Builder {
       "symbol-sort-key":["coalesce",["get","rank"],99]},
       "paint":{"text-color":"#ffffff","text-halo-color":"#23251c","text-halo-width":1.5}
     }""".trimIndent() else ""
+    val boundaries = if (sigpac) """,{"id":"sigpac-shadow","type":"line",
+      "source":"sigpac","source-layer":"recinto","minzoom":15,
+      "paint":{"line-color":"#2c271b","line-opacity":0.85,"line-width":3}},
+      {"id":"sigpac-boundaries","type":"line","source":"sigpac","source-layer":"recinto","minzoom":15,
+      "paint":{"line-color":"#fff1bd","line-opacity":0.93,
+      "line-width":["interpolate",["linear"],["zoom"],15,1,19,1.8]}}""".trimIndent() else ""
     val glyphs = if (satellite) """"glyphs":"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",""" else ""
-    return Style.Builder().fromJson("""{"version":8,$glyphs"sources":$sources,"layers":[$ground$base$names]}""")
+    return Style.Builder().fromJson("""{"version":8,$glyphs"sources":$sources,"layers":[$ground$base$boundaries$names]}""")
 }
 
 @Composable

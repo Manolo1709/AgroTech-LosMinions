@@ -86,6 +86,18 @@ class TilthApi(server: String, private val token: String = "") {
         }
     }
 
+    suspend fun hasOwnPhoto(id: Int): Boolean? = withContext(Dispatchers.IO) {
+        var own: Boolean? = null
+        transfer("/parcels/$id/photo?format=image", "GET", headers = { connection ->
+            own = when (connection.getHeaderField("X-Foto-Propia")) {
+                "1" -> true
+                "0" -> false
+                else -> null
+            }
+        }) { }
+        own
+    }
+
     suspend fun downloadBackup(name: String, dest: java.io.OutputStream) = withContext(Dispatchers.IO) {
         require(name.matches(Regex("[a-zA-Z0-9._-]+")) && name.endsWith(".db.gz"))
         transfer("/backups/$name", "GET") { it.copyTo(dest) }
@@ -122,6 +134,7 @@ class TilthApi(server: String, private val token: String = "") {
     private fun <T> transfer(
         path: String, method: String, body: ByteArray? = null, contentType: String = "",
         readTimeoutMillis: Int = 8000,
+        headers: ((HttpURLConnection) -> Unit)? = null,
         read: (java.io.InputStream) -> T,
     ): T {
         val connection = URI(address + "/api" + path).toURL().openConnection() as HttpURLConnection
@@ -152,6 +165,7 @@ class TilthApi(server: String, private val token: String = "") {
                     else -> "El servidor no pudo completar la operación."
                 }, if (status == 429) retryAfterSeconds(connection.getHeaderField("Retry-After")) else null)
             }
+            headers?.invoke(connection)
             return connection.inputStream.use(read)
         } finally {
             connection.disconnect()

@@ -36,7 +36,7 @@ private fun Choices(label: String, selected: String, values: JSONObject, enabled
 @Composable
 internal fun ParcelForm(api: TilthApi?, parcel: JSONObject?, enabled: Boolean, submit: Submit, done: () -> Unit,
     shared: Boolean, refresh: () -> Unit, create: CreateParcel, created: (Int?) -> Unit, places: ParcelPlaces,
-    visibleParcels: List<JSONObject>, nearby: JSONObject? = null) {
+    visibleParcels: List<JSONObject>, holdingId: Int? = null, nearby: JSONObject? = null) {
     var catalog by remember { mutableStateOf<JSONObject?>(if (api == null) sharedCatalog() else null) }
     var error by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
@@ -219,6 +219,7 @@ internal fun ParcelForm(api: TilthApi?, parcel: JSONObject?, enabled: Boolean, s
                 .put("area_ha", decimal(area) ?: JSONObject.NULL)
                 .put("lat", decimal(lat) ?: JSONObject.NULL)
                 .put("lon", decimal(lon) ?: JSONObject.NULL)
+            if (creating && holdingId != null) body.put("holding_id", holdingId)
             if (outlineChanged) body.put("polygon", outline ?: JSONObject.NULL)
             if (!shared && (photoUrl.isNotBlank() || parcel?.string("photo_url").orEmpty().isNotBlank()))
                 body.put("photo_url", photoUrl.trim().ifBlank { null } ?: JSONObject.NULL)

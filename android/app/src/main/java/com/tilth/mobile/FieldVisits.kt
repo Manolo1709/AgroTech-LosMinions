@@ -1,11 +1,17 @@
 package com.tilth.mobile
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -16,8 +22,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,6 +70,9 @@ internal class VisitBook(initial: List<JSONObject> = emptyList(), private val pe
         val copy = JSONObject(row.toString()).also(edit)
         return update(items.map { if (it === row) copy else it })
     }
+
+    fun saveDraft(key: String, note: String): Boolean =
+        amend(key) { it.put("note", note).put("draft_saved_at", Instant.now().toString()) }
 
     fun finish(key: String, note: String, photo: String?, demo: Boolean) {
         if (amend(key) { it.put("note", note).put("photo", photo).put("reviewed_at", Instant.now().toString()).put("synced", demo) })
@@ -123,6 +141,7 @@ private fun visitStatus(row: JSONObject): String = when {
     row.optBoolean("synced") -> "Revisión guardada"
     row.optBoolean("sync_error") -> "El servidor todavía no ha aceptado la revisión"
     row.string("reviewed_at").isNotBlank() -> "Pendiente de enviar"
+    row.string("draft_saved_at").isNotBlank() || row.string("note").isNotBlank() -> "Borrador guardado"
     else -> "Guardada para la visita"
 }
 
@@ -136,7 +155,13 @@ internal fun VisitDetail(api: TilthApi?, offline: Boolean, book: VisitBook, key:
     val alert = row.optInt("alert_id")
     val reviewed = row.string("reviewed_at").isNotBlank()
     var note by rememberSaveable(key) { mutableStateOf(row.string("note")) }
-    var photo by remember(key) { mutableStateOf(row.string("photo").ifBlank { null }) }
+    val photo = row.string("photo").ifBlank { null }
+    val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    var permissionDenied by rememberSaveable(key) { mutableStateOf(false) }
+    var photoBusy by remember(key) { mutableStateOf(false) }
+    var actionMessage by rememberSaveable(key) { mutableStateOf("") }
+    var actionError by rememberSaveable(key) { mutableStateOf("") }
     var confirmRemove by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var history by remember(key) { mutableStateOf(emptyList<JSONObject>()) }
@@ -164,17 +189,56 @@ internal fun VisitDetail(api: TilthApi?, offline: Boolean, book: VisitBook, key:
             throw cancelled
         } catch (_: Exception) { }
     }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) {
-            val bytes = java.io.ByteArrayOutputStream()
-            val scale = (640f / maxOf(bitmap.width, bitmap.height)).coerceAtMost(1f)
-            val preview = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
-                (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
-            preview.compress(Bitmap.CompressFormat.JPEG, 62, bytes)
-            if (bytes.size() in 1..120_000) {
-                val encoded = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
-                if (book.amend(key) { it.put("photo", encoded) }) photo = encoded
-            } else message = "La foto es demasiado grande. Prueba otra captura."
+    fun attachPhoto(read: () -> Bitmap?) {
+        photoBusy = true
+        actionMessage = ""
+        actionError = ""
+        scope.launch {
+            try {
+                val encoded = withContext(Dispatchers.IO) { read()?.let(::encodeReviewPhoto) }
+                if (encoded == null) actionError = "No se pudo preparar la foto. Prueba con otra."
+                else if (book.amend(key) { it.put("photo", encoded) }) actionMessage = "Foto añadida a la revisión."
+                else actionError = book.error
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                actionError = "No se pudo leer la foto."
+            } finally {
+                photoBusy = false
+            }
+        }
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { image ->
+        if (image != null) attachPhoto { image }
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) attachPhoto {
+            val resolver = context.contentResolver
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) sample *= 2
+            resolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+        }
+    }
+    fun openCamera() {
+        permissionDenied = false
+        try {
+            camera.launch(null)
+        } catch (_: SecurityException) {
+            permissionDenied = true
+            actionError = "Permite el acceso a la cámara en los ajustes de Tilth."
+        } catch (_: android.content.ActivityNotFoundException) {
+            actionError = "El móvil no tiene una cámara disponible. Puedes elegir una foto."
+        }
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) openCamera()
+        else {
+            permissionDenied = true
+            actionError = "Para hacer una foto, permite que Tilth use la cámara."
         }
     }
     PanelHeading("Revisión en campo")
@@ -183,18 +247,54 @@ internal fun VisitDetail(api: TilthApi?, offline: Boolean, book: VisitBook, key:
     if (row.string("message").isNotBlank()) Text(row.string("message"), color = InkMuted)
     Text(visitStatus(row), color = InkMuted)
     VisitSketch(row)
-    if (!reviewed) {
-        OutlinedTextField(note, { note = it.take(500) }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Qué has encontrado") }, minLines = 2)
-        FieldAction(onClick = {
-            runCatching { camera.launch(null) }.onFailure { message = "No se pudo abrir la cámara." }
-        }) { Text(if (photo == null) "Hacer foto" else "Cambiar foto") }
-        if (photo != null) TextButton(onClick = { if (book.amend(key) { it.remove("photo") }) photo = null }) { Text("Quitar foto") }
-        FieldAction(onClick = { book.amend(key) { it.put("note", note.trim()) } }) { Text("Guardar borrador") }
-        BigButton("Marcar como revisado") { book.finish(key, note.trim(), photo, demo = api == null) }
-    } else if (row.string("note").isNotBlank()) Text(row.string("note"))
     val preview = remember(photo) { photo?.let { runCatching { bitmap(Base64.decode(it, Base64.NO_WRAP)) }.getOrNull() } }
-    if (preview != null) Image(preview.asImageBitmap(), "Foto de la revisión", Modifier.fillMaxWidth().height(170.dp))
+    if (!reviewed) {
+        OutlinedTextField(note, {
+            note = it.take(500)
+            if (actionMessage.startsWith("Borrador")) actionMessage = ""
+        }, modifier = Modifier.fillMaxWidth(), label = { Text("Qué has encontrado") }, minLines = 2)
+        if (preview != null) Image(preview.asImageBitmap(), "Foto de la revisión",
+            Modifier.fillMaxWidth().height(170.dp).clip(FieldShape), contentScale = ContentScale.Fit)
+        FieldAction(onClick = {
+            focus.clearFocus()
+            actionMessage = ""
+            actionError = ""
+            if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera()
+            else cameraPermission.launch(Manifest.permission.CAMERA)
+        }, enabled = !photoBusy) { Text(if (photo == null) "Hacer foto" else "Cambiar foto") }
+        TextButton(onClick = {
+            actionMessage = ""
+            actionError = ""
+            gallery.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }, enabled = !photoBusy) { Text("Elegir foto de la galería") }
+        if (permissionDenied) TextButton(onClick = {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null)))
+        }) { Text("Abrir ajustes de Tilth") }
+        if (photo != null) TextButton(onClick = {
+            if (book.amend(key) { it.remove("photo") }) {
+                actionMessage = "Foto quitada."
+                actionError = ""
+            } else actionError = book.error
+        }, enabled = !photoBusy) { Text("Quitar foto") }
+        if (photoBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        FieldAction(onClick = {
+            focus.clearFocus()
+            actionError = ""
+            actionMessage = ""
+            if (book.saveDraft(key, note.trim())) actionMessage = "Borrador guardado en este móvil. Puedes retomarlo desde Revisiones de campo."
+            else actionError = book.error
+        }, enabled = !photoBusy) { Text("Guardar borrador") }
+        if (actionMessage.isNotBlank()) Text(actionMessage, color = Forest,
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+                .background(LeafTint, FieldShape).padding(12.dp))
+        ErrorText(actionError)
+        BigButton("Marcar como revisado", !photoBusy) { book.finish(key, note.trim(), photo, demo = api == null) }
+    } else {
+        if (row.string("note").isNotBlank()) Text(row.string("note"))
+        if (preview != null) Image(preview.asImageBitmap(), "Foto de la revisión",
+            Modifier.fillMaxWidth().height(170.dp).clip(FieldShape), contentScale = ContentScale.Fit)
+    }
     if (history.isNotEmpty()) {
         Text("Revisiones compartidas", style = MaterialTheme.typography.titleLarge)
         for (remote in history) {
@@ -225,8 +325,23 @@ internal fun VisitDetail(api: TilthApi?, offline: Boolean, book: VisitBook, key:
         text = { if (reviewed && !row.optBoolean("synced")) Text("La revisión pendiente se perderá.") },
         confirmButton = { TextButton(onClick = { book.remove(key); close() }) { Text("Quitar") } },
         dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Volver") } })
-    if (book.error.isNotBlank()) ErrorText(book.error)
+    if (book.error.isNotBlank() && book.error != actionError) ErrorText(book.error)
     if (message.isNotBlank()) Text(message, color = InkMuted)
+}
+
+private fun encodeReviewPhoto(bitmap: Bitmap): String? {
+    val scale = (640f / maxOf(bitmap.width, bitmap.height)).coerceAtMost(1f)
+    val preview = if (scale < 1f) Bitmap.createScaledBitmap(bitmap,
+        (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+        else bitmap
+    return java.io.ByteArrayOutputStream().use { bytes ->
+        for (quality in listOf(68, 52, 36)) {
+            bytes.reset()
+            if (preview.compress(Bitmap.CompressFormat.JPEG, quality, bytes) && bytes.size() in 1..120_000)
+                return@use Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+        }
+        null
+    }
 }
 
 private fun bitmap(bytes: ByteArray): Bitmap? {

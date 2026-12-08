@@ -128,7 +128,9 @@ internal fun AlertsSection(
             HistoryChoice(periods.getValue(days), periods.toList()) { days = it; limit = 40 }
         }
     }
-    if (api != null && !offline && canWrite && filter == "active") {
+    val canReview = if (parcelFilter == 0) parcels.values.any { it.allowsParcelAction("review", canWrite) }
+        else parcels[parcelFilter]?.allowsParcelAction("review", canWrite) == true
+    if (api != null && !offline && canReview && filter == "active") {
         FieldAction(onClick = { confirmation = true }, enabled = !busy) { Text("Marcar todos como vistos") }
     }
     if (confirmation) AlertDialog(
@@ -202,7 +204,7 @@ internal fun AlertsSection(
                         Box(Modifier.padding(bottom = 15.dp)) {
                             NoticeCard(
                                 alert, parcel, id in activeIds,
-                                canMarkSeen = !offline && canWrite && !alert.optBoolean("acknowledged"),
+                                canMarkSeen = !offline && parcel.allowsParcelAction("review", canWrite) && !alert.optBoolean("acknowledged"),
                                 enabled = !busy,
                                 open = { openParcel(parcel.optInt("id")) },
                                 openChart = if (canChart) ({ openChart(alert) }) else null,

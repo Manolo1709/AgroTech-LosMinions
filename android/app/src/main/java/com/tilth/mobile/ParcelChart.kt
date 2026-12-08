@@ -13,6 +13,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -23,7 +25,11 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 private data class ChartPoint(val time: Instant, val value: Double)
-private data class ChartSeries(val id: String, val label: String, val unit: String, val points: List<ChartPoint>)
+private data class ChartSeries(
+    val id: String, val label: String, val unit: String, val points: List<ChartPoint>,
+    val low: Double? = null, val high: Double? = null,
+)
+private data class ChartNotice(val time: Instant, val title: String, val sensor: String)
 private val SeriesColors = listOf(
     Color(0xFF246E52), Color(0xFFAD432C), Color(0xFF345D9D), Color(0xFF855382), Color(0xFF815E17),
 )
@@ -58,7 +64,8 @@ private fun chartSeries(data: JSONObject): List<ChartSeries> {
         ChartPoint(time, value)
     }
     val sensors = data.objects("series").map {
-        ChartSeries(it.string("sensor_id"), it.string("label"), it.string("unit"), points(it.objects("points"), "avg"))
+        ChartSeries(it.string("sensor_id"), it.string("label"), it.string("unit"), points(it.objects("points"), "avg"),
+            it.optDouble("range_low").takeIf(Double::isFinite), it.optDouble("range_high").takeIf(Double::isFinite))
     }
     val weather = data.objects("weather")
     return (sensors + listOf(
@@ -96,6 +103,8 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         else -> now
     }
     val periodStart = (if (forecast) now else periodEnd).minus(hours, ChronoUnit.HOURS)
+    var bands by rememberSaveable(id) { mutableStateOf(true) }
+    var scaleOptions by rememberSaveable(id) { mutableStateOf(false) }
     var leftAxis by remember(id) { mutableStateOf<String?>(null) }
     var rightAxis by remember(id) { mutableStateOf<String?>(null) }
     val from = zoom?.first ?: periodStart
@@ -136,6 +145,10 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         period = it
         zoom = null
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldFilter(bands, { bands = true }, label = { Text("Por sensor") })
+        FieldFilter(!bands, { bands = false }, label = { Text("Comparar curvas") })
+    }
     fun scale(factor: Double) {
         val duration = Duration.between(from, to).seconds
         val window = (duration * factor).toLong().coerceIn(120, 45L * 86400)
@@ -146,13 +159,18 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         val step = (Duration.between(from, to).seconds / 2).coerceAtLeast(60) * direction
         zoom = from.plusSeconds(step) to to.plusSeconds(step)
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldAction(onClick = { scale(.5) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("Acercar") }
-        FieldAction(onClick = { scale(2.0) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("Alejar") }
+    TextButton(onClick = { scaleOptions = !scaleOptions }, enabled = !offline) {
+        Text(if (scaleOptions) "Ocultar controles de escala" else "Ajustar escala")
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldAction(onClick = { shift(-1) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("‹ Anterior") }
-        FieldAction(onClick = { shift(1) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("Siguiente ›") }
+    if (scaleOptions) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FieldAction(onClick = { scale(.5) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("Acercar") }
+            FieldAction(onClick = { scale(2.0) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("Alejar") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FieldAction(onClick = { shift(-1) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("‹ Anterior") }
+            FieldAction(onClick = { shift(1) }, modifier = Modifier.weight(1f), enabled = !offline) { Text("Siguiente ›") }
+        }
     }
     if (zoom != null) TextButton(onClick = { zoom = null }) { Text("Restablecer escala") }
     if (offline) {
@@ -192,6 +210,13 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         .map { it.string("id") }.toSet()
     val moisture = series.filter { it.id in moistureIds }
     val markedEvents = if (showWatering && shown.any { it.id in moistureIds }) events else emptyList()
+    val notices = remember(data, focusedPoint, alert) {
+        data?.objects("alerts").orEmpty().mapNotNull { item ->
+            val time = instant(item.string("t")) ?: return@mapNotNull null
+            ChartNotice(time, item.string("title"), item.string("sensor_id"))
+        } + listOfNotNull(focusedPoint?.let { ChartNotice(it.time, alert?.string("title").orEmpty(), sensorId) })
+    }
+    var selectedTime by remember(from, to) { mutableStateOf<Instant?>(null) }
     val focusedSeries = shown.firstOrNull { it.id == sensorId && focusedPoint != null }
     val highlight = remember(focusedPoint, focusedSeries?.id) { Animatable(0f) }
     LaunchedEffect(highlight) {
@@ -204,7 +229,7 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         val high = values.max()
         if (high == low) (low - 1) to (high + 1) else low to high
     }
-    for (item in series) {
+    if (!bands) for (item in series) {
         FieldFilter(selected = item.id !in hidden, onClick = {
             hidden = if (item.id in hidden) hidden - item.id else hidden + item.id
         }, label = { Text("${item.label} · ${displayNumber(item.points.last().value)} ${item.unit}", color = colors.getValue(item.id)) })
@@ -216,120 +241,141 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
         if (showWatering && watering.error) TextButton(onClick = { retry++ }) { Text("Reintentar carga de riegos") }
         if (showWatering && watering.partial) Text("El historial de riegos mostrado puede estar incompleto.", color = InkMuted)
     }
-    val units = ranges.keys.toList()
-    val left = leftAxis?.takeIf { it in units } ?: units.firstOrNull()
-    val right = rightAxis?.takeIf { it != left && it in units } ?: units.firstOrNull { it != left }
-    if (left != null && units.size > 1) {
-        HistoryChoice("Eje izquierdo · $left", units.map { it to it }) {
-            leftAxis = it
-            if (rightAxis == it) rightAxis = left
+    if (bands) {
+        Text("Toca una franja para consultar un momento en todos los sensores. Arrastra para ampliar un tramo.",
+            style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(localTime(from.toString()), style = MaterialTheme.typography.labelSmall)
+            Text(localTime(to.toString()), style = MaterialTheme.typography.labelSmall)
         }
-        HistoryChoice("Eje derecho · $right", units.filter { it != left }.map { it to it }) { rightAxis = it }
-    }
-    Text("Arrastra sobre un tramo para ampliarlo. Cada unidad tiene su propia escala.",
-        style = MaterialTheme.typography.bodySmall)
-    for ((unit, range) in ranges.filterKeys { it != left && it != right }) Text(
-        "${displayNumber(range.first)} a ${displayNumber(range.second)} $unit",
-        style = MaterialTheme.typography.labelMedium, color = InkMuted,
-    )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(left?.let { "${displayNumber(ranges.getValue(it).second)} $it" }.orEmpty(), color = InkMuted)
-        Text(right?.let { "${displayNumber(ranges.getValue(it).second)} $it" }.orEmpty(), color = InkMuted)
-    }
-    var dragStart by remember(from, to) { mutableFloatStateOf(0f) }
-    var dragEnd by remember(from, to) { mutableFloatStateOf(0f) }
-    var dragging by remember(from, to) { mutableStateOf(false) }
-    val millis = Duration.between(from, to).toMillis()
-    Canvas(Modifier.fillMaxWidth().height(220.dp).pointerInput(from, to, markedEvents) {
-        detectTapGestures { point ->
-            val width = size.width.toFloat().coerceAtLeast(1f)
-            selectedWatering = markedEvents.minByOrNull {
-                abs(Duration.between(from, it.first).toMillis().toFloat() / millis * width - point.x)
-            }?.takeIf {
-                abs(Duration.between(from, it.first).toMillis().toFloat() / millis * width - point.x) <= 23.dp.toPx()
+        selectedTime?.let { Text("Lecturas cerca de ${localTime(it.toString())}", color = Forest) }
+        for (item in series) key(item.id) {
+            val linked = parcel.objects("sensors").firstOrNull { it.string("id") == item.id }
+            val min = item.low ?: linked?.optDouble("range_low")?.takeIf(Double::isFinite)
+            val max = item.high ?: linked?.optDouble("range_high")?.takeIf(Double::isFinite)
+            SensorChartBand(item.copy(low = min, high = max), from, to, colors.getValue(item.id),
+                notices.filter { it.sensor == item.id && it.time in from..to }.distinct(),
+                if (showWatering && item.id in moistureIds) events else emptyList(),
+                selectedTime, { time -> selectedTime = time }, { zoom = it },
+                { selectedWatering = it })
+        }
+    } else {
+        val units = ranges.keys.toList()
+        val left = leftAxis?.takeIf { it in units } ?: units.firstOrNull()
+        val right = rightAxis?.takeIf { it != left && it in units } ?: units.firstOrNull { it != left }
+        if (left != null && units.size > 1) {
+            HistoryChoice("Eje izquierdo · $left", units.map { it to it }) {
+                leftAxis = it
+                if (rightAxis == it) rightAxis = left
             }
+            HistoryChoice("Eje derecho · $right", units.filter { it != left }.map { it to it }) { rightAxis = it }
         }
-    }.pointerInput(from, to) {
-        detectHorizontalDragGestures(
-            onDragStart = { dragStart = it.x; dragEnd = it.x; dragging = true },
-            onHorizontalDrag = { change, amount -> change.consume(); dragEnd += amount },
-            onDragEnd = {
-                dragging = false
-                val width = size.width.toFloat().coerceAtLeast(1f)
-                val first = minOf(dragStart, dragEnd).coerceIn(0f, width)
-                val last = maxOf(dragStart, dragEnd).coerceIn(0f, width)
-                if (abs(last - first) >= 24f) {
-                    val left = from.plusMillis((first / width * millis).toLong())
-                    val right = from.plusMillis((last / width * millis).toLong())
-                    if (Duration.between(left, right).seconds >= 60) zoom = left to right
-                }
-            },
-            onDragCancel = { dragging = false },
+        Text("Arrastra sobre un tramo para ampliarlo. Cada unidad tiene su propia escala.",
+            style = MaterialTheme.typography.bodySmall)
+        for ((unit, range) in ranges.filterKeys { it != left && it != right }) Text(
+            "${displayNumber(range.first)} a ${displayNumber(range.second)} $unit",
+            style = MaterialTheme.typography.labelMedium, color = InkMuted,
         )
-    }) {
-        drawRect(FieldPaper)
-        for (i in 0..4) {
-            val y = size.height * i / 4
-            drawLine(FieldLine, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(left?.let { "${displayNumber(ranges.getValue(it).second)} $it" }.orEmpty(), color = InkMuted)
+            Text(right?.let { "${displayNumber(ranges.getValue(it).second)} $it" }.orEmpty(), color = InkMuted)
         }
-        val top = 7.dp.toPx()
-        fun y(value: Double, range: Pair<Double, Double>) =
-            top + (1 - (value - range.first) / (range.second - range.first)).toFloat() * (size.height - 2 * top)
-        fun x(time: Instant) = Duration.between(from, time).toMillis().toFloat() / millis * size.width
-        for (item in shown) {
-            val range = ranges.getValue(item.unit)
-            val color = colors.getValue(item.id)
-            val points = item.points.map { Offset(x(it.time), y(it.value, range)) }
-            if (points.size == 1) drawCircle(color, 3.dp.toPx(), points.first())
-            for ((a, b) in points.zipWithNext()) drawLine(color, a, b, 2.dp.toPx())
-        }
-        for ((time, entry) in markedEvents) {
-            val column = x(time).coerceIn(5.dp.toPx(), size.width - 5.dp.toPx())
-            val picked = selectedWatering?.second == entry
-            val marker = Color(0xFF345D9D)
-            drawLine(marker.copy(alpha = if (picked) .95f else .55f), Offset(column, 0f),
-                Offset(column, size.height), (if (picked) 3.dp else 1.5.dp).toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
-            drawCircle(marker, (if (picked) 5.dp else 4.dp).toPx(), Offset(column, size.height - 6.dp.toPx()))
-        }
-        if (focusedSeries != null && focusedPoint != null) {
-            val range = ranges.getValue(focusedSeries.unit)
-            val point = Offset(x(focusedPoint.time), y(focusedPoint.value, range))
-            val progress = highlight.value
-            val color = Color(0xFF963D29)
-            if (threshold != null) {
-                val ordinate = y(threshold, range)
-                drawLine(color.copy(alpha = progress * .75f), Offset(0f, ordinate),
-                    Offset(size.width * progress, ordinate), 2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
+        var dragStart by remember(from, to) { mutableFloatStateOf(0f) }
+        var dragEnd by remember(from, to) { mutableFloatStateOf(0f) }
+        var dragging by remember(from, to) { mutableStateOf(false) }
+        val millis = Duration.between(from, to).toMillis()
+        Canvas(Modifier.fillMaxWidth().height(220.dp).pointerInput(from, to, markedEvents) {
+            detectTapGestures { point ->
+                val width = size.width.toFloat().coerceAtLeast(1f)
+                selectedWatering = markedEvents.minByOrNull {
+                    abs(Duration.between(from, it.first).toMillis().toFloat() / millis * width - point.x)
+                }?.takeIf {
+                    abs(Duration.between(from, it.first).toMillis().toFloat() / millis * width - point.x) <= 23.dp.toPx()
+                }
             }
-            drawLine(color.copy(alpha = progress * .35f), Offset(point.x, 0f), Offset(point.x, size.height), 1.dp.toPx())
-            drawCircle(color.copy(alpha = progress * .24f), (5 + 6 * progress).dp.toPx(), point)
-            drawCircle(FieldPaper.copy(alpha = progress), 6.dp.toPx(), point)
-            drawCircle(color.copy(alpha = progress), 4.dp.toPx(), point)
+        }.pointerInput(from, to) {
+            detectHorizontalDragGestures(
+                onDragStart = { dragStart = it.x; dragEnd = it.x; dragging = true },
+                onHorizontalDrag = { change, amount -> change.consume(); dragEnd += amount },
+                onDragEnd = {
+                    dragging = false
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    val first = minOf(dragStart, dragEnd).coerceIn(0f, width)
+                    val last = maxOf(dragStart, dragEnd).coerceIn(0f, width)
+                    if (abs(last - first) >= 24f) {
+                        val left = from.plusMillis((first / width * millis).toLong())
+                        val right = from.plusMillis((last / width * millis).toLong())
+                        if (Duration.between(left, right).seconds >= 60) zoom = left to right
+                    }
+                },
+                onDragCancel = { dragging = false },
+            )
+        }) {
+            drawRect(FieldPaper)
+            for (i in 0..4) {
+                val y = size.height * i / 4
+                drawLine(FieldLine, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            }
+            val top = 7.dp.toPx()
+            fun y(value: Double, range: Pair<Double, Double>) =
+                top + (1 - (value - range.first) / (range.second - range.first)).toFloat() * (size.height - 2 * top)
+            fun x(time: Instant) = Duration.between(from, time).toMillis().toFloat() / millis * size.width
+            for (item in shown) {
+                val range = ranges.getValue(item.unit)
+                val color = colors.getValue(item.id)
+                val points = item.points.map { Offset(x(it.time), y(it.value, range)) }
+                if (points.size == 1) drawCircle(color, 3.dp.toPx(), points.first())
+                for ((a, b) in points.zipWithNext()) drawLine(color, a, b, 2.dp.toPx())
+            }
+            for ((time, entry) in markedEvents) {
+                val column = x(time).coerceIn(5.dp.toPx(), size.width - 5.dp.toPx())
+                val picked = selectedWatering?.second == entry
+                val marker = Color(0xFF345D9D)
+                drawLine(marker.copy(alpha = if (picked) .95f else .55f), Offset(column, 0f),
+                    Offset(column, size.height), (if (picked) 3.dp else 1.5.dp).toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+                drawCircle(marker, (if (picked) 5.dp else 4.dp).toPx(), Offset(column, size.height - 6.dp.toPx()))
+            }
+            if (focusedSeries != null && focusedPoint != null) {
+                val range = ranges.getValue(focusedSeries.unit)
+                val point = Offset(x(focusedPoint.time), y(focusedPoint.value, range))
+                val progress = highlight.value
+                val color = Color(0xFF963D29)
+                if (threshold != null) {
+                    val ordinate = y(threshold, range)
+                    drawLine(color.copy(alpha = progress * .75f), Offset(0f, ordinate),
+                        Offset(size.width * progress, ordinate), 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
+                }
+                drawLine(color.copy(alpha = progress * .35f), Offset(point.x, 0f), Offset(point.x, size.height), 1.dp.toPx())
+                drawCircle(color.copy(alpha = progress * .24f), (5 + 6 * progress).dp.toPx(), point)
+                drawCircle(FieldPaper.copy(alpha = progress), 6.dp.toPx(), point)
+                drawCircle(color.copy(alpha = progress), 4.dp.toPx(), point)
+            }
+            if (dragging) {
+                val left = minOf(dragStart, dragEnd).coerceIn(0f, size.width)
+                val right = maxOf(dragStart, dragEnd).coerceIn(0f, size.width)
+                drawRect(Forest.copy(alpha = .16f), Offset(left, 0f), Size(right - left, size.height))
+            }
         }
-        if (dragging) {
-            val left = minOf(dragStart, dragEnd).coerceIn(0f, size.width)
-            val right = maxOf(dragStart, dragEnd).coerceIn(0f, size.width)
-            drawRect(Forest.copy(alpha = .16f), Offset(left, 0f), Size(right - left, size.height))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(left?.let { "${displayNumber(ranges.getValue(it).first)} $it" }.orEmpty(), color = InkMuted)
+            Text(right?.let { "${displayNumber(ranges.getValue(it).first)} $it" }.orEmpty(), color = InkMuted)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(localTime(from.toString()), style = MaterialTheme.typography.labelSmall)
+            Text(localTime(to.toString()), style = MaterialTheme.typography.labelSmall)
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(left?.let { "${displayNumber(ranges.getValue(it).first)} $it" }.orEmpty(), color = InkMuted)
-        Text(right?.let { "${displayNumber(ranges.getValue(it).first)} $it" }.orEmpty(), color = InkMuted)
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(localTime(from.toString()), style = MaterialTheme.typography.labelSmall)
-        Text(localTime(to.toString()), style = MaterialTheme.typography.labelSmall)
-    }
-    if (markedEvents.isNotEmpty()) HistoryChoice(
+    val selectableWatering = if (bands && showWatering && moisture.isNotEmpty()) events else markedEvents
+    if (selectableWatering.isNotEmpty()) HistoryChoice(
         selectedWatering?.let { "Riego · ${localTime(it.first.toString())}" } ?: "Elegir un riego",
-        markedEvents.map { event ->
+        selectableWatering.map { event ->
             val amount = event.second.optDouble("mm").takeIf(Double::isFinite)?.let { "${displayNumber(it)} mm · " }.orEmpty()
             event to (amount + localTime(event.first.toString()))
         },
     ) { selectedWatering = it }
-    selectedWatering?.takeIf { it in markedEvents }?.let { (time, entry) ->
+    selectedWatering?.takeIf { it in selectableWatering }?.let { (time, entry) ->
         Surface(color = LeafTint, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(entry.string("title").ifBlank { "Riego registrado" }, style = MaterialTheme.typography.titleMedium)
@@ -349,6 +395,118 @@ internal fun ParcelChart(api: TilthApi?, parcel: JSONObject, offline: Boolean, g
                     Text(readings.joinToString(" · "), color = InkMuted)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SensorChartBand(
+    series: ChartSeries, from: Instant, to: Instant, color: Color, notices: List<ChartNotice>,
+    watering: List<Pair<Instant, JSONObject>>, selected: Instant?, onTime: (Instant) -> Unit,
+    onZoom: (Pair<Instant, Instant>) -> Unit, onWatering: (Pair<Instant, JSONObject>?) -> Unit,
+) {
+    val reading = selected?.let { time ->
+        series.points.minByOrNull { abs(Duration.between(it.time, time).toMillis()) }
+    } ?: series.points.last()
+    val values = series.points.map { it.value } + listOfNotNull(series.low, series.high)
+    val min = values.min()
+    val max = values.max()
+    val spread = (max - min).takeIf { it > 0 } ?: 2.0
+    val scaleLow = min - spread * .12
+    val scaleHigh = max + spread * .12
+    val span = Duration.between(from, to).toMillis().coerceAtLeast(1)
+    val reveal = remember(from, to, series.id) { Animatable(0f) }
+    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(640, easing = TilthEase)) }
+    val tap by rememberUpdatedState(onTime)
+    val chooseWatering by rememberUpdatedState(onWatering)
+    val zoom by rememberUpdatedState(onZoom)
+    var first by remember(from, to) { mutableFloatStateOf(0f) }
+    var last by remember(from, to) { mutableFloatStateOf(0f) }
+    var dragging by remember(from, to) { mutableStateOf(false) }
+    fun timeAt(x: Float, width: Float) = from.plusMillis((x.coerceIn(0f, width) / width * span).toLong())
+    fun fraction(time: Instant) = Duration.between(from, time).toMillis().toFloat() / span
+    val closestNotice = if (selected == null) null else notices.minByOrNull { abs(Duration.between(it.time, selected).toMillis()) }
+        ?.takeIf { abs(Duration.between(it.time, selected).toMillis()) <= span / 30 }
+    Surface(color = FieldPaper, shape = FieldShape, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(series.label, style = MaterialTheme.typography.titleMedium, color = Forest)
+            Text("${displayNumber(reading.value)} ${series.unit}", style = MaterialTheme.typography.headlineSmall, color = color)
+            if (selected != null) Text(localTime(reading.time.toString()), color = InkMuted, style = MaterialTheme.typography.bodySmall)
+            val idealLow = series.low
+            val idealHigh = series.high
+            if (idealLow != null && idealHigh != null)
+                Text("Rango ideal · ${displayNumber(idealLow)}–${displayNumber(idealHigh)} ${series.unit}",
+                    color = Forest, style = MaterialTheme.typography.labelSmall)
+            Text(displayNumber(scaleHigh), style = MaterialTheme.typography.labelSmall, color = InkMuted)
+            Canvas(Modifier.fillMaxWidth().height(100.dp).pointerInput(from, to, watering) {
+                detectTapGestures { point ->
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    tap(timeAt(point.x, width))
+                    chooseWatering(watering.minByOrNull { abs(fraction(it.first) * width - point.x) }
+                        ?.takeIf { abs(fraction(it.first) * width - point.x) <= 23.dp.toPx() })
+                }
+            }.pointerInput(from, to) {
+                detectHorizontalDragGestures(
+                    onDragStart = { first = it.x; last = it.x; dragging = true },
+                    onHorizontalDrag = { change, amount -> change.consume(); last += amount },
+                    onDragCancel = { dragging = false },
+                    onDragEnd = {
+                        dragging = false
+                        val width = size.width.toFloat().coerceAtLeast(1f)
+                        val a = timeAt(minOf(first, last), width)
+                        val b = timeAt(maxOf(first, last), width)
+                        if (abs(first - last) >= 24.dp.toPx() && Duration.between(a, b).seconds >= 60) zoom(a to b)
+                    },
+                )
+            }) {
+                fun x(time: Instant) = fraction(time) * size.width
+                fun y(value: Double) = ((scaleHigh - value) / (scaleHigh - scaleLow)).toFloat() * size.height
+                for (i in 0..3) {
+                    val y = size.height * i / 3
+                    drawLine(FieldLine, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                }
+                if (idealLow != null && idealHigh != null && idealHigh > idealLow) {
+                    val top = y(idealHigh)
+                    val bottom = y(idealLow)
+                    drawRect(LeafTint, Offset(0f, top), Size(size.width, bottom - top))
+                    clipRect(top = top, bottom = bottom) {
+                        val step = 9.dp.toPx()
+                        for (n in 0..((size.width + bottom - top) / step).toInt()) {
+                            val x = n * step
+                            drawLine(Forest.copy(alpha = .14f), Offset(x, top), Offset(x - (bottom - top), bottom), 1.dp.toPx())
+                        }
+                    }
+                }
+                for (notice in notices) {
+                    val x = x(notice.time)
+                    drawLine(Color(0xFF9B462D).copy(alpha = .68f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                    drawCircle(Color(0xFF9B462D), 3.dp.toPx(), Offset(x, 6.dp.toPx()))
+                }
+                for ((time, _) in watering) {
+                    val x = x(time)
+                    drawLine(Color(0xFF345D9D), Offset(x, 0f), Offset(x, size.height),
+                        1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+                    drawCircle(Color(0xFF345D9D), 3.dp.toPx(), Offset(x, size.height - 4.dp.toPx()))
+                }
+                clipRect(right = size.width * reveal.value) {
+                    for ((a, b) in series.points.zipWithNext()) drawLine(color,
+                        Offset(x(a.time), y(a.value)), Offset(x(b.time), y(b.value)), 2.dp.toPx())
+                    if (series.points.size == 1) drawCircle(color, 3.dp.toPx(), Offset(x(reading.time), y(reading.value)))
+                }
+                if (selected != null) {
+                    val cursor = x(selected)
+                    drawLine(Forest.copy(alpha = .5f), Offset(cursor, 0f), Offset(cursor, size.height), 1.dp.toPx())
+                    drawCircle(color, 4.dp.toPx(), Offset(x(reading.time), y(reading.value)))
+                }
+                if (dragging) {
+                    val a = minOf(first, last).coerceIn(0f, size.width)
+                    val b = maxOf(first, last).coerceIn(0f, size.width)
+                    drawRect(Forest.copy(alpha = .15f), Offset(a, 0f), Size(b - a, size.height))
+                }
+            }
+            Text(displayNumber(scaleLow), style = MaterialTheme.typography.labelSmall, color = InkMuted)
+            if (closestNotice != null) Text("Aviso · ${closestNotice.title}", color = Color(0xFF9B462D),
+                style = MaterialTheme.typography.labelMedium)
         }
     }
 }

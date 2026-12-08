@@ -380,11 +380,17 @@ async function montar(ortofoto) {
   controles.enableDamping = !REDUCIDO; controles.dampingFactor = 0.08; controles.minDistance = 12; controles.maxDistance = S.H * 3.4; controles.maxPolarAngle = Math.PI * 0.47;
   controles.target.set(0, alturaEn(0, 0) + 2, 0); controles.autoRotateSpeed = 0.5; controles.zoomSpeed = 0.9;
   controles.autoRotate = false; $("#b-girar").setAttribute("aria-pressed", controles.autoRotate);
-  controles.addEventListener("start", () => { controles.autoRotate = false; $("#b-girar").setAttribute("aria-pressed", "false"); });
+  controles.addEventListener("start", () => {
+    cancelarAcercamiento();
+    controles.autoRotate = false;
+    $("#b-girar").setAttribute("aria-pressed", "false");
+  });
+  $("#mandos").addEventListener("pointerdown", cancelarAcercamiento);
   vistaInicial(false, false, true);
   addEventListener("resize", ajustar); new ResizeObserver(ajustar).observe($("#app")); ajustar();
   // Se ve la maqueta entera un momento (para situarse) y se acerca sola a la finca
-  setTimeout(() => vistaInicial(!REDUCIDO), REDUCIDO ? 0 : 450);
+  if (REDUCIDO) vistaInicial(false);
+  else acercamientoInicial = setTimeout(() => vistaInicial(true), 450);
   let t0 = performance.now(), movio = false, abajo = null;
   lienzo.addEventListener("pointerdown", (e) => { abajo = [e.clientX, e.clientY]; movio = false; });
   lienzo.addEventListener("pointermove", (e) => { if (abajo && Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 5) movio = true; });
@@ -444,12 +450,18 @@ function distCerca() {
   const v = (cam.fov * Math.PI) / 360, h = Math.atan(Math.tan(v) * cam.aspect);
   return Math.min(S.dist, Math.max(60, (S.R * 1.15) / Math.tan(Math.min(v, h))));
 }
+let acercamientoInicial, camaraAnimada;
+function cancelarAcercamiento() {
+  clearTimeout(acercamientoInicial);
+  cancelAnimationFrame(camaraAnimada);
+}
 function vistaInicial(animar, aerea, general) {
+  cancelarAcercamiento();
   const d = general ? S.H * 3.3 : distCerca(), polar = aerea ? 0.05 : general ? 0.95 : 0.9, az = aerea ? Math.PI * 0.9 : mejorAzimut(d, polar);
   const dest = new T.Vector3(Math.sin(polar) * Math.sin(az) * d, Math.cos(polar) * d, Math.sin(polar) * Math.cos(az) * d).add(controles.target);
   if (!animar || REDUCIDO) { cam.position.copy(dest); controles.update(); return; }
   const ini = cam.position.clone(), t0 = performance.now();
-  (function paso(t) { const k = Math.min(1, (t - t0) / 800), e = 1 - Math.pow(1 - k, 3); cam.position.lerpVectors(ini, dest, e); controles.update(); if (k < 1) requestAnimationFrame(paso); })(t0);
+  (function paso(t) { const k = Math.min(1, (t - t0) / 800), e = 1 - Math.pow(1 - k, 3); cam.position.lerpVectors(ini, dest, e); controles.update(); if (k < 1) camaraAnimada = requestAnimationFrame(paso); })(t0);
 }
 function ajustar() { const a = $("#app"), w = a.clientWidth, h = a.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 

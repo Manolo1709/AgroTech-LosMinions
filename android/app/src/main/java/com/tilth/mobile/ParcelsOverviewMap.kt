@@ -22,6 +22,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -125,7 +134,12 @@ internal fun ParcelsMapSection(
 ) {
     var mapVersion by remember { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableStateOf("Parcelas") }
+    var sigpac by rememberSaveable { mutableStateOf(false) }
     var sheet by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchActive by remember { mutableStateOf(false) }
+    var siteFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
     var recenter by remember { mutableIntStateOf(0) }
     var previewId by rememberSaveable { mutableStateOf<Int?>(null) }
     var inspectedSensor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -159,7 +173,8 @@ internal fun ParcelsMapSection(
         val id = it.optInt("id")
         id == createdId || (requestedSensor != null && id == selectedId) ||
             (!incidentsOnly || id in incidentParcels) &&
-            (level == null || status[id]?.first == level) && (crop == null || it.string("crop") == crop)
+            (level == null || status[id]?.first == level) && (crop == null || it.string("crop") == crop) &&
+            (siteFilter == null || parcelMapSites(it).any { value -> placeKey(value) == siteFilter })
     }
     val plots = remember(filtered, mapData, status) {
         filtered.mapNotNull { item ->
@@ -173,7 +188,10 @@ internal fun ParcelsMapSection(
     val mappedSensor = plots.firstOrNull { it.id == selectedId }?.sensors
         ?.firstOrNull { it.string("id") == requestedSensor }
     val sensorPoint = mappedSensor?.let { coordinates(it.optDouble("lat"), it.optDouble("lon")) }
-    BackHandler(preview != null) { previewId = null; confirmationId = null; clearSensor() }
+    BackHandler(preview != null || searchActive) {
+        if (searchActive) focusManager.clearFocus()
+        else { previewId = null; confirmationId = null; clearSensor() }
+    }
     fun focus(id: Int, sensor: String? = null) {
         if (confirmationId != id) confirmationId = null
         select(id)
@@ -200,10 +218,11 @@ internal fun ParcelsMapSection(
     }
     Box(Modifier.fillMaxSize()) {
         ParcelOverview(plots, basemap, selected?.optInt("id"), recenter, mode, preview != null,
-            incidentSensors, requestedSensor ?: inspectedSensor, sensorPoint, Modifier.matchParentSize()) { id, sensor ->
+            incidentSensors, requestedSensor ?: inspectedSensor, sensorPoint, sigpac && mode != "Mapa 3D", Modifier.matchParentSize()) { id, sensor ->
+            focusManager.clearFocus()
             if (mode == "Mapa 3D") open(id) else focus(id, sensor)
         }
-        Row(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 72.dp, end = 12.dp),
+        Row(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 80.dp, end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             FieldFilter(incidentsOnly, {
                 incidentsOnly = !incidentsOnly
@@ -219,15 +238,46 @@ internal fun ParcelsMapSection(
             }, label = { Text("Incidencias · ${incidentParcels.size}") })
             FieldAction(onClick = openSensors) { Text("Sensores") }
         }
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FieldAction(onClick = { sheet = "parcels" }, modifier = Modifier.weight(1f)) {
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.nav_search), null, Modifier.size(19.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(selected?.string("name") ?: "Buscar parcela", maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp).zIndex(2f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it.take(100) },
+                    singleLine = true, shape = FieldRounded,
+                    label = { Text("Buscar en el mapa") },
+                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = FieldPaper, unfocusedContainerColor = FieldPaper),
+                    leadingIcon = { Icon(androidx.compose.ui.res.painterResource(R.drawable.nav_search), null) },
+                    trailingIcon = if (query.isBlank()) null else ({
+                        IconButton(onClick = {
+                            query = ""; siteFilter = null; selectCrop(null); select(null)
+                            previewId = null; confirmationId = null; recenter++
+                        }, modifier = Modifier.semantics { contentDescription = "Limpiar búsqueda" }) {
+                            Text("×", style = MaterialTheme.typography.titleLarge)
+                        }
+                    }),
+                    modifier = Modifier.weight(1f).onFocusChanged { searchActive = it.isFocused },
+                )
+                FieldAction(onClick = { focusManager.clearFocus(); sheet = "layers" }) { Text("Capas") }
             }
-            FieldAction(onClick = { sheet = "layers" }) { Text("Capas") }
+            if (searchActive) MapSuggestions(parcels, query) { option ->
+                focusManager.clearFocus()
+                query = option.label
+                incidentsOnly = false
+                selectLevel(null)
+                selectCrop(option.crop)
+                siteFilter = option.site
+                select(null)
+                previewId = null
+                confirmationId = null
+                val id = option.parcelId
+                if (id == null) recenter++
+                else {
+                    val parcel = parcels.firstOrNull { it.optInt("id") == id }
+                    if (parcel != null && plot(mapData[id] ?: parcel, parcel.objects("sensors").size, 0) != null) focus(id)
+                    else open(id)
+                }
+            }
         }
         if (create != null && preview == null) FieldAction(onClick = create,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 54.dp)) {
@@ -276,6 +326,10 @@ internal fun ParcelsMapSection(
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PanelHeading("Capas del mapa")
+                FieldAction(onClick = {
+                    query = ""; siteFilter = null; selectCrop(null); selectLevel(null); incidentsOnly = false
+                    select(null); previewId = null; confirmationId = null; recenter++; sheet = ""
+                }, enabled = parcels.isNotEmpty()) { Text("Encuadrar todas") }
                 BasemapPicker(basemap, chooseBasemap)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     for ((value, label) in listOf("Parcelas" to "Mapa", "Humedad" to "Humedad", "Mapa 3D" to "3D")) {
@@ -284,6 +338,12 @@ internal fun ParcelsMapSection(
                             if (value == "Mapa 3D") chooseBasemap(Basemap.Satellite)
                         }, label = { Text(label) })
                     }
+                }
+                if (mode != "Mapa 3D") {
+                    FieldFilter(selected = sigpac, onClick = { sigpac = !sigpac },
+                        label = { Text("Lindes SIGPAC") }, modifier = Modifier.heightIn(min = 48.dp))
+                    if (sigpac) Text("Acerca el mapa para ver los recintos. Fuente: SIGPAC © FEGA.",
+                        color = InkMuted, style = MaterialTheme.typography.bodySmall)
                 }
                 if (canPlaceSensors) {
                     FieldAction(onClick = { pendingExpanded = !pendingExpanded }, enabled = pending.isNotEmpty()) {
@@ -309,34 +369,6 @@ internal fun ParcelsMapSection(
                 MapFilter(crop?.let(::cropName) ?: "Todos los cultivos",
                     listOf("Todos los cultivos" to null) + crops.map { cropName(it) to it },
                     { selectCrop(it); previewId = null; confirmationId = null; recenter++ }, Modifier.fillMaxWidth())
-            }
-        } else {
-            var query by remember { mutableStateOf("") }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                PanelHeading("Parcelas")
-                OutlinedTextField(query, { query = it }, label = { Text("Buscar por nombre, cultivo o localidad") },
-                    singleLine = true, shape = FieldRounded, modifier = Modifier.fillMaxWidth())
-                FieldAction(onClick = {
-                    select(null); previewId = null; confirmationId = null; recenter++; sheet = ""
-                }, enabled = plots.isNotEmpty()) {
-                    Text("Encuadrar todas")
-                }
-                val search = parcelSearchKey(query)
-                val matches = filtered.filter {
-                    listOf(it.string("name"), it.string("location"), it.string("zone"), cropName(it.string("crop")))
-                        .any { value -> parcelSearchKey(value).contains(search) }
-                }
-                if (matches.isEmpty()) Text("No hay parcelas que coincidan.", color = InkMuted)
-                LazyColumn(Modifier.heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(matches, key = { it.optInt("id") }) { item ->
-                        val id = item.optInt("id")
-                        ParcelRow(item, status[id]) {
-                            sheet = ""
-                            if (id in located) focus(id) else open(id)
-                        }
-                    }
-                }
             }
         }
     }
@@ -391,13 +423,32 @@ private fun MapParcelPreview(
                     if (status != null) StateTag(status.first, notice ?: status.second)
                 }
             }
-            if (sensor != null) {
+            val readings = parcel.objects("sensors")
+            if (readings.isNotEmpty()) Column(
+                Modifier.fillMaxWidth().heightIn(max = 125.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                for (reading in readings) {
+                    val highlighted = reading.string("id") == sensor?.string("id")
+                    val value = reading.optJSONObject("last")?.optDouble("value")?.takeIf(Double::isFinite)
+                    val low = reading.optDouble("range_low").takeIf(Double::isFinite)
+                    val high = reading.optDouble("range_high").takeIf(Double::isFinite)
+                    val unit = reading.string("unit")
+                    Surface(color = if (highlighted) LeafTint else FieldBackground, shape = FieldRounded) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            val label = sensorLabel(reading.string("type"))
+                            Text(if (value == null) "$label · Sin lectura" else "$label · ${displayNumber(value)} $unit",
+                                color = Forest, style = MaterialTheme.typography.labelLarge)
+                            if (low != null && high != null) Text("Ideal: ${displayNumber(low)}–${displayNumber(high)} $unit",
+                                color = InkMuted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            if (sensor?.optBoolean("stale") == true) {
                 val latest = sensor.optJSONObject("last")
                 val value = latest?.optDouble("value")?.takeIf(Double::isFinite)
-                Text(if (value == null) "${sensorLabel(sensor.string("type"))} · Sin lectura"
-                    else "${sensorLabel(sensor.string("type"))} · ${displayNumber(value)} ${sensor.string("unit")}",
-                    style = MaterialTheme.typography.labelLarge, color = Forest)
-                if (sensor.optBoolean("stale") && value != null)
+                if (value != null)
                     Text("Última lectura · ${localTime(latest?.string("timestamp").orEmpty())}", color = InkMuted)
             }
             if (unplaced) Text("No hay una posición registrada para este sensor.", color = InkMuted)
@@ -440,7 +491,7 @@ private fun boundaryColor(level: Int): String = when (level) {
 @Composable
 private fun ParcelOverview(
     plots: List<Plot>, basemap: Basemap, selectedId: Int?, recenter: Int, mode: String, preview: Boolean,
-    incidentSensors: Set<String>, focusedSensor: String?, sensorPoint: LatLng?,
+    incidentSensors: Set<String>, focusedSensor: String?, sensorPoint: LatLng?, sigpac: Boolean,
     modifier: Modifier, open: (Int, String?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -489,9 +540,9 @@ private fun ParcelOverview(
         }
     }
     LaunchedEffect(online, basemap) { failed = false }
-    LaunchedEffect(map, online, basemap, failed) {
+    LaunchedEffect(map, online, basemap, failed, sigpac) {
         style = null
-        map?.setStyle(basemapStyle(basemap.takeIf { online && !failed })) { style = it }
+        map?.setStyle(basemapStyle(basemap.takeIf { online && !failed }, sigpac)) { style = it }
     }
     LaunchedEffect(map, style, plots, incidentSensors, focusedSensor) {
         val ready = style ?: return@LaunchedEffect
@@ -584,6 +635,8 @@ private fun ParcelOverview(
         val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
         val source = ready.getSourceAs<GeoJsonSource>(FOCUS_OUTLINE) ?: GeoJsonSource(FOCUS_OUTLINE, empty).also {
             ready.addSource(it)
+            ready.addLayer(LineLayer("$FOCUS_OUTLINE-shadow", FOCUS_OUTLINE).withProperties(
+                lineColor("#263b2c"), lineWidth(8f), lineCap("round"), lineJoin("round")))
             ready.addLayer(LineLayer(FOCUS_OUTLINE, FOCUS_OUTLINE).withProperties(
                 lineColor("#e5f4ab"), lineWidth(5f), lineCap("round"), lineJoin("round")))
         }
@@ -649,7 +702,11 @@ private fun ParcelOverview(
                 style = MaterialTheme.typography.labelMedium, color = Forest)
         }
         Surface(color = FieldPaper, modifier = Modifier.align(Alignment.BottomEnd)) {
-            if (online && !failed) BasemapAttribution(basemap)
+            if (online && !failed) Column(horizontalAlignment = Alignment.End) {
+                if (sigpac) Text("SIGPAC © FEGA", Modifier.padding(horizontal = 10.dp),
+                    style = MaterialTheme.typography.labelSmall)
+                BasemapAttribution(basemap)
+            }
             else Text("Mapa base sin conexión", Modifier.padding(8.dp), style = MaterialTheme.typography.labelMedium)
         }
     }
@@ -713,4 +770,37 @@ private fun inside(point: LatLng, outline: List<LatLng>): Boolean {
             (point.latitude - a.latitude) / (b.latitude - a.latitude)) inside = !inside
     }
     return inside
+}
+
+private data class MapSuggestion(val label: String, val category: String,
+    val parcelId: Int? = null, val site: String? = null, val crop: String? = null)
+
+private fun parcelMapSites(parcel: JSONObject): List<String> =
+    listOf(parcel.string("location"), parcel.string("zone")).filter(String::isNotBlank)
+
+@Composable
+private fun MapSuggestions(parcels: List<JSONObject>, query: String, choose: (MapSuggestion) -> Unit) {
+    val term = parcelSearchKey(query)
+    val options = remember(parcels, term) {
+        val places = placeOptions(parcels.flatMap(::parcelMapSites))
+        val crops = parcels.map { it.string("crop") }.filter(String::isNotBlank).distinct()
+        val byParcel = parcels.map { MapSuggestion(it.string("name"), "Parcela", parcelId = it.optInt("id")) }
+        val candidates = byParcel + places.map { MapSuggestion(it, "Sitio", site = placeKey(it)) } +
+            crops.map { MapSuggestion(cropName(it), "Cultivo", crop = it) }
+        candidates.filter { parcelSearchKey(it.label).contains(term) }
+            .sortedByDescending { parcelSearchKey(it.label).startsWith(term) }.take(8)
+    }
+    Surface(color = FieldPaper, shape = FieldShape, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+            if (options.isEmpty()) Text("No hay resultados", Modifier.padding(12.dp), color = InkMuted)
+            for (option in options) {
+                Row(Modifier.fillMaxWidth().clickable { choose(option) }.heightIn(min = 48.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(option.label, Modifier.weight(1f), color = Forest)
+                    Text(option.category, color = InkMuted, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
 }
