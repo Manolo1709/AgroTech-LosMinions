@@ -1,5 +1,6 @@
 package com.tilth.mobile
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -8,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -22,18 +24,40 @@ internal fun Management(
     api: TilthApi, username: String, parcels: List<JSONObject>, enabled: Boolean, submit: Submit,
     create: () -> Unit, edit: (Int) -> Unit,
 ) {
-    var section by remember { mutableStateOf("Parcelas") }
+    var section by rememberSaveable { mutableStateOf("") }
+    BackHandler(section.isNotEmpty()) { section = "" }
     PanelHeading("Gestión")
-    HistoryChoice(section, listOf("Parcelas", "Usuarios", "Copias de seguridad", "Datos de ejemplo").map { it to it }) { section = it }
+    if (section.isEmpty()) {
+        SettingsDestination("Parcelas", "Crea parcelas y edita sus datos.", R.drawable.nav_map) { section = "Parcelas" }
+        SettingsDestination("Usuarios", "Gestiona cuentas y sus roles.", R.drawable.nav_users) { section = "Usuarios" }
+        SettingsDestination("Sistema", "Descarga y crea copias de seguridad.", R.drawable.nav_settings) { section = "Sistema" }
+        SettingsDestination("Datos de ejemplo", "Carga parcelas y lecturas para probar Tilth.", R.drawable.nav_info) { section = "Datos de ejemplo" }
+        return
+    }
+
+    FieldAction(onClick = { section = "" }) { Text("‹  Volver a Gestión") }
+    PanelHeading(section)
     when (section) {
         "Parcelas" -> {
             BigButton("Añadir parcela", enabled, create)
-            for (parcel in parcels) ParcelRow(parcel) { edit(parcel.optInt("id")) }
+            var search by rememberSaveable { mutableStateOf("") }
+            SettingsSearch(search, "Buscar parcela", { search = it })
+            val matching = parcels.filter { row ->
+                listOf("name", "zone", "location").any { parcelSearchKey(search) in parcelSearchKey(row.string(it)) }
+            }
+            if (matching.isEmpty()) Text("No hay parcelas para esta búsqueda.", color = InkMuted)
+            for (parcel in matching) ParcelRow(parcel) { edit(parcel.optInt("id")) }
         }
         "Usuarios" -> ManageUsers(api, username, enabled, submit)
-        "Copias de seguridad" -> ManageBackups(api, enabled, submit)
+        "Sistema" -> ManageBackups(api, enabled, submit)
         else -> SampleParcels(api, enabled, submit)
     }
+}
+
+@Composable
+private fun SettingsSearch(value: String, label: String, change: (String) -> Unit) {
+    OutlinedTextField(value, { change(it.take(100)) }, label = { Text(label) }, singleLine = true,
+        modifier = Modifier.fillMaxWidth())
 }
 
 private val Roles = listOf("agricultor" to "Agricultor", "tecnico" to "Técnico", "admin" to "Administrador")
@@ -45,15 +69,24 @@ private fun ManageUsers(api: TilthApi, username: String, enabled: Boolean, submi
     var selected by remember { mutableStateOf<JSONObject?>(null) }
     var version by remember { mutableIntStateOf(0) }
     val users = rememberParcelList(api, "/users", true, version)
-    TextButton(onClick = { creating = true }, enabled = enabled) { Text("Crear usuario") }
-    if (users.isNullOrEmpty()) Text("No hay usuarios disponibles.", color = InkMuted)
-    for (user in users.orEmpty()) {
-        HorizontalDivider(color = FieldLine)
-        Text(user.string("username"), style = MaterialTheme.typography.titleMedium)
-        Text(roleName(user.string("role")), color = InkMuted)
-        user.string("email_google").takeIf(String::isNotBlank)?.let { Text(it, color = InkMuted) }
-        FieldAction(onClick = { selected = user }, enabled = enabled) { Text("Editar cuenta") }
+    var search by rememberSaveable { mutableStateOf("") }
+    val term = parcelSearchKey(search)
+    val matching = users.orEmpty().filter { user ->
+        listOf(user.string("username"), user.string("email_google"), roleName(user.string("role")))
+            .any { term in parcelSearchKey(it) }
     }
+    BigButton("Crear usuario", enabled) { creating = true }
+    SettingsSearch(search, "Buscar por nombre, correo o rol", { search = it })
+    if (users == null) Text("Cargando usuarios…", color = InkMuted)
+    else if (matching.isEmpty()) Text("No hay usuarios para esta búsqueda.", color = InkMuted)
+    for (user in matching) {
+        val detail = listOf(roleName(user.string("role")), user.string("email_google"))
+            .filter(String::isNotBlank).joinToString(" · ")
+        SettingsDestination(user.string("username"), detail, R.drawable.nav_users, enabled = enabled) {
+            selected = user
+        }
+    }
+
     val account = selected
     if (account != null || creating) {
         val own = account?.string("username")?.equals(username, ignoreCase = true) == true

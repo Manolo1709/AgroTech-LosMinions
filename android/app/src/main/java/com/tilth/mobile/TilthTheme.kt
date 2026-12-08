@@ -16,13 +16,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val Night = Color(0xFF13140E)
-internal val Panel = Color(0xFF1B1C15)
-internal val Raised = Color(0xFF24251C)
-internal val Line = Color(0xFF33342B)
+internal val Night = Color(0xFF0E131C)
+internal val Panel = Color(0xFF151E2B)
+internal val Raised = Color(0xFF1D2939)
+internal val Line = Color(0xFF35455D)
 internal val Chalk = Color(0xFFF4F3E8)
-internal val Mist = Color(0xFFA3A297)
-internal val InkMuted = Color(0xFF5E5D55)
+internal val Mist = Color(0xFFB0C0D4)
+private val PaperInkMuted = Color(0xFF5E5D55)
+internal val InkMuted: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+internal val FieldBackground: Color @Composable get() = MaterialTheme.colorScheme.background
+internal val FieldPaper: Color @Composable get() = MaterialTheme.colorScheme.surface
+internal val Forest: Color @Composable get() = MaterialTheme.colorScheme.primary
+internal val FieldLine: Color @Composable get() = MaterialTheme.colorScheme.outlineVariant
+internal val LeafTint: Color @Composable get() = MaterialTheme.colorScheme.primaryContainer
 internal val TilthShape = RoundedCornerShape(4.dp)
 
 private val DarkColors = darkColorScheme(
@@ -55,7 +61,7 @@ private val PaperColors = lightColorScheme(
     onBackground = Night,
     surface = Chalk,
     onSurface = Night,
-    onSurfaceVariant = InkMuted,
+    onSurfaceVariant = PaperInkMuted,
     outline = Color(0xFF827F71),
     outlineVariant = Color(0xFFD0CDBF),
     error = Color(0xFFA63F18),
@@ -106,22 +112,30 @@ internal fun TilthLoginTheme(dark: Boolean, content: @Composable () -> Unit) {
 }
 
 private val FieldColors = lightColorScheme(
-    primary = Forest, onPrimary = Color.White,
-    primaryContainer = LeafTint, onPrimaryContainer = Forest,
-    secondary = Color(0xFF5C7358), secondaryContainer = LeafTint,
-    onSecondaryContainer = Forest,
-    background = FieldBackground, onBackground = Color(0xFF222A1F),
-    surface = FieldPaper, onSurface = Color(0xFF222A1F),
-    surfaceContainer = FieldPaper, surfaceContainerHigh = Color(0xFFEBECE0),
-    surfaceVariant = Color(0xFFE9EDE2), onSurfaceVariant = InkMuted,
-    outline = Color(0xFF7B8475), outlineVariant = FieldLine,
+    primary = Color(0xFF1D382F), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE6EDD6), onPrimaryContainer = Color(0xFF1D382F),
+    secondary = Color(0xFF5C7358), secondaryContainer = Color(0xFFE6EDD6),
+    onSecondaryContainer = Color(0xFF1D382F),
+    background = Color(0xFFF4F3E9), onBackground = Color(0xFF222A1F),
+    surface = Color(0xFFFFFEF7), onSurface = Color(0xFF222A1F),
+    surfaceContainer = Color(0xFFFFFEF7), surfaceContainerHigh = Color(0xFFEBECE0),
+    surfaceVariant = Color(0xFFE9EDE2), onSurfaceVariant = PaperInkMuted,
+    outline = Color(0xFF7B8475), outlineVariant = Color(0xFFDCE0D2),
     error = Color(0xFF8F3627), onError = Color.White,
 )
 
+internal fun appBackground(dark: Boolean): Color = if (dark) Night else FieldColors.background
+
 @Composable
-internal fun TilthFieldTheme(content: @Composable () -> Unit) {
+internal fun TilthFieldTheme(dark: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = FieldColors,
+        colorScheme = if (dark) DarkColors.copy(
+            primary = Color(0xFFABCFFF),
+            primaryContainer = Color(0xFF253B55),
+            secondaryContainer = Color(0xFF253B55),
+            onSecondaryContainer = Color(0xFFD5E7FF),
+            outline = Color(0xFF8293AA),
+        ) else FieldColors,
         typography = TilthTypography.copy(
             headlineLarge = label(37, 43), headlineMedium = label(31, 37), titleLarge = label(22, 28),
         ),

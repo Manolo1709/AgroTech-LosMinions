@@ -38,23 +38,29 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMapOptions
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: JSONArray? = null,
-    saveOutline: ((JSONArray, Double) -> Unit)? = null, select: (Double, Double) -> Unit) {
+    saveOutline: ((JSONArray, Double) -> Unit)? = null, sensorName: String? = null,
+    allowSelection: Boolean = true, selectionError: String = "", select: (Double, Double) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val online = rememberMapInternet()
     val editing = saveOutline != null
+    val placing = sensorName != null
     var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     val vertices = rememberSaveable(saver = listSaver<SnapshotStateList<LatLng>, Double>(
@@ -67,10 +73,15 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
     )) { mutableStateListOf<LatLng>().apply {
         for (i in 0 until (existingOutline?.length() ?: 0)) {
             val point = existingOutline?.optJSONArray(i) ?: continue
-            add(LatLng(point.getDouble(0), point.getDouble(1)))
+            val latitude = point.optDouble(0)
+            val longitude = point.optDouble(1)
+            if (latitude.isFinite() && longitude.isFinite()) add(LatLng(latitude, longitude))
         }
         if (size > 1 && first() == last()) removeAt(lastIndex)
     } }
+    var pinLat by rememberSaveable(sensorName) { mutableStateOf<Double?>(null) }
+    var pinLon by rememberSaveable(sensorName) { mutableStateOf<Double?>(null) }
+    val pin = pinLat?.let { latitude -> pinLon?.let { longitude -> LatLng(latitude, longitude) } }
     var moving by rememberSaveable { mutableStateOf(-1) }
     var chooseVertex by remember { mutableStateOf(false) }
     val hectares = polygonHectares(vertices)
@@ -80,14 +91,18 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var failed by remember { mutableStateOf(false) }
     val tapping = rememberUpdatedState<(LatLng) -> Boolean> { coordinate ->
-        if (!editing || !readyToSelect || afterClose != null) false
-        else {
+        if (!readyToSelect || afterClose != null) false
+        else if (placing && allowSelection) {
+            pinLat = coordinate.latitude
+            pinLon = coordinate.longitude
+            true
+        } else if (editing) {
             if (coordinate !in vertices) {
                 if (moving >= 0) { vertices[moving] = coordinate; moving = -1 }
                 else if (vertices.size < 500) vertices.add(coordinate)
             }
             true
-        }
+        } else false
     }
     val view = remember {
         MapLibre.getInstance(context)
@@ -98,10 +113,18 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
                 ready.setPrefetchZoomDelta(0)
                 ready.uiSettings.isRotateGesturesEnabled = false
                 ready.uiSettings.isTiltGesturesEnabled = false
-                if (editing) ready.addOnMapClickListener { tapping.value(it) }
-                val origin = vertices.firstOrNull() ?: LatLng(lat ?: 36.74, lon ?: -3.65)
+                if (editing || placing) ready.addOnMapClickListener { tapping.value(it) }
+                val origin = when {
+                    placing && vertices.isNotEmpty() -> LatLng(vertices.map { it.latitude }.average(), vertices.map { it.longitude }.average())
+                    placing && pin != null -> pin
+                    else -> vertices.firstOrNull() ?: LatLng(lat ?: 36.74, lon ?: -3.65)
+                }
                 ready.cameraPosition = CameraPosition.Builder().target(origin)
-                    .zoom(if (vertices.isNotEmpty()) 16.0 else if (lat != null) 14.0 else 10.0).build()
+                    .zoom(if (vertices.isNotEmpty() || placing && lat != null) 16.0 else if (lat != null) 14.0 else 10.0).build()
+                if (placing && vertices.distinct().size >= 2 && pin == null) doOnLayout {
+                    val bounds = LatLngBounds.Builder().includes(vertices).build()
+                    ready.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, (76 * context.resources.displayMetrics.density).toInt()))
+                }
                 map = ready
             }
         }
@@ -135,7 +158,7 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
     LaunchedEffect(style, boundary, crossed) {
         val ready = style ?: return@LaunchedEffect
         val points = boundary.map { Point.fromLngLat(it.longitude, it.latitude) }
-        val features = points.map { Feature.fromGeometry(it) }.toMutableList()
+        val features = if (placing) mutableListOf() else points.map { Feature.fromGeometry(it) }.toMutableList()
         if (points.size >= 3 && !crossed) features.add(Feature.fromGeometry(
             Polygon.fromLngLats(listOf(points + points.first()))))
         if (points.size >= 2) features.add(Feature.fromGeometry(LineString.fromLngLats(
@@ -158,6 +181,20 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
             }
         } else fill.setProperties(fillOpacity(0f))
     }
+    LaunchedEffect(style, pin) {
+        val ready = style ?: return@LaunchedEffect
+        if (!placing) return@LaunchedEffect
+        val data = FeatureCollection.fromFeatures(pin?.let {
+            listOf(Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)))
+        }.orEmpty())
+        val source = ready.getSourceAs<GeoJsonSource>("sensor-placement")
+        if (source != null) source.setGeoJson(data) else {
+            ready.addSource(GeoJsonSource("sensor-placement", data))
+            ready.addLayer(CircleLayer("sensor-placement-pin", "sensor-placement").withProperties(
+                circleColor("#f5d276"), circleStrokeColor("#22372c"), circleStrokeWidth(3f), circleRadius(10f)))
+        }
+    }
+
     if (editing) {
         val visibility = remember { MutableTransitionState(false).apply { targetState = true } }
         fun close(after: () -> Unit) {
@@ -218,7 +255,7 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
                                     else -> "${vertices.size} esquinas · Superficie aproximada"
                                 }, color = if (crossed) MaterialTheme.colorScheme.error else InkMuted,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 TextButton(enabled = vertices.isNotEmpty(), onClick = {
                                     vertices.removeAt(vertices.lastIndex)
                                     moving = -1
@@ -244,6 +281,37 @@ fun ParcelMap(lat: Double?, lon: Double?, dismiss: () -> Unit, existingOutline: 
                                 close { saveOutline?.invoke(polygon, hectares) }
                             }
                         }
+                    }
+                }
+            }
+        }
+    } else if (placing) {
+        Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(color = FieldBackground, modifier = Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Colocar sensor", style = MaterialTheme.typography.headlineMedium)
+                        Text("Toca el punto donde está instalado. $sensorName", color = InkMuted)
+                        if (boundary.isEmpty() && (lat == null || lon == null))
+                            MapPlaceSearch(allowSelection && readyToSelect) { point ->
+                                map?.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 16.0))
+                            }
+                        BasemapPicker(basemap) { basemap = it }
+                    }
+                    Box(Modifier.fillMaxWidth().weight(1f).background(FieldLine)) {
+                        AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+                        MapZoomControls(map, Modifier.align(Alignment.CenterEnd).padding(end = 14.dp))
+                        if (online && !failed) Surface(color = FieldPaper, modifier = Modifier.align(Alignment.BottomEnd)) {
+                            BasemapAttribution(basemap)
+                        }
+                    }
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (failed || !online) ErrorText("Necesitas conexión para cargar el mapa.")
+                        ErrorText(selectionError)
+                        BigButton("Guardar ubicación", readyToSelect && allowSelection && pin != null) {
+                            pin?.let { select(it.latitude, it.longitude) }
+                        }
+                        FieldAction(onClick = dismiss, modifier = Modifier.fillMaxWidth()) { Text("Colocar más tarde") }
                     }
                 }
             }

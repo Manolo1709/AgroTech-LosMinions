@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -44,12 +45,15 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private lateinit var store: LocalData
     private var login by mutableStateOf<Login?>(null)
+    private var themePreference by mutableStateOf<Boolean?>(null)
     private var dashboard by mutableStateOf<JSONObject?>(null)
     private var demo by mutableStateOf<JSONObject?>(null)
     private var offline by mutableStateOf(false)
     private var message by mutableStateOf("")
     private var busy by mutableStateOf(false)
     private var loginCooldown by mutableStateOf<LoginCooldown?>(null)
+    private var registrationCooldown by mutableStateOf<LoginCooldown?>(null)
+    private var welcomeUsername by mutableStateOf<String?>(null)
     private var refreshInProgress = false
     private var pushToken: String? = null
     private var pushRegistered = false
@@ -61,7 +65,7 @@ class MainActivity : ComponentActivity() {
         val parcel = demoNoticeToPost
         demoNoticeToPost = null
         if (parcel != null) {
-            if (granted) showDemoNotice(this, parcel)
+            if (granted) publishDemoNotice(parcel)
             else message = "Android no ha concedido el permiso de notificaciones."
         }
     }
@@ -77,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 .takeIf { it.remainingSeconds() > 0 }
         }
         store = LocalData(this)
+        themePreference = store.darkTheme
         login = store.login()
         if (login != null) dashboard = store.snapshot()
         offline = dashboard != null
@@ -87,13 +92,18 @@ class MainActivity : ComponentActivity() {
                 val session = login
                 val sample = demo
                 val fieldOpen = session != null || sample != null
+                val dark = themePreference ?: isSystemInDarkTheme()
+                val changeTheme = {
+                    themePreference = !dark
+                    store.darkTheme = !dark
+                }
                 if (fieldOpen) SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView).apply {
-                        isAppearanceLightStatusBars = true
-                        isAppearanceLightNavigationBars = true
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
                     }
                 }
-                Surface(Modifier.fillMaxSize(), color = if (fieldOpen) FieldBackground else Night) {
+                Surface(Modifier.fillMaxSize(), color = if (fieldOpen) appBackground(dark) else Night) {
                     when {
                         session != null -> key(session.token) {
                             DashboardScreen(
@@ -115,7 +125,20 @@ class MainActivity : ComponentActivity() {
                                 consumeNotification = { notificationParcel = null },
                                 visits = remember(session) { store.visitBook(session) },
                                 places = remember(session) { store.parcelPlaces(session) },
+                                dark = dark, changeTheme = changeTheme, changePassword = ::updatePassword,
                             )
+                            welcomeUsername?.let { created ->
+                                TilthFieldTheme(dark) {
+                                    AlertDialog(
+                                        onDismissRequest = { welcomeUsername = null },
+                                        title = { Text("Cuenta creada") },
+                                        text = { Text("Tu usuario es «$created». Úsalo con tu contraseña para volver a entrar.") },
+                                        confirmButton = {
+                                            TextButton(onClick = { welcomeUsername = null }) { Text("Continuar") }
+                                        },
+                                    )
+                                }
+                            }
                         }
                         sample != null -> key("demo") {
                             DashboardScreen(
@@ -137,12 +160,13 @@ class MainActivity : ComponentActivity() {
                                 consumeNotification = { notificationParcel = null },
                                 visits = remember { VisitBook() },
                                 places = remember { ParcelPlaces() },
+                                dark = dark, changeTheme = changeTheme,
                                 testNotification = ::postDemoNotice,
                             )
                         }
                         else -> LoginScreen(
-                            store.server, busy, message, loginCooldown, ::signIn, ::signInGoogle,
-                            if (BuildConfig.DEBUG) ::openDemo else null,
+                            store.server, busy, message, loginCooldown, registrationCooldown, ::signIn, ::signInGoogle,
+                            ::registerAccount, if (BuildConfig.DEBUG) ::openDemo else null, dark, changeTheme,
                         )
                     }
                 }
@@ -182,8 +206,12 @@ class MainActivity : ComponentActivity() {
             demoNoticeToPost = parcel
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            showDemoNotice(this, parcel)
+            publishDemoNotice(parcel)
         }
+    }
+
+    private fun publishDemoNotice(parcel: Int) {
+        message = if (showDemoNotice(this, parcel)) "" else "Activa las notificaciones de Tilth en los ajustes de Android para probar el aviso."
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -221,6 +249,29 @@ class MainActivity : ComponentActivity() {
         }
         if (loginCooldown?.server == server) loginCooldown = null
         finishSignIn(server, username.trim(), response)
+    }
+
+    private fun registerAccount(address: String, name: String, email: String, password: String) = launchAction {
+        val server = serverAddress(address)
+        if (registrationCooldown?.let { it.server == server && it.remainingSeconds() > 0 } == true) return@launchAction
+        val response = try {
+            TilthApi(server).request("/auth/register", "POST",
+                JSONObject().put("name", name).put("email", email).put("password", password)) as JSONObject
+        } catch (error: ApiError) {
+            when (error.status) {
+                404 -> throw IllegalArgumentException("El registro con correo no está abierto en este servidor.")
+                429 -> {
+                    registrationCooldown = LoginCooldown(server,
+                        SystemClock.elapsedRealtime() + (error.retryAfterSeconds ?: 30L) * 1000)
+                    return@launchAction
+                }
+                else -> throw error
+            }
+        }
+        val username = response.getString("username")
+        registrationCooldown = null
+        finishSignIn(server, username, response)
+        if (login?.username == username && login?.server == server) welcomeUsername = username
     }
 
     private fun signInGoogle(address: String, credential: String, register: Boolean) = launchAction {
@@ -273,6 +324,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearSession() {
+        welcomeUsername = null
         login = null
         dashboard = null
         offline = false
@@ -296,7 +348,7 @@ class MainActivity : ComponentActivity() {
             if (login != session) return
             if (error.status == 401 || error.status == 403) {
                 clearSession()
-                message = "Vuelve a iniciar sesión."
+                message = "Tu sesión ya no está activa. Vuelve a entrar."
             } else offline = true
         } catch (_: IOException) {
             if (login == session) offline = true
@@ -410,6 +462,14 @@ class MainActivity : ComponentActivity() {
         val response = TilthApi(session.server, session.token).request("/parcels", "POST", body) as JSONObject
         refresh(session)
         if (login == session) done(response.getInt("id"))
+    }
+
+    private fun updatePassword(current: String, replacement: String) = launchAction {
+        val session = login ?: return@launchAction
+        val body = JSONObject().put("current_password", current).put("new_password", replacement)
+        TilthApi(session.server, session.token).request("/me/password", "POST", body)
+        if (login == session) clearSession()
+        if (login == null) message = "Contraseña guardada. Vuelve a iniciar sesión."
     }
 
     private fun submit(path: String, method: String, body: JSONObject?, then: () -> Unit) = launchAction {

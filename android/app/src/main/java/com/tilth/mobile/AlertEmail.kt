@@ -7,11 +7,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @Composable
-internal fun AlertEmail(api: TilthApi?, offline: Boolean) {
+internal fun AlertEmail(api: TilthApi?, offline: Boolean, retryAt: Long, setRetryAt: (Long) -> Unit) {
     val scope = rememberCoroutineScope()
     var config by remember(api) { mutableStateOf<JSONObject?>(null) }
     var address by remember(api) { mutableStateOf("") }
@@ -19,6 +20,13 @@ internal fun AlertEmail(api: TilthApi?, offline: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
+    val wait by produceState(0L, retryAt) {
+        do {
+            val remaining = retryAt - android.os.SystemClock.elapsedRealtime()
+            value = ((remaining + 999) / 1000).coerceAtLeast(0)
+            if (value > 0) delay(250)
+        } while (value > 0)
+    }
     fun applySettings(settings: JSONObject) {
         config = settings
         address = settings.string("email")
@@ -69,7 +77,10 @@ internal fun AlertEmail(api: TilthApi?, offline: Boolean) {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (problem: Exception) {
-                    message = problem.message ?: "No se pudo completar la operación."
+                    if (path == "/me/correo/prueba" && problem is ApiError && problem.status == 429) {
+                        val seconds = problem.retryAfterSeconds ?: 30L
+                        setRetryAt(android.os.SystemClock.elapsedRealtime() + seconds * 1000)
+                    } else message = problem.message ?: "No se pudo completar la operación."
                 } finally { busy = false }
             }
         }
@@ -81,7 +92,14 @@ internal fun AlertEmail(api: TilthApi?, offline: Boolean) {
         }, enabled = !busy && changed && (!enabled || allowEnable && address.isNotBlank())) { Text("Guardar preferencias") }
         if (allowEnable) FieldAction(onClick = {
             run("/me/correo/prueba", "POST", null) { message = "Correo de prueba enviado." }
-        }, enabled = !busy && !changed && current.string("email").isNotBlank()) { Text("Enviar correo de prueba") }
+        }, enabled = !busy && wait == 0L && !changed && current.string("email").isNotBlank()) {
+            Text("Enviar correo de prueba")
+        }
+        if (wait > 0) {
+            val minutes = (wait + 59) / 60
+            val remaining = if (wait >= 60) "$minutes min" else "$wait s"
+            Text("Puedes enviar otro correo de prueba en $remaining.", color = InkMuted)
+        }
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (message.isNotBlank()) {

@@ -1,7 +1,8 @@
 
 package com.tilth.mobile
 
-import android.app.Activity
+import android.util.Patterns
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -11,7 +12,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -35,13 +34,17 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
 @Composable
 internal fun LoginScreen(
-    server: String, busy: Boolean, message: String, cooldown: LoginCooldown?,
-    login: (String, String, String) -> Unit,
-    googleLogin: (String, String, Boolean) -> Unit, openDemo: (() -> Unit)?,
+    server: String, busy: Boolean, message: String, cooldown: LoginCooldown?, registrationCooldown: LoginCooldown?,
+    login: (String, String, String) -> Unit, googleLogin: (String, String, Boolean) -> Unit,
+    register: (String, String, String, String) -> Unit, openDemo: (() -> Unit)?,
+    dark: Boolean, changeTheme: () -> Unit,
 ) {
     var address by rememberSaveable(server) { mutableStateOf(server) }
     var username by rememberSaveable { mutableStateOf("") }
@@ -50,23 +53,21 @@ internal fun LoginScreen(
     var configure by rememberSaveable { mutableStateOf(false) }
     var accessHelp by rememberSaveable { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
-    var preferredDark by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val dark = preferredDark ?: isSystemInDarkTheme()
     val focus = LocalFocusManager.current
-    val activity = LocalContext.current as? Activity
-    val googleConfig by produceState<GoogleAccess?>(null, address) {
+    val activity = LocalActivity.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val googleConfig by produceState<GoogleAccess?>(null, address, accessHelp, lifecycle) {
         value = null
-        delay(300)
-        value = googleAccess(address)
-    }
-    val serverCooldown = cooldown?.takeIf { it.server == address.trim().trimEnd('/') }
-    val waitSeconds by produceState(serverCooldown?.remainingSeconds() ?: 0L, serverCooldown) {
-        value = serverCooldown?.remainingSeconds() ?: 0L
-        while (value > 0) {
-            delay(250)
-            value = serverCooldown?.remainingSeconds() ?: 0L
+        delay(250)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            do {
+                value = googleAccess(address)
+                if (accessHelp) delay(30_000)
+            } while (accessHelp)
         }
     }
+    val waitSeconds = remainingLoginWait(cooldown, address)
+    val registrationWait = remainingLoginWait(registrationCooldown, address)
     val canEnter = !busy && waitSeconds == 0L && username.isNotBlank() && password.isNotEmpty()
     val enter = {
         if (canEnter) {
@@ -100,16 +101,7 @@ internal fun LoginScreen(
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Image(painterResource(if (dark) R.drawable.tilth_wordmark else R.drawable.tilth_wordmark_light),
                         "Tilth", Modifier.size(140.dp, 48.dp))
-                    OutlinedIconButton(
-                        onClick = { preferredDark = !dark }, shape = TilthShape,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            painterResource(if (dark) R.drawable.login_sun else R.drawable.login_moon),
-                            if (dark) "Cambiar a modo claro" else "Cambiar a modo oscuro",
-                        )
-                    }
+                    ThemeButton(dark, changeTheme)
                 }
                 TabRow(
                     selectedTabIndex = if (accessHelp) 1 else 0,
@@ -122,9 +114,9 @@ internal fun LoginScreen(
                         )
                     },
                 ) {
-                    Tab(selected = !accessHelp, onClick = { accessHelp = false },
+                    Tab(selected = !accessHelp, onClick = { accessHelp = false; note = "" },
                         text = { Text("Iniciar sesión", style = MaterialTheme.typography.labelLarge) })
-                    Tab(selected = accessHelp, onClick = { accessHelp = true },
+                    Tab(selected = accessHelp, onClick = { accessHelp = true; note = "" },
                         text = { Text("Crear cuenta", style = MaterialTheme.typography.labelLarge) })
                 }
 
@@ -134,22 +126,35 @@ internal fun LoginScreen(
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text(if (showHelp) "Crea tu cuenta" else "Hola de nuevo",
                             style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+                        if (showHelp) Text("Gratis. Verás las parcelas que te asigne quien las administra.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val google = googleConfig
                         if (activity != null && google != null && (!showHelp || google.registration)) {
-                            GoogleAccessButton(activity, google.client, showHelp, !busy && waitSeconds == 0L,
-                                onError = { note = it }, onToken = { credential ->
-                                    focus.clearFocus()
-                                    note = ""
-                                    googleLogin(address, credential, showHelp)
-                                })
+                            key(address, google.client, showHelp) {
+                                GoogleAccessButton(activity, google.client, showHelp, !busy && waitSeconds == 0L,
+                                    onError = { note = it }, onToken = { credential ->
+                                        focus.clearFocus()
+                                        note = ""
+                                        googleLogin(address, credential, showHelp)
+                                    })
+                            }
+                        } else if (showHelp) {
+                            GoogleRegistrationPending()
                         }
                         if (showHelp) {
                             ErrorText(message)
                             ErrorText(note)
-
-                            Text("Pide una cuenta a quien administra tu finca. Cuando la tengas, podrás ver las parcelas que te asigne.",
+                            if (waitSeconds > 0) Text("Puedes volver a probar con Google en ${retryTime(waitSeconds)}.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            BigButton("Ir a iniciar sesión") { accessHelp = false }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                HorizontalDivider(Modifier.weight(1f))
+                                Text("o con tu correo", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                HorizontalDivider(Modifier.weight(1f))
+                            }
+                            RegistrationForm(dark, busy, registrationWait) { name, email, password ->
+                                register(address, name, email, password)
+                            }
                         } else {
                             LoginField("Usuario", username, { username = it }, dark, !busy,
                                 KeyboardOptions(imeAction = ImeAction.Next))
@@ -202,6 +207,82 @@ internal fun LoginScreen(
 }
 
 @Composable
+private fun remainingLoginWait(cooldown: LoginCooldown?, address: String): Long {
+    val serverCooldown = cooldown?.takeIf { it.server == address.trim().trimEnd('/') }
+    val waitSeconds by produceState(serverCooldown?.remainingSeconds() ?: 0L, serverCooldown) {
+        value = serverCooldown?.remainingSeconds() ?: 0L
+        while (value > 0) {
+            delay(250)
+            value = serverCooldown?.remainingSeconds() ?: 0L
+        }
+    }
+    return waitSeconds
+}
+
+@Composable
+private fun RegistrationForm(dark: Boolean, busy: Boolean, wait: Long, register: (String, String, String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var reveal by remember { mutableStateOf(false) }
+    var feedback by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val length = password.codePointCount(0, password.length)
+    val bytes = password.toByteArray(Charsets.UTF_8).size
+    val enabled = !busy && wait == 0L
+    val check = {
+        val issue = when {
+            name.isBlank() -> "Escribe tu nombre."
+            !Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() -> "Revisa el correo electrónico."
+            length < 10 -> "La contraseña necesita al menos 10 caracteres."
+            bytes > 72 -> "La contraseña es demasiado larga. Admite hasta 72 bytes."
+            else -> null
+        }
+        feedback = issue.orEmpty()
+        if (issue == null) {
+            focus.clearFocus()
+            register(name.trim(), email.trim(), password)
+        }
+    }
+    LoginField("Nombre", name, { name = it.take(80); feedback = "" }, dark, !busy,
+        KeyboardOptions(imeAction = ImeAction.Next))
+    LoginField("Correo electrónico", email, { email = it.take(120); feedback = "" }, dark, !busy,
+        KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
+    LoginField("Contraseña", password, { password = it.take(128); feedback = "" }, dark, !busy,
+        KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { if (enabled) check() }),
+        visual = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+        trailing = {
+            TextButton(onClick = { reveal = !reveal }, enabled = !busy) {
+                Text(if (reveal) "Ocultar" else "Mostrar")
+            }
+        },
+    )
+    val strength = when {
+        password.isEmpty() -> 0
+        length < 10 -> 1
+        password.any(Char::isLetter) && password.any(Char::isDigit) -> 3
+        else -> 2
+    }
+    LinearProgressIndicator(
+        progress = { strength / 3f }, modifier = Modifier.fillMaxWidth(),
+        color = if (strength == 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+    )
+    Text(
+        when (strength) {
+            1 -> "Muy corta. Mínimo 10 caracteres."
+            2 -> "Mejor si mezclas letras y números."
+            3 -> "Buena contraseña."
+            else -> "Mínimo 10 caracteres."
+        }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    ErrorText(feedback)
+    if (wait > 0) Text("Puedes volver a intentar crear la cuenta en ${retryTime(wait)}.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    BigButton(if (busy) "Creando cuenta…" else "Crear cuenta", enabled = enabled, onClick = check)
+}
+
+@Composable
 private fun LoginField(
     label: String, value: String, change: (String) -> Unit, dark: Boolean, enabled: Boolean,
     keyboardOptions: KeyboardOptions, keyboardActions: KeyboardActions = KeyboardActions.Default,
@@ -215,8 +296,8 @@ private fun LoginField(
             visualTransformation = visual, trailingIcon = trailing, shape = TilthShape,
             modifier = Modifier.fillMaxWidth().heightIn(min = 57.dp).semantics { contentDescription = label },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = if (dark) Panel else Color.White,
-                unfocusedContainerColor = if (dark) Panel else Color.White,
+                focusedContainerColor = if (dark) MaterialTheme.colorScheme.surface else Color.White,
+                unfocusedContainerColor = if (dark) MaterialTheme.colorScheme.surface else Color.White,
             ),
         )
     }

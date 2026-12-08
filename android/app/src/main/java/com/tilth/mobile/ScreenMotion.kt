@@ -1,5 +1,9 @@
 package com.tilth.mobile
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -18,6 +22,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -34,6 +42,7 @@ internal val TilthEase = CubicBezierEasing(.23f, 1f, .32f, 1f)
 private val SweepEase = CubicBezierEasing(.77f, 0f, .175f, 1f)
 
 internal fun screenMotion(direction: Int, vertical: Boolean = false): ContentTransform {
+    if (!motionEnabled()) return EnterTransition.None togetherWith ExitTransition.None
     val entering = if (vertical) {
         slideInVertically(tween(ScreenDuration, easing = TilthEase)) { direction * it / 6 }
     } else {
@@ -54,11 +63,29 @@ internal fun panelEnter() =
 
 internal fun panelExit() = shrinkVertically(tween(300, easing = TilthEase)) + fadeOut(tween(230))
 
+internal fun motionEnabled(): Boolean = ValueAnimator.areAnimatorsEnabled()
+
+@Composable
+internal fun ThemeButton(dark: Boolean, changeTheme: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = changeTheme, modifier = modifier.size(48.dp)) {
+        AnimatedContent(dark, transitionSpec = {
+            if (motionEnabled()) {
+                (scaleIn(tween(420, easing = TilthEase), initialScale = .68f) + fadeIn(tween(350))) togetherWith
+                    (scaleOut(tween(230), targetScale = .75f) + fadeOut(tween(220)))
+            } else EnterTransition.None togetherWith ExitTransition.None
+        }, label = "Cambio de tema") { isDark ->
+            Icon(painterResource(if (isDark) R.drawable.login_sun else R.drawable.login_moon),
+                if (isDark) "Cambiar a modo claro" else "Cambiar a modo oscuro")
+        }
+    }
+}
+
 @Composable
 internal fun rememberReveal(delayMillis: Int = 0, visible: Boolean = true): State<Float> {
-    val progress = remember { Animatable(0f) }
+    val progress = remember { Animatable(if (motionEnabled()) 0f else 1f) }
     LaunchedEffect(progress, visible) {
-        if (visible) progress.animateTo(1f, tween(660, delayMillis, TilthEase))
+        if (!motionEnabled()) progress.snapTo(1f)
+        else if (visible) progress.animateTo(1f, tween(660, delayMillis, TilthEase))
     }
     return progress.asState()
 }
@@ -99,6 +126,7 @@ internal fun ChapterSweep(chapter: Int, modifier: Modifier = Modifier) {
         if (previous != chapter) {
             direction = if (chapter > previous) 1 else -1
             previous = chapter
+            if (!motionEnabled()) return@LaunchedEffect
             progress.snapTo(0f)
             progress.animateTo(1f, tween(690, easing = LinearEasing))
         }

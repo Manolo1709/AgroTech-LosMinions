@@ -35,7 +35,7 @@ private val TwinHeaders = mapOf("Cache-Control" to "no-store", "X-Content-Type-O
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun ParcelTwin(api: TilthApi?, parcel: JSONObject, isAdmin: Boolean, offline: Boolean,
+internal fun ParcelTwin(api: TilthApi?, parcel: JSONObject, isAdmin: Boolean, offline: Boolean, dark: Boolean,
     back: () -> Unit, openMap: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -47,7 +47,7 @@ internal fun ParcelTwin(api: TilthApi?, parcel: JSONObject, isAdmin: Boolean, of
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
             FieldAction(onClick = back) { Text("‹  Atrás") }
-            FieldAction(onClick = openMap) { Text("Mapa") }
+            FieldAction(onClick = openMap) { Text("Mapa 2D") }
         }
         if (api == null) Text("Gemelo 3D · Maqueta de demostración", Modifier.padding(horizontal = 15.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelLarge, color = Forest)
@@ -56,11 +56,15 @@ internal fun ParcelTwin(api: TilthApi?, parcel: JSONObject, isAdmin: Boolean, of
                 PanelHeading("Gemelo de la parcela")
                 Text(if (offline) "Conéctate para cargar el relieve y la foto aérea."
                     else "Se cerró el visor 3D. Puedes volver a intentarlo.")
+                FieldAction(onClick = openMap) { Text("Ver en el mapa 2D") }
                 if (!offline) FieldAction(onClick = { failed = false }) { Text("Reintentar") }
             }
         } else {
             val url = "$TwinPage?parcel=$id&manage=${if (canPlace) 1 else 0}&demo=${if (api == null) 1 else 0}"
-            val view = remember(api, id, canPlace, context) {
+            val darkQuery = if (dark) "&dark=1" else ""
+            val reducedQuery = if (motionEnabled()) "" else "&reduced=1"
+            val page = url + darkQuery + reducedQuery
+            val view = remember(api, id, canPlace, context, page) {
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
                     settings.allowFileAccess = false
@@ -68,10 +72,10 @@ internal fun ParcelTwin(api: TilthApi?, parcel: JSONObject, isAdmin: Boolean, of
                     settings.domStorageEnabled = false
                     settings.javaScriptCanOpenWindowsAutomatically = false
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    webViewClient = TwinClient(context, api, id, canPlace, url, { snapshot.value }) {
+                    webViewClient = TwinClient(context, api, id, canPlace, page, { snapshot.value }) {
                         post { failed = true }
                     }
-                    loadUrl(url)
+                    loadUrl(page)
                 }
             }
             DisposableEffect(view, lifecycle) {
@@ -88,7 +92,9 @@ internal fun ParcelTwin(api: TilthApi?, parcel: JSONObject, isAdmin: Boolean, of
                     view.destroy()
                 }
             }
-            AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().weight(1f))
+            key(view) {
+                AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().weight(1f))
+            }
         }
     }
 }
@@ -124,7 +130,10 @@ private class TwinClient(
                 "$prefix/sensors" -> api?.let { backend(it, "/parcels/$id/sensors") }
                     ?: json(JSONArray(parcel().objects("sensors")))
                 "$prefix/gemelo" -> api?.let { backend(it, "/parcels/$id/gemelo") } ?: json(demoScene(parcel()))
-                "$prefix/gemelo/ortofoto" -> api?.let { backend(it, "/parcels/$id/gemelo/ortofoto?ancho=2048", "image/jpeg") }
+                "$prefix/gemelo/ortofoto" -> api?.let {
+                    val width = if (url.getQueryParameter("ancho") == "1024") 1024 else 2048
+                    backend(it, "/parcels/$id/gemelo/ortofoto?ancho=$width", "image/jpeg")
+                }
                     ?: response(demoTexture(), "image/png")
                 "$prefix/irrigation" -> api?.let { backend(it, "/parcels/$id/irrigation") } ?: json("null")
                 "$prefix/weather" -> api?.let { backend(it, "/parcels/$id/weather?days=1") }

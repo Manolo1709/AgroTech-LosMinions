@@ -92,11 +92,12 @@ private fun IdealRange(low: Double, high: Double, value: Double, marker: Color) 
     val margin = (high - low) * .24
     val left = min(low - margin, value)
     val right = max(high + margin, value)
+    val fieldLineColor = FieldLine
     Canvas(Modifier.fillMaxWidth().height(13.dp)) {
         val pad = 6.dp.toPx()
         val middle = size.height / 2
         fun x(item: Double) = pad + (size.width - pad * 2) * ((item - left) / (right - left)).toFloat()
-        drawLine(FieldLine, Offset(pad, middle), Offset(size.width - pad, middle), 3.dp.toPx())
+        drawLine(fieldLineColor, Offset(pad, middle), Offset(size.width - pad, middle), 3.dp.toPx())
         drawRect(Color(0xFFA3BA92), Offset(x(low), middle - 3.dp.toPx()), Size(x(high) - x(low), 6.dp.toPx()))
         drawCircle(marker, 5.dp.toPx(), Offset(x(value), middle))
     }

@@ -779,19 +779,22 @@ def test_fotos_de_las_fincas(client, tmp_path, monkeypatch):
     # Sin foto: la foto de archivo de su cultivo, sin pedir token.
     r = client.get("/api/parcels/1/photo")
     assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.content.startswith(b"\xff\xd8\xff")
+    assert r.headers["X-Foto-Propia"] == "0"
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 50
     assert client.post("/api/parcels/1/photo", content=png).status_code == 401
     r = client.post("/api/parcels/1/photo", content=png, headers=admin)
     assert r.status_code == 201 and r.json()["tipo"] == "png"
     r = client.get("/api/parcels/1/photo")
     assert r.headers["content-type"] == "image/png" and r.content == png
+    assert r.headers["X-Foto-Propia"] == "1"
     # Un fichero que no es una imagen, o demasiado grande, se rechaza.
     assert client.post("/api/parcels/1/photo", content=b"<script>alert(1)</script>", headers=admin).status_code == 415
     assert client.post("/api/parcels/1/photo", content=b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024), headers=admin).status_code == 413
     assert client.post("/api/parcels/99/photo", content=png, headers=admin).status_code == 404
     # Quitarla vuelve a la foto de archivo.
     assert client.delete("/api/parcels/1/photo", headers=admin).status_code == 204
-    assert client.get("/api/parcels/1/photo").headers["content-type"] == "image/jpeg"
+    fallback = client.get("/api/parcels/1/photo?format=image")
+    assert fallback.headers["content-type"] == "image/jpeg" and fallback.headers["X-Foto-Propia"] == "0"
 
 
 def test_diario_de_la_parcela(client, auth):

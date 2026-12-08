@@ -17,12 +17,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.text.Collator
 import java.util.Locale
@@ -116,8 +120,10 @@ internal fun AlertsSection(
         FieldFilter(selected = filter == "seen", onClick = { changeFilter("seen"); limit = 40 },
             label = { Text("Vistos") })
     }
-    HistoryChoice(parcels[parcelFilter]?.string("name") ?: "Todas las parcelas",
-        listOf(0 to "Todas las parcelas") + parcels.map { (id, parcel) -> id to parcel.string("name") }) { parcelFilter = it; limit = 40 }
+    if (parcels.isNotEmpty()) ParcelChoice("Parcela del aviso",
+        parcelFilter.takeIf { it in parcels }?.toString().orEmpty(),
+        parcels.map { (id, parcel) -> id.toString() to parcel.string("name") }, "Todas las parcelas",
+        { parcelFilter = it.toIntOrNull() ?: 0; limit = 40 })
     HistoryChoice("Orden: ${order.label}", AlertOrder.entries.map { it to it.label }) {
         order = it
         limit = 40
@@ -128,7 +134,9 @@ internal fun AlertsSection(
             HistoryChoice(periods.getValue(days), periods.toList()) { days = it; limit = 40 }
         }
     }
-    if (api != null && !offline && canWrite && filter == "active") {
+    val canReview = if (parcelFilter == 0) parcels.values.any { it.allowsParcelAction("review", canWrite) }
+        else parcels[parcelFilter]?.allowsParcelAction("review", canWrite) == true
+    if (api != null && !offline && canReview && filter == "active") {
         FieldAction(onClick = { confirmation = true }, enabled = !busy) { Text("Marcar todos como vistos") }
     }
     if (confirmation) AlertDialog(
@@ -184,11 +192,28 @@ internal fun AlertsSection(
             if (entries.isEmpty() && (!loading || refreshingInBackground) && !loadError && dashboard != null) {
                 Text("No hay avisos con estos filtros.", color = InkMuted)
             }
+            val zone = ZoneId.systemDefault()
+            val today = end.atZone(zone).toLocalDate()
+            var previousDay: LocalDate? = null
+            var hasDayHeading = false
             for (alert in entries) {
                 val parcel = parcels[alert.optInt("parcel_id")] ?: continue
                 val id = alert.optInt("id")
+                if (order == AlertOrder.Date) {
+                    val day = fieldInstant(alert.string("timestamp"))?.atZone(zone)?.toLocalDate()
+                    if (!hasDayHeading || day != previousDay) {
+                        key(day) {
+                            Text(alertDayLabel(day, today), style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                        previousDay = day
+                        hasDayHeading = true
+                    }
+                }
                 val canChart = alertKind(alert) in setOf("LOW", "HIGH") &&
-                    alert.optDouble("value").isFinite() && alert.string("sensor_id").isNotBlank() &&
+                    alert.optDouble("value").isFinite() && parcel.objects("sensors").any {
+                        it.string("id") == alert.string("sensor_id")
+                    } &&
                     runCatching { Instant.parse(alert.string("timestamp")) }.isSuccess
                 key(id) {
                     if (leaving[id] != null) LaunchedEffect(id) {
@@ -202,7 +227,7 @@ internal fun AlertsSection(
                         Box(Modifier.padding(bottom = 15.dp)) {
                             NoticeCard(
                                 alert, parcel, id in activeIds,
-                                canMarkSeen = !offline && canWrite && !alert.optBoolean("acknowledged"),
+                                canMarkSeen = !offline && parcel.allowsParcelAction("review", canWrite) && !alert.optBoolean("acknowledged"),
                                 enabled = !busy,
                                 open = { openParcel(parcel.optInt("id")) },
                                 openChart = if (canChart) ({ openChart(alert) }) else null,
@@ -227,6 +252,15 @@ internal fun AlertsSection(
     }
 }
 
+private val AlertDayFormat = DateTimeFormatter.ofPattern("d 'de' MMMM 'de' uuuu", Locale.forLanguageTag("es-ES"))
+
+private fun alertDayLabel(day: LocalDate?, today: LocalDate): String = when (day) {
+    null -> "Sin fecha"
+    today -> "Hoy"
+    today.minusDays(1) -> "Ayer"
+    else -> day.format(AlertDayFormat)
+}
+
 private fun alertKind(alert: JSONObject): String = when (val type = alert.string("type")) {
     "CAIDO" -> "OFFLINE"
     else -> type
@@ -239,7 +273,7 @@ private fun alertPriority(alert: JSONObject): Int = when (alertKind(alert)) {
 }
 
 private fun orderAlerts(rows: List<JSONObject>, order: AlertOrder, parcels: Map<Int, JSONObject>): List<JSONObject> {
-    val recent = compareByDescending<JSONObject> { it.string("timestamp") }.thenByDescending { it.optInt("id") }
+    val recent = compareByDescending<JSONObject> { fieldInstant(it.string("timestamp")) ?: Instant.MIN }.thenByDescending { it.optInt("id") }
     return when (order) {
         AlertOrder.Date -> rows.sortedWith(recent)
         AlertOrder.Priority -> rows.sortedWith(compareByDescending<JSONObject>(::alertPriority).then(recent))
@@ -252,20 +286,22 @@ private fun orderAlerts(rows: List<JSONObject>, order: AlertOrder, parcels: Map<
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoticeCard(
     alert: JSONObject, parcel: JSONObject, active: Boolean, canMarkSeen: Boolean, enabled: Boolean,
     open: () -> Unit, openChart: (() -> Unit)?, openVisit: () -> Unit, mark: () -> Unit,
 ) {
     val priority = alertPriority(alert)
+    val dark = MaterialTheme.colorScheme.background.luminance() < .5f
     val color = when (priority) {
-        2 -> Color(0xFF963D29)
-        1 -> Color(0xFF625390)
+        2 -> if (dark) Color(0xFFFFAB92) else Color(0xFF963D29)
+        1 -> if (dark) Color(0xFFCEC1FF) else Color(0xFF625390)
         else -> Forest
     }
     val tint = when (priority) {
-        2 -> Color(0xFFF9E5DC)
-        1 -> Color(0xFFEDE7F7)
+        2 -> if (dark) Color(0xFF402C2D) else Color(0xFFF9E5DC)
+        1 -> if (dark) Color(0xFF332D48) else Color(0xFFEDE7F7)
         else -> LeafTint
     }
     val acknowledged = alert.optBoolean("acknowledged")
@@ -280,7 +316,7 @@ private fun NoticeCard(
         else -> "Registrada"
     }
     Surface(
-        color = FieldPaper, contentColor = Forest,
+        color = FieldPaper, contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, if (active && !acknowledged) color.copy(alpha = .37f) else FieldLine),
         shape = FieldShape, modifier = Modifier.fillMaxWidth(),
     ) {
@@ -289,7 +325,7 @@ private fun NoticeCard(
                 Modifier.fillMaxWidth().background(header).padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(color = badge, contentColor = Color.White, shape = FieldRounded) {
+                Surface(color = badge, contentColor = if (dark) Night else Color.White, shape = FieldRounded) {
                     AnimatedContent(acknowledged, modifier = Modifier.size(36.dp),
                         transitionSpec = { screenMotion(1, vertical = true) }, label = "Confirmación de aviso") { seen ->
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -318,12 +354,13 @@ private fun NoticeCard(
                 val timestamp = alert.string("timestamp")
                 Text(listOfNotNull(state, timestamp.ifBlank { null }?.let(::localTime)).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium, color = InkMuted)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = open) { Text("Ver parcela") }
                     if (canMarkSeen) FieldAction(onClick = mark, enabled = enabled) { Text("Marcar vista") }
                 }
-                if (openChart != null) FieldAction(onClick = openChart) { Text("Ver evolución") }
+                if (openChart != null) FieldAction(onClick = openChart) { Text("Ver gráfica del sensor") }
                 FieldAction(onClick = openVisit) { Text("Revisar en campo") }
             }
         }

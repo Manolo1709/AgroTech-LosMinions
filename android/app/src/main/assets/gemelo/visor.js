@@ -7,7 +7,12 @@ const q = new URLSearchParams(location.search);
 const ID = q.get("parcel");
 const API = "/api";
 if (q.get("demo") === "1") $(".atribucion").textContent = "Maqueta de demostración · datos simulados";
-const REDUCIDO = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const LIGERO = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) ||
+  (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4);
+const REDUCIDO = LIGERO || q.get("reduced") === "1" ||
+  (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+if (q.get("dark") === "1") document.documentElement.setAttribute("data-dark", "");
+if (REDUCIDO) document.documentElement.setAttribute("data-reduced", "");
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const num = (v, d = 1) => (+v).toLocaleString("es-ES", { maximumFractionDigits: d });
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -43,11 +48,14 @@ let luzSol, luzCielo, luzAmb, luzRelleno;
   progreso(0.04, "Leyendo la parcela…");
   const lento = setTimeout(() => { $("#carga-s").textContent = "La primera vez tarda un poco: se descargan la foto aérea y el relieve del IGN. Después queda guardado."; }, 3500);
   try {
-    const mov = true;
+    if (!document.createElement("canvas").getContext("webgl2")) {
+      clearTimeout(lento);
+      return sinGemelo("El visor 3D no está disponible", "Pulsa Mapa 2D para consultar la parcela.");
+    }
     const id = encodeURIComponent(ID);
     const [dash, sens, esc, foto, rg, tm] = await Promise.all([
       api("/dashboard"), api("/parcels/" + id + "/sensors"), api("/parcels/" + id + "/gemelo" + (q.get("sens") ? "?sens=" + encodeURIComponent(q.get("sens")) : "")),
-      pedir("/parcels/" + id + "/gemelo/ortofoto?ancho=" + (mov ? 2048 : 4096)).then((r) => r.blob()),
+      pedir("/parcels/" + id + "/gemelo/ortofoto?ancho=" + (LIGERO ? 1024 : 2048)).then((r) => r.blob()),
       api("/parcels/" + id + "/irrigation").catch(() => null), api("/parcels/" + id + "/weather?days=1").catch(() => null),
     ]);
     clearTimeout(lento);
@@ -354,16 +362,16 @@ async function montar(ortofoto) {
   S.H = esc.mitad_m; S.N = esc.malla; S.poly = esc.poligono; S.h = decodificarAlturas(esc.alturas, S.N);
   S.R = Math.max(30, ...S.poly.map(([x, z]) => Math.hypot(x, z)));
   S.hRef = S.h[(S.N / 2) * (S.N + 1) + S.N / 2]; S.dist = Math.max(220, S.R * 2.6 + S.H * 0.5);
-  renderer = new T.WebGLRenderer({ canvas: lienzo, antialias: true, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.setClearColor(0x000000, 0);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer = new T.WebGLRenderer({ canvas: lienzo, antialias: !LIGERO, alpha: true, powerPreference: LIGERO ? "low-power" : "high-performance" });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, LIGERO ? 1 : 1.5)); renderer.setClearColor(0x000000, 0);
+  renderer.shadowMap.enabled = !LIGERO; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping;
   scene = new T.Scene(); cam = new T.PerspectiveCamera(38, 1, 3, S.H * 12);
   luzSol = new T.DirectionalLight("#ffffff", 3); luzSol.castShadow = true; luzSol.shadow.mapSize.set(1024, 1024);
   const sh = luzSol.shadow.camera, ext = S.R * 1.5 + 40; sh.left = -ext; sh.right = ext; sh.top = ext; sh.bottom = -ext; sh.near = 10; sh.far = S.H * 6; luzSol.shadow.bias = -0.0005; luzSol.shadow.normalBias = 0.6;
   luzCielo = new T.HemisphereLight("#cfe3f0", "#4a3a2a", 1); luzAmb = new T.AmbientLight("#ffffff", 0.15);
   scene.add(luzSol, luzSol.target, luzCielo, luzAmb);
 
-  const TS = Math.min(2048, renderer.capabilities.maxTextureSize);
+  const TS = Math.min(LIGERO ? 1024 : 2048, renderer.capabilities.maxTextureSize);
   lienzoTex = Object.assign(document.createElement("canvas"), { width: TS, height: TS });
   fotoBase = ortofoto; construirIsla(); textoCapas(ortofoto); URL.revokeObjectURL(ortofoto.src);
   luzSol.target.position.set(0, alturaEn(0, 0), 0);
@@ -380,11 +388,19 @@ async function montar(ortofoto) {
   controles.enableDamping = !REDUCIDO; controles.dampingFactor = 0.08; controles.minDistance = 12; controles.maxDistance = S.H * 3.4; controles.maxPolarAngle = Math.PI * 0.47;
   controles.target.set(0, alturaEn(0, 0) + 2, 0); controles.autoRotateSpeed = 0.5; controles.zoomSpeed = 0.9;
   controles.autoRotate = false; $("#b-girar").setAttribute("aria-pressed", controles.autoRotate);
-  controles.addEventListener("start", () => { controles.autoRotate = false; $("#b-girar").setAttribute("aria-pressed", "false"); });
+  controles.addEventListener("start", () => {
+    cancelarAcercamiento();
+    controles.autoRotate = false;
+    $("#b-girar").setAttribute("aria-pressed", "false");
+  });
+  $("#mandos").addEventListener("pointerdown", cancelarAcercamiento);
   vistaInicial(false, false, true);
-  addEventListener("resize", ajustar); new ResizeObserver(ajustar).observe($("#app")); ajustar();
+  addEventListener("resize", ajustar);
+  if (typeof ResizeObserver === "function") new ResizeObserver(ajustar).observe($("#app"));
+  ajustar();
   // Se ve la maqueta entera un momento (para situarse) y se acerca sola a la finca
-  setTimeout(() => vistaInicial(!REDUCIDO), REDUCIDO ? 0 : 450);
+  if (REDUCIDO) vistaInicial(false);
+  else acercamientoInicial = setTimeout(() => vistaInicial(true), 450);
   let t0 = performance.now(), movio = false, abajo = null;
   lienzo.addEventListener("pointerdown", (e) => { abajo = [e.clientX, e.clientY]; movio = false; });
   lienzo.addEventListener("pointermove", (e) => { if (abajo && Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 5) movio = true; });
@@ -444,12 +460,18 @@ function distCerca() {
   const v = (cam.fov * Math.PI) / 360, h = Math.atan(Math.tan(v) * cam.aspect);
   return Math.min(S.dist, Math.max(60, (S.R * 1.15) / Math.tan(Math.min(v, h))));
 }
+let acercamientoInicial, camaraAnimada;
+function cancelarAcercamiento() {
+  clearTimeout(acercamientoInicial);
+  cancelAnimationFrame(camaraAnimada);
+}
 function vistaInicial(animar, aerea, general) {
+  cancelarAcercamiento();
   const d = general ? S.H * 3.3 : distCerca(), polar = aerea ? 0.05 : general ? 0.95 : 0.9, az = aerea ? Math.PI * 0.9 : mejorAzimut(d, polar);
   const dest = new T.Vector3(Math.sin(polar) * Math.sin(az) * d, Math.cos(polar) * d, Math.sin(polar) * Math.cos(az) * d).add(controles.target);
   if (!animar || REDUCIDO) { cam.position.copy(dest); controles.update(); return; }
   const ini = cam.position.clone(), t0 = performance.now();
-  (function paso(t) { const k = Math.min(1, (t - t0) / 800), e = 1 - Math.pow(1 - k, 3); cam.position.lerpVectors(ini, dest, e); controles.update(); if (k < 1) requestAnimationFrame(paso); })(t0);
+  (function paso(t) { const k = Math.min(1, (t - t0) / 800), e = 1 - Math.pow(1 - k, 3); cam.position.lerpVectors(ini, dest, e); controles.update(); if (k < 1) camaraAnimada = requestAnimationFrame(paso); })(t0);
 }
 function ajustar() { const a = $("#app"), w = a.clientWidth, h = a.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 
@@ -462,12 +484,29 @@ document.querySelectorAll("[data-capa]").forEach((b) => b.addEventListener("clic
   if (c === "tiempo") aplicarTiempo();
 }));
 function refrescarTextura() { if (fotoBase) textoCapas(fotoBase); }
-$("#b-finca").addEventListener("click", () => vistaInicial(true));
-$("#b-aerea").addEventListener("click", () => vistaInicial(true, true));
-$("#b-general").addEventListener("click", () => vistaInicial(true, false, true));
+const botonCapas = $("#b-capas");
+const panelCapas = $("#panel-capas");
+function mostrarCapas(visible) {
+  panelCapas.hidden = !visible;
+  botonCapas.setAttribute("aria-expanded", String(visible));
+}
+botonCapas.addEventListener("click", () => mostrarCapas(panelCapas.hidden));
+$("#lienzo").addEventListener("pointerdown", () => mostrarCapas(false));
+$("#vista").addEventListener("change", (event) => {
+  const view = event.target.value;
+  mostrarCapas(false);
+  vistaInicial(true, view === "aerea", view === "general");
+  event.target.value = "";
+});
 $("#b-colocar").addEventListener("click", (e) => {
   S.colocando = !S.colocando; e.target.setAttribute("aria-pressed", S.colocando); $("#lienzo").style.cursor = S.colocando ? "crosshair" : "";
   avisar(S.colocando ? "Toca un sensor y luego el sitio del terreno donde está" : "");
 });
 $("#b-girar").addEventListener("click", (e) => { controles.autoRotate = !controles.autoRotate; e.target.setAttribute("aria-pressed", controles.autoRotate); });
-addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sel) elegir(S.sel); });
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!panelCapas.hidden) {
+    mostrarCapas(false);
+    botonCapas.focus();
+  } else if (S.sel) elegir(S.sel);
+});

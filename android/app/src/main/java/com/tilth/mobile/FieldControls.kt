@@ -16,6 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -23,7 +26,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
-internal val LeafTint = Color(0xFFE6EDD6)
 internal val FieldRounded = RoundedCornerShape(percent = 50)
 internal val FieldClay = Color(0xFFA7462C)
 
@@ -71,10 +73,34 @@ internal fun FieldFilter(
 }
 
 @Composable
-internal fun FieldSummary(size: Int, alerts: Int, scrollOffset: () -> Int, openAlerts: () -> Unit) {
+internal fun FieldSummary(
+    parcels: List<org.json.JSONObject>, alerts: Int, scrollOffset: () -> Int,
+    openAlerts: () -> Unit, openSensors: () -> Unit,
+) {
+    val counts = remember(parcels) {
+        parcels.flatMap { it.objects("sensors") }.groupingBy { sensor ->
+            when {
+                sensor.optJSONObject("last") == null -> 0
+                sensor.optBoolean("stale") || sensor.string("state") == "alerta" -> 3
+                sensor.string("state") == "vigilar" -> 2
+                else -> 1
+            }
+        }.eachCount()
+    }
+    val attention = counts[3] ?: 0
+    val summary = when {
+        counts.isEmpty() -> "Aún no hay sensores"
+        attention == 1 -> "1 sensor necesita atención"
+        attention > 1 -> "$attention sensores necesitan atención"
+        (counts[2] ?: 0) > 0 -> "Hay sensores que conviene vigilar"
+        (counts[0] ?: 0) > 0 -> "Hay sensores sin lecturas"
+        else -> "Sensores en buen estado"
+    }
+    val labels = listOf(Triple(3, "Atención", Color(0xFFFFB29C)), Triple(2, "Vigilar", Color(0xFFF9D478)),
+        Triple(1, "Bien", Color(0xFFC1E3A3)), Triple(0, "Sin lecturas", Color(0xFFCED8DB)))
     val arrival = rememberReveal()
     val motionEnabled = ValueAnimator.areAnimatorsEnabled()
-    Surface(shape = FieldShape, color = Forest, contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = FieldShape, color = Forest, contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.fillMaxWidth()) {
         Box {
             Image(painterResource(R.drawable.tilth_olive_terraces), null,
                 modifier = Modifier.matchParentSize().graphicsLayer {
@@ -96,8 +122,23 @@ internal fun FieldSummary(size: Int, alerts: Int, scrollOffset: () -> Int, openA
                     Text("Tus parcelas", style = MaterialTheme.typography.headlineLarge, color = Color.White)
                 }
                 FieldReveal(150) {
-                    Text(if (size == 1) "1 parcela" else "$size parcelas",
-                        style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(summary, style = MaterialTheme.typography.titleLarge, color = Color.White)
+                        if (counts.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().height(7.dp).clip(FieldRounded)) {
+                                for ((key, name, color) in labels) {
+                                    val count = counts[key] ?: continue
+                                    Box(Modifier.weight(count.toFloat()).fillMaxHeight().background(color)
+                                        .semantics { contentDescription = "$name: $count" })
+                                }
+                            }
+                            Text(labels.mapNotNull { (key, name, _) -> counts[key]?.let { "$it $name" } }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                            TextButton(onClick = openSensors, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                                Text("Ver sensores")
+                            }
+                        }
+                    }
                 }
                 if (alerts > 0) FieldReveal(245) {
                     Button(
@@ -107,10 +148,36 @@ internal fun FieldSummary(size: Int, alerts: Int, scrollOffset: () -> Int, openA
                     ) {
                         Icon(painterResource(R.drawable.state_alerta), null, Modifier.size(19.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(if (alerts == 1) "1 aviso activo" else "$alerts avisos activos")
+                        Text(if (alerts == 1) "1 aviso sin ver" else "$alerts avisos sin ver")
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsDestination(
+    title: String, detail: String, icon: Int, selected: Boolean = false, enabled: Boolean = true,
+    open: () -> Unit,
+) {
+    Surface(onClick = open, enabled = enabled, shape = FieldShape,
+        border = BorderStroke(1.dp, if (selected) Forest else FieldLine),
+        color = if (selected) LeafTint else FieldPaper,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(shape = FieldRounded, color = if (selected) FieldPaper else LeafTint, contentColor = Forest) {
+                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(icon), null, Modifier.size(22.dp))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(detail, style = MaterialTheme.typography.bodyMedium, color = InkMuted)
+            }
+            Icon(painterResource(R.drawable.nav_chevron), null, Modifier.size(18.dp), tint = Forest)
         }
     }
 }

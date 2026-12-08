@@ -9,7 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -89,4 +91,52 @@ internal fun PhotoControls(api: TilthApi, parcelId: Int, enabled: Boolean, share
         if (saved) Text("Foto guardada")
         ErrorText(error)
     }
+}
+
+@Composable
+internal fun ParcelPhotoDialog(
+    api: TilthApi, parcel: org.json.JSONObject, enabled: Boolean, shared: Boolean,
+    error: String, submit: Submit, close: () -> Unit, changed: () -> Unit,
+) {
+    val id = parcel.optInt("id")
+    var confirming by remember(id) { mutableStateOf(false) }
+    var updated by remember(id) { mutableIntStateOf(0) }
+    val ownPhoto by produceState(parcel.string("photo_revision").isNotBlank(), api, id, updated) {
+        try {
+            value = api.hasOwnPhoto(id) ?: (updated > 0 || value)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (updated > 0) value = true
+        }
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(if (confirming) "¿Quitar la foto de la parcela?" else "Foto de la parcela") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (confirming) Text("La ficha mostrará la foto de referencia del cultivo.")
+                else {
+                    PhotoControls(api, id, enabled, shared) {
+                        updated++
+                        changed()
+                    }
+                    if (ownPhoto) TextButton(onClick = { confirming = true }, enabled = enabled) { Text("Quitar foto") }
+                }
+                ErrorText(error)
+            }
+        },
+        confirmButton = {
+            if (confirming) TextButton(onClick = {
+                submit("/parcels/$id/photo", "DELETE", null) {
+                    changed()
+                    close()
+                }
+            }, enabled = enabled) { Text("Quitar") }
+            else TextButton(onClick = close) { Text("Cerrar") }
+        },
+        dismissButton = {
+            if (confirming) TextButton(onClick = { confirming = false }) { Text("Cancelar") }
+        },
+    )
 }
