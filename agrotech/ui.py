@@ -114,8 +114,8 @@ def etiqueta_estado(estado, texto) -> rx.Component:
     return rx.el.span(icono_estado(estado), rx.el.span(texto), class_name="estado e-" + estado)
 
 
-def enlace(texto, destino, ico: str = "flecha") -> rx.Component:
-    return rx.link(texto, icono(ico), href=destino, underline="none", class_name="enlace")
+def enlace(texto, destino, ico: str | None = "flecha") -> rx.Component:
+    return rx.link(texto, *([icono(ico)] if ico else []), href=destino, underline="none", class_name="enlace")
 
 
 def cabecera_pagina(titulo, antetitulo=None, *extra) -> rx.Component:

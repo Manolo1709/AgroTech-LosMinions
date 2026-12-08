@@ -265,7 +265,7 @@
   background: linear-gradient(180deg, #10180f00, #10180fd9); color: #fff; pointer-events: none; }
 .ficha-hero-txt > * { max-width: 720px; }
 .ficha-hero-txt .h1 { color: #fff; }
-.ficha-hero-txt .antetitulo { color: #ffffffcc; }
+.ficha-hero-txt .estado { align-self: flex-start; }
 .ficha-hero-txt .tenue { color: #ffffffd9; }
 @media (min-width: 760px) { .ficha-hero-txt { padding: 90px 32px 28px; } }
 .ficha-datos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; }
@@ -275,6 +275,10 @@
 .riego-cab .ico { width: 22px; height: 22px; }
 .riego-titulo { font: 400 28px/32px Inter, sans-serif; letter-spacing: -0.025em; }
 .riego-detalle { color: var(--texto); opacity: .85; }
+.riego + .riego { margin-top: 12px; }
+.riego-cuando { margin-left: 10px; font-size: 16px; letter-spacing: 0; color: var(--tenue); }
+.riego-nota { font-size: 13px; line-height: 18px; color: var(--tenue); }
+.etiqueta-demo { margin-left: auto; padding: 2px 8px; border: 1px solid var(--linea); border-radius: 999px; font-size: 12px; line-height: 16px; color: var(--tenue); }
 .r-regar { --tono: #dcebf2; --tinta: #1f5470; }
 .r-no { --tono: var(--ok-fondo); --tinta: var(--ok-tinta); }
 .r-neutro { --tono: var(--papel-2); --tinta: var(--texto); }

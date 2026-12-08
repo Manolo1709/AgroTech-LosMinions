@@ -14,16 +14,20 @@
   button:hover { border-color: var(--cal); }
   button[disabled] { opacity: .5; cursor: wait; }
   select { background: #1c1d15; }
-  .ayuda { color: var(--muted); margin: 0 0 12px; line-height: 1.45; max-width: 46rem; }
+  .fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .fila button, .fila select { margin: 0; }
+  label { color: var(--muted); }
   #msg { min-height: 24px; color: #e0b341; }
 </style>
 <link rel="stylesheet" href="campo-panel.css">
 </head>
 <body>
-<p class="ayuda">Baja las lecturas de esta parcela en un fichero que se abre directamente en Excel, o abre un informe de una página listo para imprimir o guardar como PDF.</p>
-<label for="dias" class="ayuda">Periodo: </label>
-<select id="dias"><option value="1">Último día</option><option value="7" selected>Últimos 7 días</option><option value="31">Últimos 31 días</option></select><br>
-<button id="csv" type="button">Descargar datos (CSV)</button><button id="informe" type="button">Abrir informe</button>
+<div class="fila">
+  <label for="dias">Periodo</label>
+  <select id="dias"><option value="1">Último día</option><option value="7" selected>Últimos 7 días</option><option value="31">Últimos 31 días</option></select>
+  <button id="csv" type="button" title="Se abre en Excel">Datos en CSV</button>
+  <button id="informe" type="button" title="Una página lista para imprimir o guardar en PDF">Informe para imprimir</button>
+</div>
 <div id="msg" role="status"></div>
 <script>
 (function () {
