@@ -384,12 +384,14 @@
   function marcarPreset(p) {
     document.querySelectorAll("[data-rango]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-rango") === p ? "true" : "false"); });
   }
-  function zoom(factor, centro) {
-    var c = centro == null ? (vista.a + vista.b) / 2 : centro, v = (vista.b - vista.a) * factor;
+  // Acerca o aleja dejando quieto el instante "centro" (el que está bajo el ratón)
+  function zoom(factor, centro, retraso) {
+    var c = centro == null ? (vista.a + vista.b) / 2 : centro;
+    var v = Math.min(MAX_VENTANA, Math.max(MIN_VENTANA, (vista.b - vista.a) * factor));
     var f = (c - vista.a) / (vista.b - vista.a);
-    fijar(c - v * f, c + v * (1 - f));
+    fijar(c - v * f, c + v * (1 - f), retraso);
   }
-  function mover(frac) { var v = vista.b - vista.a; fijar(vista.a + v * frac, vista.b + v * frac); }
+  function mover(frac, retraso) { var v = vista.b - vista.a; fijar(vista.a + v * frac, vista.b + v * frac, retraso); }
   function elegir(p) { preset = p; vista = rangoDePreset(p); sinZoom = true; botonTodo.hidden = true; marcarPreset(p);
     if (p === "prev") { visibles["w-temp"] = true; visibles["w-lluvia"] = true; armarControles(); } dibujar(); pedir(0); }
 
@@ -413,10 +415,24 @@
   });
   cv.addEventListener("pointerleave", function () { cursor = null; tip.style.display = "none"; if (!brush) dibujar(); });
   cv.addEventListener("dblclick", function () { elegir(preset); });
+  // Rueda y trackpad:
+  //  - pellizco del trackpad (llega como rueda con Ctrl) y rueda del ratón: zoom hacia donde está el puntero,
+  //    proporcional a lo que se mueve el dedo, así que se puede afinar;
+  //  - dos dedos de lado (o Mayús + rueda): moverse en el tiempo, siguiendo al dedo;
+  //  - dos dedos arriba o abajo en el trackpad: se deja pasar, para que la página siga bajando.
   cv.addEventListener("wheel", function (e) {
-    e.preventDefault(); var p = pos(e);
-    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) mover((e.deltaX || e.deltaY) > 0 ? 0.15 : -0.15);
-    else zoom(e.deltaY < 0 ? 0.8 : 1.25, tDe(Math.max(M.l, Math.min(W - M.r, p.x))));
+    var p = pos(e), escala = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? Hh : 1;
+    var dx = e.deltaX * escala, dy = e.deltaY * escala, ancho = Math.max(1, W - M.l - M.r);
+    var ancla = tDe(Math.max(M.l, Math.min(W - M.r, p.x)));
+    // Rueda de ratón: pasos grandes y enteros, sin componente lateral
+    var esRueda = e.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 40 && Number.isInteger(e.deltaY));
+    if (e.ctrlKey) {
+      e.preventDefault(); zoom(Math.exp(Math.max(-1, Math.min(1, dy * 0.012))), ancla, 160);
+    } else if (e.shiftKey || Math.abs(dx) > Math.abs(dy)) {
+      e.preventDefault(); mover((e.shiftKey && !dx ? dy : dx) / ancho, 160);
+    } else if (esRueda) {
+      e.preventDefault(); zoom(Math.exp(Math.max(-0.5, Math.min(0.5, dy * 0.0025))), ancla, 160);
+    }
   }, { passive: false });
   cv.addEventListener("keydown", function (e) {
     var k = e.key;
