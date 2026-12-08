@@ -454,26 +454,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
 .grabado path{fill:none;stroke:var(--tinta);stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;stroke-dasharray:1 1;opacity:.82}
 .grabado .g-sombra,.grabado .g-campos{opacity:.55}
 .grabado .g-rio{stroke:var(--rio);opacity:.9}
-/* Sin barra de scroll lateral (se sigue pudiendo bajar con rueda, trackpad, teclado y dedo) */
-html{scrollbar-width:none;-ms-overflow-style:none}
-html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
-/* Sin barra de scroll lateral: la posición ya la marca la línea verde de la barra de navegación */
-html{scrollbar-width:none;-ms-overflow-style:none}
-html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
-/* Barra de scroll propia: carril fino a la derecha con marcas en cada sección */
-.barra-scroll{position:fixed;top:0;right:0;bottom:0;width:16px;z-index:70;mix-blend-mode:difference;opacity:0;transition:opacity .4s ease;cursor:pointer}
-.barra-scroll.vivo,.barra-scroll:hover{opacity:1}
-.bs-pulgar{position:absolute;top:0;right:4px;width:3px;border-radius:3px;background:#f4f3e8;opacity:.6;cursor:grab;
-  transition:width .2s var(--ease-out),right .2s var(--ease-out),opacity .2s}
-.barra-scroll:hover .bs-pulgar,.barra-scroll.arrastra .bs-pulgar{width:6px;right:3px;opacity:.85}
-.barra-scroll.arrastra .bs-pulgar{cursor:grabbing}
-.bs-marcas i{position:absolute;right:4px;width:7px;height:1px;background:#f4f3e8;opacity:.45}
-@media (pointer:coarse){.barra-scroll{pointer-events:none;width:8px}}
-@media (prefers-reduced-motion:reduce){.barra-scroll,.bs-pulgar{transition:none}}
-/* Scroll suave con Lenis, como inversa.com */
-html.lenis,html.lenis body{height:auto}
-.lenis.lenis-smooth{scroll-behavior:auto!important}
-.lenis.lenis-stopped{overflow:hidden}
+
 
 /* Transición entre la landing y la pantalla de entrar (View Transitions entre documentos).
    La página nueva entra con un corte en diagonal, en el mismo ángulo que los surcos del logo,
@@ -578,7 +559,7 @@ html:not(.portada-animada) .fin-in{animation:none}
         <h1 class="giant"><span class="ln"><span>La tierra,<i class="bl" aria-hidden="true"></i></span></span><span class="ln"><span>en su punto.</span></span></h1>
         <div class="hl-row">
           <p>Sensores de suelo, clima y luz en tu parcela. Tilth te dice en tiempo real cuándo regar, cuándo esperar y cuándo algo se sale de su punto.</p>
-          <div class="ctas"><a class="btn btn-agua" href="#como">Cómo funciona<svg class="btn-i btn-i--abajo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a><a class="btn btn-line" id="activarAnimaciones" href="?modo=animado" hidden>Activar animaciones</a></div>
+          <div class="ctas"><a class="btn btn-agua" href="#como">Cómo funciona<svg class="btn-i btn-i--abajo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></a></div>
         </div>
       </div>
     </div>
@@ -671,7 +652,7 @@ html:not(.portada-animada) .fin-in{animation:none}
       <div class="ctas"><a class="btn btn-agua" href="entrar.html">Entrar<svg class="btn-i btn-i--der" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a><a class="btn btn-line" href="https://github.com/Manolo1709/AgroTech-LosMinions">Ver el código<svg class="btn-i btn-i--fuera" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg></a></div>
     </div>
     <svg class="grabado" id="grabado" viewBox="0 0 1600 520" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Grabado de la Vega de Granada con Sierra Nevada al fondo"></svg>
-    <footer><span>Equipo Los Minions · II Reto Agrotech 2026 · Granada</span><span>Código abierto · GPL v3</span><a id="versionPortada" href="?modo=ligero">Versión sin animaciones</a></footer>
+    <footer><span>Equipo Los Minions · II Reto Agrotech 2026 · Granada</span><span>Código abierto · GPL v3</span><a href="?modo=ligero">Versión ligera</a></footer>
   </section>
 </main>
 
@@ -1345,7 +1326,7 @@ function iniciarPortada(vuelta,destino,cargaThree){
   var cercaParcela=new IntersectionObserver(function(entradas){
     if(!entradas[0].isIntersecting)return;
     cercaParcela.disconnect();
-    cargaThree.then(function(disponible){
+    cargaThree().then(function(disponible){
       if(!disponible||!document.documentElement.classList.contains('portada-animada'))return;
       mostrarEscena(true);
       try{glOK=initGL();}catch(e){glOK=false;}
@@ -1368,26 +1349,9 @@ function iniciarPortada(vuelta,destino,cargaThree){
   function setStep(p){var i=p<0.33?0:(p<0.66?1:2);steps.forEach(function(s,j){s.classList.toggle('on',j===i);});}
 
   gsap.registerPlugin(ScrollTrigger);
-  /* Scroll suave (Lenis): la rueda y el trackpad empujan, y la página se desliza hasta su sitio */
-  var lenis=null,freno={on:false,t:0,last:Infinity};
-  if(!reduce&&window.Lenis){
-    lenis=new Lenis({lerp:0.075,wheelMultiplier:0.85,touchMultiplier:1,smoothWheel:true,anchors:false,
-      // Tras una parada, la inercia del gesto que traías no cuenta: hace falta un gesto nuevo para seguir
-      virtualScroll:function(d){
-        if(!freno.on)return true;
-        var now=performance.now(),ad=Math.abs(d.deltaY||0);
-        if(now-freno.t>220||(ad>freno.last*1.6&&ad>12)||(d.event&&d.event.type&&d.event.type.indexOf('touch')===0)){freno.on=false;return true;}
-        freno.last=Math.min(freno.last,ad)||ad;freno.t=now;return false;}});
-    window.__lenis=lenis;
-    lenis.on('scroll',ScrollTrigger.update);
-    gsap.ticker.add(function(t){lenis.raf(t*1000);});
-    gsap.ticker.lagSmoothing(0);
-  }
-  // Saltos del menú y de los botones: van suaves y no se paran en las paradas de la finca
-  var saltando=false;window.__tilthSalto=function(v){saltando=v;};
   // En vez de recorrer la página, cinco surcos en diagonal (los del logo) tapan la pantalla como una pasada de arado,
   // saltamos al destino debajo y los surcos siguen su camino destapando la sección nueva.
-  var arado=null,arando=false;
+  var arado=null, cancelarArado=null;
   function hazArado(){
     arado=document.createElement('div');arado.className='arado';arado.setAttribute('aria-hidden','true');
     var g=document.createElement('div');g.className='arado-g';
@@ -1398,43 +1362,63 @@ function iniciarPortada(vuelta,destino,cargaThree){
   }
   hazArado();
   function salta(y){
-    if(lenis)lenis.scrollTo(y,{immediate:true,force:true});else window.scrollTo(0,y);
+    window.scrollTo(0,y);
     if(window.ScrollTrigger)ScrollTrigger.update();
   }
   function irA(y){
-    if(arando)return;
-    if(Math.abs(y-scrollY)<innerHeight*0.6){   // destino casi a la vista: basta un desplazamiento corto
-      if(lenis){saltando=true;lenis.scrollTo(y,{duration:0.7,easing:function(t){return 1-Math.pow(1-t,3);},onComplete:function(){setTimeout(function(){saltando=false;},60);}});}
-      else window.scrollTo({top:y,behavior:reduce?'auto':'smooth'});
+    if(cancelarArado){cancelarArado();salta(y);return;}
+    if(Math.abs(y-scrollY)<innerHeight*0.6||reduce||!arado.animate){
+      window.scrollTo({top:y,behavior:reduce?'auto':'smooth'});
       return;
     }
-    arando=true;saltando=true;
     var bandas=arado.querySelectorAll('i'),E='cubic-bezier(0.77,0,0.175,1)',D=260,P=30;
-    arado.classList.add('on');window.__tilthTapado=!reduce;
-    if(reduce||!arado.animate){   // sin movimiento: fundido corto y salto
-      arado.style.background='#13140e';
-      var f=arado.animate?arado.animate([{opacity:0},{opacity:1}],{duration:150,fill:'forwards'}):null;
-      setTimeout(function(){salta(y);requestAnimationFrame(function(){requestAnimationFrame(function(){
-        var o=arado.animate?arado.animate([{opacity:1},{opacity:0}],{duration:200,fill:'forwards'}):null;
-        setTimeout(function(){if(f)f.cancel();if(o)o.cancel();arado.classList.remove('on');arado.style.background='';arando=false;saltando=false;},210);});});},f?160:0);
-      return;
+    var movimientos=[],terminado=false,yaSalto=false;
+    function cambiarSeccion(){
+      if(yaSalto)return;
+      yaSalto=true;window.__tilthTapado=false;
+      salta(y);
     }
-    var entra=[].map.call(bandas,function(b,i){return b.animate([{transform:'scaleX(0)',transformOrigin:'0 50%',opacity:0},{transform:'scaleX(.02)',transformOrigin:'0 50%',opacity:1,offset:.02},{transform:'scaleX(1)',transformOrigin:'0 50%',opacity:1}],{duration:D,delay:i*P,easing:E,fill:'both'});});
-    entra[entra.length-1].finished.then(function(){
-      window.__tilthTapado=false;salta(y);
-      // con la pantalla tapada: tres fotogramas y una pausa corta para que el 3D, el vídeo y las animaciones de scroll
-      // se coloquen en la sección nueva antes de destaparla (así el destape no tropieza)
-      requestAnimationFrame(function(){requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(function(){
-        var sale=[].map.call(bandas,function(b,i){return b.animate([{transform:'scaleX(1)',transformOrigin:'100% 50%',opacity:1},{transform:'scaleX(.02)',transformOrigin:'100% 50%',opacity:1,offset:.98},{transform:'scaleX(0)',transformOrigin:'100% 50%',opacity:0}],{duration:D,delay:i*P,easing:E,fill:'forwards'});});
-        sale[sale.length-1].finished.then(function(){
-          entra.concat(sale).forEach(function(a){a.cancel();});
-          arado.classList.remove('on');arando=false;setTimeout(function(){saltando=false;},60);
-        });
-      },90);});});});
-    });
+    function terminar(){
+      if(terminado)return;
+      terminado=true;clearTimeout(limite);
+      window.__tilthTapado=false;arado.classList.remove('on');cancelarArado=null;
+      movimientos.forEach(function(a){a.cancel();});
+    }
+    function seguirSinAnimacion(){
+      if(terminado)return;
+      terminar();cambiarSeccion();
+    }
+    var limite=setTimeout(seguirSinAnimacion,1600);
+    cancelarArado=terminar;
+    arado.classList.add('on');window.__tilthTapado=true;
+    function barrido(salida){
+      var ultimo;
+      [].forEach.call(bandas,function(b,i){
+        var cuadros=salida?[{transform:'scaleX(1)',opacity:1},{transform:'scaleX(.02)',opacity:1,offset:.98},{transform:'scaleX(0)',opacity:0}]
+          :[{transform:'scaleX(0)',opacity:0},{transform:'scaleX(.02)',opacity:1,offset:.02},{transform:'scaleX(1)',opacity:1}];
+        cuadros.forEach(function(cuadro){cuadro.transformOrigin=salida?'100% 50%':'0 50%';});
+        ultimo=b.animate(cuadros,{duration:D,delay:i*P,easing:E,fill:salida?'forwards':'both'});
+        movimientos.push(ultimo);
+        // Una animación cancelada también debe dejar navegar.
+        ultimo.finished.catch(seguirSinAnimacion);
+      });
+      return ultimo.finished;
+    }
+    try{
+      barrido(false).then(function(){
+        if(terminado)return;
+        cambiarSeccion();
+        setTimeout(function(){
+          if(terminado)return;
+          try{barrido(true).then(terminar,seguirSinAnimacion);}catch(e){seguirSinAnimacion();}
+        },90);
+      },seguirSinAnimacion);
+    }catch(e){seguirSinAnimacion();}
   }
   document.addEventListener('click',function(e){
-    var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a||e.defaultPrevented)return;
+    if(!document.documentElement.classList.contains('portada-animada')||e.defaultPrevented||
+      e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;
     var id=a.getAttribute('href').slice(1),el=id?document.getElementById(id):null;
     if(id==='top'){e.preventDefault();irA(0);return;}
     if(!el)return;e.preventDefault();irA(el.getBoundingClientRect().top+scrollY);
@@ -1600,7 +1584,7 @@ function iniciarPortada(vuelta,destino,cargaThree){
   })();
 
   /* ---------- 3 cámara 3D ---------- */
-  var stPar=ScrollTrigger.create({trigger:'#parcela',start:'top top',end:pinEnd('#parcela'),scrub:true,onUpdate:function(s){
+  ScrollTrigger.create({trigger:'#parcela',start:'top top',end:pinEnd('#parcela'),scrub:true,onUpdate:function(s){
     p3=s.progress;setStep(p3);
     if(!glOK)document.getElementById('t3').classList.toggle('datos',p3>=.34);
   }});
@@ -1642,26 +1626,6 @@ function iniciarPortada(vuelta,destino,cargaThree){
   gsap.timeline({scrollTrigger:{trigger:'#cierre',start:'top 65%',toggleActions:'play none none reverse'}})
     .fromTo(t4Words,{yPercent:110},{yPercent:0,duration:.9,ease:'power4.out',stagger:{amount:.25,ease:'power2.out'}},0)
     .fromTo('#cierre .ctas',{opacity:0,y:12},{opacity:1,y:0,duration:.6,ease:'power3.out'},.3);
-
-  /* Paradas suaves (solo con Lenis): el scroll sigue siendo continuo, pero al cruzar estos momentos
-     la página se asienta en ellos y para seguir hace falta un gesto nuevo.
-     Posiciones dentro de la finca (0–1): al llegar (vista de campo) y con los globos (vista de datos). */
-  var PARADAS=[0.005,0.47];   // finca vista de campo con el título · vista de datos con los globos
-  if(lenis){
-    var armada=PARADAS.map(function(){return true;}),prevY=null;
-    lenis.on('scroll',function(e){
-      var y=e.scroll;if(prevY===null){prevY=y;return;}
-      PARADAS.forEach(function(f,i){
-        var t=stPar.start+(stPar.end-stPar.start)*f;
-        if(!armada[i]&&Math.abs(y-t)>innerHeight*0.5)armada[i]=true;
-        if(!saltando&&armada[i]&&!freno.on&&((prevY<t&&y>=t)||(prevY>t&&y<=t))){
-          armada[i]=false;freno={on:true,t:performance.now(),last:Infinity};
-          lenis.scrollTo(t,{duration:0.8,easing:function(x){return 1-Math.pow(1-x,3);},lock:true,force:true});
-        }
-      });
-      prevY=y;
-    });
-  }
 
   // barra de progreso bajo el header
   gsap.to('#prog',{scaleX:1,ease:'none',scrollTrigger:{trigger:document.body,start:'top top',end:'bottom bottom',scrub:.3}});
@@ -1818,91 +1782,29 @@ function completarPortada(reduce){
     }else pinta(1);
   })();
 
-  /* ---------- 3 · Barra de scroll propia ----------
-     Fina, en el borde derecho; aparece al moverse y se esconde sola. Marca dónde empieza cada sección,
-     se puede arrastrar y al pulsar el carril salta a ese punto. Con mix-blend-mode se ve clara sobre oscuro y oscura sobre crema. */
-  if(reduce)return;
-  (function(){
-    var raiz=document.documentElement,bar=document.createElement('div');
-    bar.className='barra-scroll';bar.setAttribute('aria-hidden','true');
-    bar.innerHTML='<span class="bs-marcas"></span><i class="bs-pulgar"></i>';
-    document.body.appendChild(bar);
-    var pul=bar.querySelector('.bs-pulgar'),marcas=bar.querySelector('.bs-marcas');
-    var docH=0,vh=0,th=0,oculto=0,arrastre=null;
-    function medir(){
-      vh=innerHeight;docH=raiz.scrollHeight;th=Math.max(36,vh*vh/docH);pul.style.height=th+'px';
-      marcas.innerHTML=['hero','nombre','parcela','como','cierre'].map(function(id){
-        var el=document.getElementById(id);if(!el)return '';
-        var y=el.getBoundingClientRect().top+scrollY,f=y/Math.max(1,docH-vh);
-        return '<i style="top:'+(Math.min(f,1)*(vh-th)+th/2).toFixed(1)+'px"></i>';}).join('');
-      pintar();
-    }
-    function pintar(){
-      var max=Math.max(1,docH-vh),f=Math.min(Math.max(scrollY/max,0),1);
-      pul.style.transform='translateY('+(f*(vh-th)).toFixed(1)+'px)';
-    }
-    function despierta(){bar.classList.add('vivo');clearTimeout(oculto);oculto=setTimeout(function(){if(!arrastre&&!bar.matches(':hover'))bar.classList.remove('vivo');},1100);}
-    addEventListener('scroll',function(){pintar();despierta();},{passive:true});
-    addEventListener('resize',medir);
-    addEventListener('load',medir);
-    if(window.ScrollTrigger)ScrollTrigger.addEventListener('refresh',medir);
-    setTimeout(medir,300);
-    function ir(y,suave){
-      var L=window.__lenis;if(window.__tilthSalto)window.__tilthSalto(true);
-      if(L)L.scrollTo(y,suave?{duration:1.1,onComplete:function(){if(window.__tilthSalto)window.__tilthSalto(false);}}:{immediate:true});
-      else scrollTo(0,y);
-      if(!suave&&!L&&window.__tilthSalto)window.__tilthSalto(false);
-    }
-    pul.addEventListener('pointerdown',function(e){
-      e.preventDefault();e.stopPropagation();pul.setPointerCapture(e.pointerId);
-      arrastre={y:e.clientY,s:scrollY};bar.classList.add('arrastra','vivo');
-    });
-    pul.addEventListener('pointermove',function(e){
-      if(!arrastre)return;
-      var k=(docH-vh)/Math.max(1,vh-th);ir(arrastre.s+(e.clientY-arrastre.y)*k,false);
-    });
-    function suelta(){if(!arrastre)return;arrastre=null;bar.classList.remove('arrastra');if(window.__tilthSalto)window.__tilthSalto(false);despierta();}
-    pul.addEventListener('pointerup',suelta);pul.addEventListener('pointercancel',suelta);
-    bar.addEventListener('pointerdown',function(e){
-      if(e.target===pul)return;
-      var f=Math.min(Math.max((e.clientY-th/2)/(vh-th),0),1);ir(f*(docH-vh),true);
-    });
-    bar.addEventListener('pointerenter',despierta);bar.addEventListener('pointerleave',despierta);
-  })();
+
 }
 </script>
 <script>
 (function(){
-  var raiz=document.documentElement, enlace=document.getElementById('versionPortada'), activar=document.getElementById('activarAnimaciones');
-  var modo=/(^|[?&])modo=(ligero|animado)(&|$)/.exec(location.search);
-  var preferencia=modo ? modo[2] : '';
-  try{
-    if(preferencia)localStorage.setItem('tilth_portada',preferencia);
-    else preferencia=localStorage.getItem('tilth_portada');
-  }catch(e){ /* El enlace también funciona sin almacenamiento local. */ }
-  var compatible=window.matchMedia&&window.Promise&&window.IntersectionObserver&&window.requestAnimationFrame&&
-    window.CSS&&CSS.supports('position','sticky')&&document.documentElement.animate;
-  var red=navigator.connection, modoExplicito=preferencia==='animado';
-  var reducida=compatible&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function estatica(){
-    if(compatible){
-      activar.hidden=false;
-      enlace.href='?modo=animado';enlace.textContent='Activar animaciones';
-    }else{
-      enlace.hidden=true;
-    }
-    completarPortada(true);
-  }
-  if(!compatible||preferencia==='ligero'||(!modoExplicito&&(reducida||
-    (red&&(red.saveData||/^(slow-2g|2g|3g)$/.test(red.effectiveType)))||
-    (navigator.deviceMemory&&navigator.deviceMemory<=2)))){
-    estatica();return;
+  var raiz=document.documentElement;
+  var reducida=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)');
+  var compatible=reducida&&window.Promise&&window.IntersectionObserver&&window.requestAnimationFrame&&
+    window.CSS&&CSS.supports('position','sticky')&&raiz.animate;
+  var red=navigator.connection;
+  var conexionLenta=red&&(red.saveData||/^(slow-2g|2g)$/.test(red.effectiveType));
+  var memoriaLimitada=navigator.deviceMemory>0&&navigator.deviceMemory<=2;
+  var modoLigero=/(^|[?&])modo=ligero(&|$)/.test(location.search);
+
+  // La página ya es navegable en HTML. Solo se añade movimiento si el navegador puede usarlo.
+  if(!compatible||reducida.matches||conexionLenta||memoriaLimitada||modoLigero){
+    completarPortada(true);return;
   }
 
-  function biblioteca(url, disponible){
+  function biblioteca(url, disponible, espera){
     return new Promise(function(resolve,reject){
       var script=document.createElement('script');
-      var tiempo=setTimeout(function(){terminar(false);},8000);
+      var tiempo=setTimeout(function(){terminar(false);},espera);
       function terminar(ok){
         clearTimeout(tiempo);script.onload=script.onerror=null;
         if(ok)resolve();else{script.remove();reject(new Error('Biblioteca no disponible'));}
@@ -1924,26 +1826,30 @@ function completarPortada(reduce){
     return vista;
   }
 
-  var gs=biblioteca('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js',function(){return window.gsap;}).then(function(){
-    return biblioteca('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js',function(){return window.ScrollTrigger;});
-  });
-  var lenis=biblioteca('https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.min.js',function(){return window.Lenis;}).catch(function(){});
-  var tres=biblioteca('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',function(){return window.THREE;})
-    .then(function(){return true;},function(){return false;});
-  var esperaLenis=Promise.race([lenis,new Promise(function(resolve){setTimeout(resolve,450);})]);
-  Promise.all([gs,esperaLenis]).then(function(){
-    if(!modoExplicito&&matchMedia('(prefers-reduced-motion: reduce)').matches){estatica();return;}
+  var limite=performance.now()+3500;
+  var gs=biblioteca('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js',function(){return window.gsap;},3500)
+    .then(function(){
+      var restante=limite-performance.now();
+      if(reducida.matches||restante<=0)return false;
+      return biblioteca('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js',
+        function(){return window.ScrollTrigger;},restante).then(function(){return true;});
+    });
+  function cargarThree(){
+    return biblioteca('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+      function(){return window.THREE;},8000).then(function(){return true;},function(){return false;});
+  }
+  gs.then(function(lista){
+    if(!lista||reducida.matches){completarPortada(true);return;}
     var destino=puntoDeLectura(),vuelta=location.hash==='#hero'||(!destino&&scrollY>24);
     raiz.classList.add('portada-animada');
-    iniciarPortada(vuelta,destino,tres);
+    iniciarPortada(vuelta,destino,cargarThree);
     completarPortada(false);
   }).catch(function(){
-    if(window.__lenis)window.__lenis.destroy();
     if(window.ScrollTrigger)ScrollTrigger.getAll().forEach(function(apoyo){apoyo.kill();});
     raiz.classList.remove('portada-animada');
     document.getElementById('hdrLogo').classList.remove('pre');
     document.getElementById('hdr').classList.remove('light','isla');
-    estatica();
+    completarPortada(true);
   });
 })();
 </script>
