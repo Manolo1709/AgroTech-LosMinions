@@ -235,7 +235,7 @@ addEventListener('pageswap',function(e){
             <label for="claveNueva">Contraseña</label>
             <input id="claveNueva" name="clave" type="password" autocomplete="new-password" aria-describedby="fuerzaTxt" required>
             <div class="fuerza" aria-hidden="true"><i id="fuerzaBar"></i></div>
-            <p class="ayuda" id="fuerzaTxt">Mínimo 8 caracteres.</p>
+            <p class="ayuda" id="fuerzaTxt">Mínimo 10 caracteres.</p>
           </div>
           <p class="aviso" id="errorRegistro" role="alert" hidden></p>
           <button type="submit" class="btn btn-principal">Crear cuenta</button>
@@ -392,19 +392,34 @@ addEventListener('pageswap',function(e){
       });
   });
 
-  /* ---- Crear cuenta: el backend aún no tiene registro; se valida y se dice ---- */
+  /* ---- Crear cuenta: valida y llama a /api/auth/register ---- */
   var fR=document.getElementById('formRegistro'),errR=document.getElementById('errorRegistro'),bar=document.getElementById('fuerzaBar'),fTxt=document.getElementById('fuerzaTxt');
-  var FZ=[['0%','var(--linea)','Mínimo 8 caracteres.'],['33%','var(--alerta)','Muy corta: mínimo 8 caracteres.'],['66%','var(--aviso)','Vale. Mejor si mezclas letras y números.'],['100%','var(--ok)','Buena contraseña.']];
+  var FZ=[['0%','var(--linea)','Mínimo 10 caracteres.'],['33%','var(--alerta)','Muy corta: mínimo 10 caracteres.'],['66%','var(--aviso)','Vale. Mejor si mezclas letras y números.'],['100%','var(--ok)','Buena contraseña.']];
   fR.claveNueva.addEventListener('input',function(){
-    var v=fR.claveNueva.value,n=!v?0:v.length<8?1:(/\d/.test(v)&&/[a-zA-Z]/.test(v)?3:2);
+    var v=fR.claveNueva.value,n=!v?0:v.length<10?1:(/\d/.test(v)&&/[a-zA-Z]/.test(v)?3:2);
     bar.style.width=FZ[n][0];bar.style.background=FZ[n][1];fTxt.textContent=FZ[n][2];
   });
   fR.addEventListener('input',function(){error(errR,'');});
   fR.addEventListener('submit',function(e){
     e.preventDefault();
-    var msg=!fR.nombre.value.trim()?'Escribe tu nombre.':fR.correo.value.indexOf('@')<0?'Revisa el correo: le falta la @.':fR.claveNueva.value.length<8?'La contraseña necesita al menos 8 caracteres.':'';
+    var msg=!fR.nombre.value.trim()?'Escribe tu nombre.':fR.correo.value.indexOf('@')<0?'Revisa el correo: le falta la @.':fR.claveNueva.value.length<10?'La contraseña necesita al menos 10 caracteres.':'';
     if(msg){error(errR,msg);return;}
-    avisa('El registro abre muy pronto. Mientras tanto, pide tu usuario a quien administra tu finca.');
+    var btn=fR.querySelector('button[type=submit]');
+    btn.disabled=true;
+    fetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:fR.nombre.value.trim(),email:fR.correo.value.trim(),password:fR.claveNueva.value})})
+    .then(function(r){return r.json().catch(function(){return {};}).then(function(d){return {ok:r.ok,d:d};});})
+    .then(function(x){
+      if(!x.ok){
+        btn.disabled=false;
+        error(errR,typeof x.d.detail==='string'?x.d.detail:'Revisa los datos: el correo debe ser válido y la contraseña tener al menos 10 caracteres.');
+        return;
+      }
+      if(!guardar(CLAVE_TOKEN,x.d.token)){btn.disabled=false;error(errR,'Tu navegador no deja guardar la sesión. Prueba sin modo privado.');return;}
+      avisa('Cuenta creada. Tu usuario es «'+x.d.username+'». Entrando…');
+      setTimeout(function(){location.href=APP;},3500);
+    })
+    .catch(function(){btn.disabled=false;error(errR,'No se pudo conectar con el servidor. Inténtalo de nuevo.');});
   });
 })();
 </script>

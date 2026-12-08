@@ -86,3 +86,8 @@ GOOGLE_CLIENT_ID = os.getenv("AGRO_GOOGLE_CLIENT_ID", "")
 # ninguna parcela hasta que el administrador se lo dé. Con "0" solo entran los usuarios dados de alta por el admin.
 GOOGLE_REGISTRO = os.getenv("AGRO_GOOGLE_REGISTRO", "0") == "1"
 GOOGLE_REGISTRO_MAX = int(os.getenv("AGRO_GOOGLE_REGISTRO_MAX", "500"))  # tope de usuarios en total
+
+# Crear cuenta con nombre, correo y contraseña (pantalla "Crear cuenta"). La cuenta es de agricultor: no ve ninguna
+# parcela hasta que se la comparten. Con "0" el registro queda cerrado. Tope de usuarios en total.
+REGISTRO = os.getenv("AGRO_REGISTRO", "1") == "1"
+REGISTRO_MAX = int(os.getenv("AGRO_REGISTRO_MAX", str(GOOGLE_REGISTRO_MAX)))
