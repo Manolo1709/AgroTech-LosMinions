@@ -431,3 +431,6 @@ details[open] > .g-avanzado { margin-bottom: 12px; }
 
 /* Menú de cuenta (portal de Radix, fuera de .campo) */
 .menu-campo { font-family: Inter, system-ui, sans-serif; }
+
+/* Paneles sin marco: el iframe se ajusta a su contenido y se funde con la página (avisos) */
+.panel-suelto { display: block; width: 100%; border: 0; background: transparent; color-scheme: light; }
