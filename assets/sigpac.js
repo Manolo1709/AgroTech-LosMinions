@@ -30,8 +30,11 @@
     // Relleno invisible: solo sirve para saber qué recinto hay bajo el puntero
     mapa.addLayer({ id: "sigpac-relleno", type: "fill", source: "sigpac", "source-layer": "recinto", minzoom: ZOOM_MIN,
       paint: { "fill-color": "#ffffff", "fill-opacity": 0 } }, antesDe);
+    // Linde claro sobre un filo oscuro: se lee igual sobre campos claros (rastrojo) que oscuros (arbolado)
+    mapa.addLayer({ id: "sigpac-filo", type: "line", source: "sigpac", "source-layer": "recinto", minzoom: ZOOM_MIN,
+      paint: { "line-color": "#0b1208", "line-opacity": 0.45, "line-width": ["interpolate", ["linear"], ["zoom"], 15, 2.4, 19, 3.6] } }, antesDe);
     mapa.addLayer({ id: "sigpac-borde", type: "line", source: "sigpac", "source-layer": "recinto", minzoom: ZOOM_MIN,
-      paint: { "line-color": "#f4f3e8", "line-opacity": 0.7, "line-width": ["interpolate", ["linear"], ["zoom"], 15, 0.8, 19, 1.6] } }, antesDe);
+      paint: { "line-color": "#fffdf8", "line-opacity": 0.92, "line-width": ["interpolate", ["linear"], ["zoom"], 15, 1, 19, 1.8] } }, antesDe);
     mapa.addLayer({ id: "sigpac-encima", type: "fill", source: "sigpac", "source-layer": "recinto", minzoom: ZOOM_MIN,
       filter: ["==", ["get", "parcela"], -1], paint: { "fill-color": "#f4d56b", "fill-opacity": 0.22 } }, antesDe);
     mapa.addLayer({ id: "sigpac-encima-borde", type: "line", source: "sigpac", "source-layer": "recinto", minzoom: ZOOM_MIN,
@@ -169,7 +172,7 @@
 
   // Enseña u oculta los lindes (las capas de selección siguen sin pintar nada si no hay recinto resaltado)
   function visible(mapa, on) {
-    ["sigpac-relleno", "sigpac-borde", "sigpac-encima", "sigpac-encima-borde"].forEach(function (id) {
+    ["sigpac-relleno", "sigpac-filo", "sigpac-borde", "sigpac-encima", "sigpac-encima-borde"].forEach(function (id) {
       if (mapa.getLayer(id)) mapa.setLayoutProperty(id, "visibility", on ? "visible" : "none");
     });
   }

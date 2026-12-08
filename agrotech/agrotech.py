@@ -82,5 +82,4 @@ app.add_page(organizacion.pagina, route="/organizacion", title="Tilth · Organiz
 app.add_page(ficha.pagina, route="/parcela/[parcela_id]", title="Tilth · Parcela", on_load=ficha.FichaParcela.cargar_ficha)
 app.add_page(avisos.pagina, route="/avisos", title="Tilth · Avisos", on_load=Panel.cargar)
 app.add_page(mapa_general.pagina, route="/mapa", title="Tilth · Mapa", on_load=Panel.cargar)
-app.add_page(mapa_general.pagina_3d, route="/mapa-3d", title="Tilth · Mapa 3D", on_load=Panel.cargar)
 app.add_page(historial.pagina, route="/sensor/[sensor_id]", title="Tilth · Historial", on_load=historial.Historia.cargar_historial)
