@@ -1,0 +1,22 @@
+/* Paleta compartida por el tablero y los paneles incrustados. */
+:root {
+  --noche-fondo: #0e131c;
+  --noche-superficie: #151d29;
+  --noche-elevada: #1d2735;
+  --noche-borde: #303e50;
+  --noche-borde-control: #63748b;
+  --noche-texto: #e8eef6;
+  --noche-secundario: #a9b8cb;
+  --noche-accion: #9dcaff;
+  --noche-accion-hover: #bddcff;
+  --noche-sobre-accion: #101927;
+  --noche-seleccion: #243b57;
+  --noche-bien: #a8d7a1;
+  --noche-bien-fondo: #21382b;
+  --noche-vigilar: #f3cb82;
+  --noche-vigilar-fondo: #3c301e;
+  --noche-alerta: #ffb4ad;
+  --noche-alerta-fondo: #42282c;
+  --noche-neutro: #bbcbe0;
+  --noche-neutro-fondo: #283548;
+}

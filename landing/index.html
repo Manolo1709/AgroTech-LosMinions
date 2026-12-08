@@ -8,12 +8,9 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>/* Al volver desde la pantalla de entrar (./#hero) no hay pantalla de carga: se va directo al titular.
-   La página no se pinta hasta que el script principal la ha dejado en su sitio (#fin-vuelta) */
-if(location.hash==='#hero'){document.documentElement.classList.add('vuelta');document.write('<link rel="expect" href="#fin-vuelta" blocking="render">');}else document.documentElement.classList.add('cargando');requestAnimationFrame(function(){requestAnimationFrame(function(){document.documentElement.classList.add('logo-anda');});});if('scrollRestoration' in history)history.scrollRestoration='manual';</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&display=swap" rel="stylesheet">
+<link media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,300..400&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&display=swap" rel="stylesheet">
 <style>
 :root{
   --ease-out:cubic-bezier(0.23,1,0.32,1);
@@ -327,38 +324,12 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem;paddin
 .fin .btn-agua{background:var(--tinta);color:var(--cal)}
 @media (hover:hover){.fin .btn-agua:hover{background:#2b2b24}}
 .fin :focus-visible{outline-color:var(--tinta)}
-/* Pantalla de carga: una barra que se llena (mínimo 3 s). Hasta que no está todo
-   (vídeo, imágenes, fuentes y 3D) no se puede bajar; entonces la barra deja paso a "Desliza" */
-html.cargando,html.cargando body{overflow:hidden}
+/* El indicador pertenece a la introducción animada. */
 .intro-cap{display:grid;place-items:center}
 .intro-cap>*{grid-area:1/1}
-.carga{width:min(14rem,50vw);height:2px;background:#13140e1f;overflow:hidden;transition:opacity 300ms ease}
-.carga i{display:block;height:100%;background:#13140e;transform:scaleX(0);transform-origin:0 50%}
-html:not(.cargando) .carga{opacity:0}
-html.cargando .scrollcue{visibility:hidden;pointer-events:none}
-html.cargando #solid,html.revelando #solid{opacity:1}
-html.cargando #solid .palabra,html.revelando #solid .palabra{fill:#13140e}
-/* Al abrir la página el logo se dibuja como en la pantalla de entrar: los surcos bajan en diagonal,
-   brota la hoja y sube la palabra. Mientras carga, un fondo liso tapa el recorte del logo para que
-   no asome el vídeo por las piezas que aún no han llegado */
-#tapaCarga{opacity:0}
-html.cargando #tapaCarga{opacity:1}
-#solid .surco{animation:logoSurco .7s cubic-bezier(.23,1,.32,1) both}
-#solid .brota{animation:logoBrota .55s cubic-bezier(.23,1,.32,1) .65s both;transform-origin:70% 70%;transform-box:fill-box}
-#solid .palabra{animation:logoSube .6s cubic-bezier(.23,1,.32,1) .5s both}
-@keyframes logoSurco{from{opacity:0;transform:translate(-9px,-9px)}}
-@keyframes logoBrota{from{opacity:0;transform:scale(.9)}}
-@keyframes logoSube{from{opacity:0;transform:translateY(14px)}}
-/* Las animaciones esperan en pausa al primer fotograma pintado; si no, en una carga lenta
-   correrían antes de que se vea nada */
-#solid .surco,#solid .brota,#solid .palabra{animation-play-state:paused}
-html.logo-anda #solid .surco,html.logo-anda #solid .brota,html.logo-anda #solid .palabra{animation-play-state:running}
-@media (prefers-reduced-motion:reduce){#solid .surco,#solid .brota,#solid .palabra{animation:none}}
-html.revelando #solid{opacity:0;transition:opacity 900ms cubic-bezier(.65,0,.35,1)}
-html.cargado .scrollcue>*{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 150ms both}
-html.cargado .scrollcue svg{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 230ms both,cue 1.6s cubic-bezier(.45,0,.55,1) 850ms infinite}
+.scrollcue>*{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 150ms both}
+.scrollcue svg{animation:cueIn 600ms cubic-bezier(.23,1,.32,1) 230ms both,cue 1.6s cubic-bezier(.45,0,.55,1) 850ms infinite}
 @keyframes cueIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){html.cargado .scrollcue>*,html.cargado .scrollcue svg{animation:none}}
 /* Navegación
    - En el hero ocupa todo el ancho, con el logotipo completo.
    - En el resto se recoge en una píldora centrada con solo la hoja.
@@ -493,7 +464,6 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
 /* Barra de scroll propia: carril fino a la derecha con marcas en cada sección */
 .barra-scroll{position:fixed;top:0;right:0;bottom:0;width:16px;z-index:70;mix-blend-mode:difference;opacity:0;transition:opacity .4s ease;cursor:pointer}
 .barra-scroll.vivo,.barra-scroll:hover{opacity:1}
-html.cargando .barra-scroll{display:none}
 .bs-pulgar{position:absolute;top:0;right:4px;width:3px;border-radius:3px;background:#f4f3e8;opacity:.6;cursor:grab;
   transition:width .2s var(--ease-out),right .2s var(--ease-out),opacity .2s}
 .barra-scroll:hover .bs-pulgar,.barra-scroll.arrastra .bs-pulgar{width:6px;right:3px;opacity:.85}
@@ -525,21 +495,63 @@ html.lenis,html.lenis body{height:auto}
 }
 @keyframes vtFuera{to{opacity:0}}
 @keyframes vtDentro{from{opacity:0}}
+
+/* La presentación estática es la base, incluso sin JavaScript. */
+html:not(.portada-animada) body{background:#13140e;color:#f4f3e8;font-family:Inter,Arial,sans-serif}
+html:not(.portada-animada) .hdr{position:absolute;background:#13140e;transition:none}
+html:not(.portada-animada) .logo{opacity:1;visibility:visible}
+html:not(.portada-animada) .hdr nav a{opacity:1;visibility:visible}
+html:not(.portada-animada) .hero,
+html:not(.portada-animada) .nombre-hold,
+html:not(.portada-animada) .p3d,
+html:not(.portada-animada) .como{height:auto!important;margin-top:0}
+html:not(.portada-animada) .stage,
+html:not(.portada-animada) .nombre,
+html:not(.portada-animada) .como-stage{position:relative;top:auto;height:auto;transform:none!important}
+html:not(.portada-animada) .hero .stage{background:#252b24 url("media/hero.jpg") center/cover no-repeat;min-height:34rem;min-height:88svh;display:flex;align-items:flex-end}
+html:not(.portada-animada) .hero .shade{opacity:1!important;z-index:1;background:linear-gradient(180deg,#13140e38,#13140e20 20%,#13140ef2)}
+html:not(.portada-animada) .headline{position:relative;inset:auto;z-index:3;width:100%;padding:8rem 6% 3rem;color:#f4f3e8;animation:none}
+html:not(.portada-animada) .headline h1{font-size:clamp(2.4rem,8vw,8rem)}
+html:not(.portada-animada) .headline h1 .ln{position:static;font-size:inherit;text-align:left;overflow:visible}
+html:not(.portada-animada) .headline .ln,
+html:not(.portada-animada) .headline .ln>span,
+html:not(.portada-animada) .hl-row,
+html:not(.portada-animada) .rv,
+html:not(.portada-animada) .p3d-t .hecha,
+html:not(.portada-animada) .p3d-t .hecha span,
+html:not(.portada-animada) .p3d-t .remate{opacity:1!important;transform:none!important;visibility:visible!important;clip-path:none!important;filter:none!important}
+html:not(.portada-animada) .hl-row{position:static;margin-top:1rem}
+html:not(.portada-animada) .hl-row p{color:#f4f3e8}
+html:not(.portada-animada) .nombre{padding-top:4rem;padding-bottom:4rem;border-radius:0;color:#13140e;background:#f4f3e8}
+html:not(.portada-animada) .p3d .stage{min-height:25rem}
+html:not(.portada-animada) .p3d .fallback{display:block}
+html:not(.portada-animada) .como-stage{padding-top:4rem;padding-bottom:4rem}
+html:not(.portada-animada) .paso{opacity:1;transition:none}
+html:not(.portada-animada) .paso p{display:block;color:#cecdc2}
+html:not(.portada-animada) .hv,
+html:not(.portada-animada) .hv-end,
+html:not(.portada-animada) .hv-cut,
+html:not(.portada-animada) .skyfill,
+html:not(.portada-animada) .intro-cap,
+html:not(.portada-animada) .ov,
+html:not(.portada-animada) .veil,
+html:not(.portada-animada) #gl,
+html:not(.portada-animada) .p3d .hora,
+html:not(.portada-animada) .p3d .leyenda,
+html:not(.portada-animada) .p3d .aviso,
+html:not(.portada-animada) .p3d .vuelo,
+html:not(.portada-animada) .demo-app:empty{display:none!important}
+html:not(.portada-animada) .fin{background:#f4f3e8;color:#13140e}
+html:not(.portada-animada) .fin h2{color:#13140e}
+html:not(.portada-animada) .fin-in{animation:none}
+@media (prefers-reduced-motion:reduce){
+  ::view-transition-old(root),::view-transition-new(root){animation:none}
+}
 </style>
-<script>
-/* Al llegar desde la pantalla de entrar, el logo de la barra recoge el que viene volando */
-addEventListener('pagereveal',function(e){
-  if(!e.viewTransition||!document.documentElement.classList.contains('vuelta'))return;
-  e.viewTransition.types.add('vuelta');   // el barrido va al revés: de abajo a la derecha hacia arriba a la izquierda
-  var l=document.getElementById('hdrLogo');if(!l||l.classList.contains('pre'))return;
-  l.style.viewTransitionName='logo-tilth';
-  e.viewTransition.finished.finally(function(){l.style.viewTransitionName='';});
-});
-</script>
 </head>
 <body>
 <header class="hdr" id="hdr">
-  <a href="#hero" aria-label="Tilth, ir al principio"><svg id="hdrLogo" class="logo pre" viewBox="0 0 292 100" preserveAspectRatio="xMinYMid slice" role="img" aria-label="Tilth"><path fill="#6cc24a" d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path class="palabra" fill="#f4f3e8" d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></svg></a>
+  <a href="#hero" aria-label="Tilth, ir al principio"><svg id="hdrLogo" class="logo" viewBox="0 0 292 100" preserveAspectRatio="xMinYMid slice" role="img" aria-label="Tilth"><path fill="#6cc24a" d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path class="palabra" fill="#f4f3e8" d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></svg></a>
   <nav aria-label="Principal">
         <a class="l" href="#nombre">El nombre</a>
         <a class="l" href="#parcela">Tu parcela en 3D</a>
@@ -555,12 +567,12 @@ addEventListener('pagereveal',function(e){
     <div class="stage"><div class="veil" aria-hidden="true"></div>
       <div class="skyfill" aria-hidden="true"></div>
       <div class="hv" id="hv">
-        <video id="heroVideo" muted playsinline preload="auto" poster="media/hero.jpg" aria-hidden="true"></video>
+        <video id="heroVideo" muted playsinline preload="none" poster="media/hero.jpg" aria-hidden="true"></video>
       </div>
       <div class="hv-end" id="hvEnd" aria-hidden="true"><img id="hvEndImg" src="media/hero-end.jpg" alt="" decoding="async"></div>
       <svg class="ov" id="ov" aria-hidden="true"><defs><mask id="logoMask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect x="0" y="0" width="100%" height="100%" fill="#fff"/><g id="cut" fill="#000"><path d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></g></mask></defs><rect id="dark" x="0" y="0" width="100%" height="100%" fill="#f4f3e8" mask="url(#logoMask)"/></svg>
-      <svg class="ov" id="ovSolid" aria-hidden="true"><rect id="tapaCarga" x="0" y="0" width="100%" height="100%" fill="#f4f3e8"/><g id="solid" opacity="0"><path class="surco" style="animation-delay:.15s" fill="#6cc24a" d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z"/><path class="surco" style="animation-delay:.25s" fill="#6cc24a" d="M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z"/><path class="surco" style="animation-delay:.35s" fill="#6cc24a" d="M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z"/><path class="surco" style="animation-delay:.45s" fill="#6cc24a" d="M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z"/><path class="brota" fill="#6cc24a" d="M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path class="palabra" fill="#f4f3e8" d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></g></svg>
-      <div class="intro-cap" id="introCap"><div class="carga" id="carga" role="progressbar" aria-label="Cargando la página" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="cargaBarra"></i></div><a class="scrollcue" id="scrollCue" href="#hero" aria-label="Baja para seguir" aria-disabled="true" tabindex="-1"><span>Desliza</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15"/><path d="M6 13l6 6 6-6"/></svg></a></div>
+      <svg class="ov" id="ovSolid" aria-hidden="true"><g id="solid" opacity="0"><path class="surco" style="animation-delay:.15s" fill="#6cc24a" d="M24.00 0.00 L24.00 0.00 L23.06 0.02 L22.12 0.07 L21.18 0.17 L20.25 0.30 L19.32 0.46 L18.40 0.66 L17.49 0.90 L16.58 1.17 L15.69 1.48 L14.82 1.83 L13.95 2.20 L13.10 2.62 L12.27 3.06 L11.46 3.54 L10.67 4.04 L9.89 4.58 L9.14 5.15 L8.41 5.75 L7.71 6.38 L7.03 7.03 L6.38 7.71 L5.75 8.41 L5.15 9.14 L4.58 9.89 L4.04 10.67 L3.54 11.46 L3.06 12.27 L2.62 13.10 L2.20 13.95 L1.83 14.82 L1.48 15.69 L1.17 16.58 L0.90 17.49 L0.66 18.40 L0.46 19.32 L0.30 20.25 L0.17 21.18 L0.07 22.12 L0.02 23.06 L0.00 24.00 L0.00 36.11 L36.11 0.00Z"/><path class="surco" style="animation-delay:.25s" fill="#6cc24a" d="M43.89 0.00 L0.00 43.89 L0.00 56.11 L56.11 0.00Z"/><path class="surco" style="animation-delay:.35s" fill="#6cc24a" d="M63.89 0.00 L0.00 63.89 L0.00 76.11 L76.11 0.00Z"/><path class="surco" style="animation-delay:.45s" fill="#6cc24a" d="M83.89 0.00 L0.00 83.89 L0.00 96.11 L96.11 0.00Z"/><path class="brota" fill="#6cc24a" d="M60.00 100.00 L61.57 99.97 L63.14 99.88 L64.70 99.72 L66.26 99.51 L67.80 99.23 L69.34 98.89 L70.86 98.50 L72.36 98.04 L73.84 97.53 L75.31 96.96 L76.75 96.33 L78.16 95.64 L79.54 94.90 L80.90 94.11 L82.22 93.26 L83.51 92.36 L84.76 91.41 L85.98 90.42 L87.15 89.37 L88.28 88.28 L89.37 87.15 L90.42 85.98 L91.41 84.76 L92.36 83.51 L93.26 82.22 L94.11 80.90 L94.90 79.54 L95.64 78.16 L96.33 76.75 L96.96 75.31 L97.53 73.84 L98.04 72.36 L98.50 70.86 L98.89 69.34 L99.23 67.80 L99.51 66.26 L99.72 64.70 L99.88 63.14 L99.97 61.57 L100.00 60.00 L100.00 3.89 L3.89 100.00Z"/><path class="palabra" fill="#f4f3e8" d="M126 26.64H146.31V82H155.84V26.64H176.06V18.3H126ZM180.58 82H189.6V36.85H180.58ZM185.06 29.07C188.27 29.07 190.79 26.64 190.79 23.56C190.79 20.44 188.27 18 185.06 18C181.86 18 179.38 20.44 179.38 23.56C179.38 26.64 181.86 29.07 185.06 29.07ZM206.17 18.3H197.14V82H206.17ZM235.47 36.85H226.33V24.54H217.26V36.85H209.31V44.29H217.26V71.23C217.26 78.49 221.32 82 229.79 82H235.47V74.56H231.07C227.48 74.56 226.33 73.41 226.33 70.07V44.29H235.47ZM249.01 56.01C249.01 47.63 253.75 44.04 259.91 44.04C266.15 44.04 269.79 47.76 269.79 54.98V82H278.81V53.87C278.81 42.07 271.75 35.96 262.48 35.96C256.62 35.96 252.09 38.44 249.01 43.35V18.3H239.99V82H249.01Z"/></g></svg>
+      <div class="intro-cap" id="introCap"><a class="scrollcue" id="scrollCue" href="#hero" aria-label="Baja para seguir"><span>Desliza</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v15"/><path d="M6 13l6 6 6-6"/></svg></a></div>
       <div class="shade" id="shade"></div>
       <div class="headline" id="headline">
         <img class="hv-cut" id="hvCut" src="media/hero-cut.webp" alt="" aria-hidden="true">
@@ -660,79 +672,13 @@ addEventListener('pagereveal',function(e){
       <div class="ctas"><a class="btn btn-agua" href="entrar.html">Entrar<svg class="btn-i btn-i--der" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a><a class="btn btn-line" href="https://github.com/Manolo1709/AgroTech-LosMinions">Ver el código<svg class="btn-i btn-i--fuera" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11l6-6M6 5h5v5"/></svg></a></div>
     </div>
     <svg class="grabado" id="grabado" viewBox="0 0 1600 520" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Grabado de la Vega de Granada con Sierra Nevada al fondo"></svg>
-    <footer><span>Equipo Los Minions · II Reto Agrotech 2026 · Granada</span><span>Código abierto · GPL v3</span></footer>
+    <footer><span>Equipo Los Minions · II Reto Agrotech 2026 · Granada</span><span>Código abierto · GPL v3</span><a id="versionPortada" href="?modo=ligero">Versión sin animaciones</a></footer>
   </section>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-(function(){
-  var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  /* ---------- Pantalla de carga ----------
-     La intro hace de pantalla de carga: abajo pone "Cargando 0 %" y el scroll está bloqueado.
-     Cuando están el vídeo del hero, las imágenes, las fuentes y la maqueta 3D, cambia a "Desliza" y se puede bajar. */
-  var raiz=document.documentElement,barra=document.getElementById('cargaBarra'),barraBox=document.getElementById('carga'),cueEl=document.getElementById('scrollCue');
-  var carga={listo:false,real:0,visto:0,parte:{video:0,web:0,tierras:0,fuentes:0,tresd:0},peso:{video:.6,web:.15,tierras:.05,fuentes:.05,tresd:.15}};
-  var CARGA_MIN=3000;   // la pantalla de carga dura como mínimo 3 s (contados desde que se abre la página)
-  if('scrollRestoration' in history)history.scrollRestoration='manual';
-  var vuelta=raiz.classList.contains('vuelta');
-  if(vuelta)history.replaceState(null,'',location.pathname+location.search);   // si luego recarga, ve la carga normal
-  scrollTo(0,0);if(!vuelta)raiz.classList.add('cargando');
-  function bloquear(e){if(!carga.listo)e.preventDefault();}
-  addEventListener('wheel',bloquear,{passive:false});
-  addEventListener('touchmove',bloquear,{passive:false});
-  addEventListener('keydown',function(e){if(!carga.listo&&[' ','ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].indexOf(e.key)>=0)e.preventDefault();});
-  function terminarCarga(){
-    if(carga.listo)return;carga.listo=true;
-    barra.style.transform='scaleX(1)';scrollTo(0,0);
-    raiz.classList.add('revelando');raiz.classList.remove('cargando');raiz.classList.add('cargado');
-    setTimeout(function(){raiz.classList.remove('revelando');},1000);
-    barraBox.setAttribute('aria-valuenow','100');
-    cueEl.removeAttribute('aria-disabled');cueEl.removeAttribute('tabindex');
-    if(window.__lenis){window.__lenis.scrollTo(0,{immediate:true});window.__lenis.start();}
-    if(window.ScrollTrigger)ScrollTrigger.refresh();
-  }
-  function avance(k,v){
-    if(carga.listo)return;
-    carga.parte[k]=Math.max(carga.parte[k],Math.min(v,1));
-    var t=0;for(var n in carga.parte)t+=carga.parte[n]*carga.peso[n];
-    carga.real=t;
-  }
-  // La barra enseña lo que va más lento: la carga real o el reloj de 3 s
-  if(vuelta)terminarCarga();
-  (function pintar(){
-    if(carga.listo)return;
-    var obj=Math.min(carga.real>0.999?1:carga.real,Math.min(performance.now()/CARGA_MIN,1));
-    carga.visto+=(obj-carga.visto)*(reduce?1:0.12);
-    if(obj>=1&&carga.visto>0.995){barra.style.transform='scaleX(1)';setTimeout(terminarCarga,250);return;}
-    barra.style.transform='scaleX('+carga.visto.toFixed(4)+')';
-    barraBox.setAttribute('aria-valuenow',Math.round(carga.visto*100));
-    requestAnimationFrame(pintar);
-  })();
-  window.__tilthCarga=avance;
-  if(document.readyState==='complete')avance('web',1);else addEventListener('load',function(){avance('web',1);});
-  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){avance('fuentes',1);});else avance('fuentes',1);
-  setTimeout(terminarCarga,30000);   // red de seguridad: si algo se queda colgado, a los 30 s se deja bajar igual
-  // El vídeo se descarga entero como blob para poder ir a cualquier fotograma al hacer scroll (adelante y atrás)
-  (function(){
-    var v=document.getElementById('heroVideo'),src=innerWidth<=760?'media/hero-m.mp4':'media/hero.mp4';
-    function listo(){avance('video',1);}
-    v.addEventListener('error',listo,{once:true});
-    if(!window.fetch||!window.URL){v.addEventListener('canplaythrough',listo,{once:true});v.src=src;return;}
-    fetch(src).then(function(r){
-      if(!r.ok)throw 0;
-      var total=+r.headers.get('content-length')||0;
-      if(!r.body||!r.body.getReader||!total)return r.blob();
-      var rd=r.body.getReader(),got=0,trozos=[];
-      return (function leer(){return rd.read().then(function(x){
-        if(x.done)return new Blob(trozos,{type:'video/mp4'});
-        trozos.push(x.value);got+=x.value.length;avance('video',got/total*0.95);return leer();});})();
-    }).then(function(b){v.addEventListener('loadeddata',listo,{once:true});v.src=URL.createObjectURL(b);})
-      .catch(function(){v.addEventListener('canplaythrough',listo,{once:true});v.src=src;});
-  })();
+function iniciarPortada(vuelta){
+  var reduce=false;
   var hdr=document.getElementById('hdr');
   addEventListener('scroll',function(){hdr.classList.toggle('solid',scrollY>document.getElementById('nombreHold').offsetTop-80);},{passive:true});
   // Barra a todo el ancho en el hero; píldora en cuanto "El nombre" empieza a tapar el hero (y al volver, al revés)
@@ -1384,7 +1330,7 @@ addEventListener('pagereveal',function(e){
       if(!reduce)requestAnimationFrame(loop);
     }
     window.__tilthRender=loop;
-    // Precalentado para la pantalla de carga: compila los shaders y sube las texturas antes de que se vea la finca
+    // Compila los shaders y sube las texturas antes de que se vea la finca
     window.__tilthCalentar=function(){
       try{renderer.compile(scene,camera);renderer.setRenderTarget(rt);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(post,orto);}catch(e){}
     };
@@ -1401,18 +1347,11 @@ addEventListener('pagereveal',function(e){
     r.addEventListener('input',cambia);cambia();
   })();
   if(!glOK){canvas.style.display='none';document.getElementById('glFallback').style.display='block';}
-  // La maqueta cuenta como cargada cuando ya ha pintado (shaders compilados y texturas subidas)
-  requestAnimationFrame(function(){if(glOK&&window.__tilthCalentar)window.__tilthCalentar();requestAnimationFrame(function(){avance('tresd',1);});});
-  if(reduce){p3=0.7;if(window.__tilthRender)window.__tilthRender();}
+  if(glOK&&window.__tilthCalentar)requestAnimationFrame(window.__tilthCalentar);
 
   var steps=[].slice.call(document.querySelectorAll('.step'));
   function setStep(p){var i=p<0.33?0:(p<0.66?1:2);steps.forEach(function(s,j){s.classList.toggle('on',j===i);});}
 
-  if(reduce||typeof gsap==='undefined'){
-    var vid=document.getElementById('heroVideo');if(reduce&&vid){vid.removeAttribute('autoplay');vid.pause();}document.getElementById('ov').style.display='none';document.getElementById('ovSolid').style.display='none';document.getElementById('hdrLogo').classList.remove('pre');
-    addEventListener('scroll',function(){var r=document.getElementById('parcela').getBoundingClientRect();p3=Math.min(Math.max(-r.top/(r.height-innerHeight),0),1);setStep(p3);},{passive:true});
-    return;
-  }
   gsap.registerPlugin(ScrollTrigger);
   /* Scroll suave (Lenis): la rueda y el trackpad empujan, y la página se desliza hasta su sitio */
   var lenis=null,freno={on:false,t:0,last:Infinity};
@@ -1425,7 +1364,6 @@ addEventListener('pagereveal',function(e){
         if(now-freno.t>220||(ad>freno.last*1.6&&ad>12)||(d.event&&d.event.type&&d.event.type.indexOf('touch')===0)){freno.on=false;return true;}
         freno.last=Math.min(freno.last,ad)||ad;freno.t=now;return false;}});
     window.__lenis=lenis;
-    if(!carga.listo)lenis.stop();
     lenis.on('scroll',ScrollTrigger.update);
     gsap.ticker.add(function(t){lenis.raf(t*1000);});
     gsap.ticker.lagSmoothing(0);
@@ -1550,7 +1488,7 @@ addEventListener('pagereveal',function(e){
   fitHead();
   function irATitular(e){e.preventDefault();e.stopPropagation();var h=document.getElementById('hero');irA(h.offsetTop+(h.offsetHeight-2*innerHeight)*0.6);}
   document.getElementById('scrollCue').addEventListener('click',irATitular);
-  // El logo del menú lleva a "La tierra, en su punto.", no a la pantalla de carga
+  // El logo del menú lleva al titular de la introducción animada
   document.querySelector('.hdr a[href="#hero"]').addEventListener('click',irATitular);
   ScrollTrigger.addEventListener('refreshInit',fitHead);
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){ScrollTrigger.refresh();});
@@ -1623,7 +1561,6 @@ addEventListener('pagereveal',function(e){
       })();
     }
     var loaded=Promise.all(frames.map(function(f){return new Promise(function(r){var im=new Image();im.onload=im.onerror=r;im.src=f.getAttribute('href');});}));
-    loaded.then(function(){avance('tierras',1);});
     var io=new IntersectionObserver(function(es){
       var e=es[0];
       if(e.isIntersecting&&e.intersectionRatio>=.6&&armed){armed=false;reset();var id=run;loaded.then(function(){tm=setTimeout(function(){if(id===run)play();},450);});}
@@ -1700,15 +1637,13 @@ addEventListener('pagereveal',function(e){
   if(vuelta){var hv0=document.getElementById('hero');ScrollTrigger.refresh();salta(hv0.offsetTop+(hv0.offsetHeight-2*innerHeight)*0.6);
     // las animaciones con scrub llegan ya a su sitio, sin ponerse al día delante del usuario
     ScrollTrigger.getAll().forEach(function(st){var tw=st.getTween&&st.getTween();if(tw)tw.progress(1);});}
-})();
+}
 </script>
-<i id="fin-vuelta" hidden></i><!-- al volver desde entrar, la página no se pinta hasta aquí: ya está en el titular -->
 <script>
 /* ================= Tilth · extras de la landing =================
    1) «Cómo funciona»: mide, compara y avisa, con una tarjeta Surco de verdad.
    2) Cierre: grabado en línea fina de la Vega de Granada con Sierra Nevada, que se dibuja con el scroll. */
-(function(){
-  var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function completarPortada(reduce){
   function clamp(x){return Math.min(Math.max(x,0),1);}
   function easeOut(t){return 1-Math.pow(1-t,3);}
   function inOut(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
@@ -1848,6 +1783,7 @@ addEventListener('pagereveal',function(e){
   /* ---------- 3 · Barra de scroll propia ----------
      Fina, en el borde derecho; aparece al moverse y se esconde sola. Marca dónde empieza cada sección,
      se puede arrastrar y al pulsar el carril salta a ese punto. Con mix-blend-mode se ve clara sobre oscuro y oscura sobre crema. */
+  if(reduce)return;
   (function(){
     var raiz=document.documentElement,bar=document.createElement('div');
     bar.className='barra-scroll';bar.setAttribute('aria-hidden','true');
@@ -1880,7 +1816,6 @@ addEventListener('pagereveal',function(e){
       if(!suave&&!L&&window.__tilthSalto)window.__tilthSalto(false);
     }
     pul.addEventListener('pointerdown',function(e){
-      if(raiz.classList.contains('cargando'))return;
       e.preventDefault();e.stopPropagation();pul.setPointerCapture(e.pointerId);
       arrastre={y:e.clientY,s:scrollY};bar.classList.add('arrastra','vivo');
     });
@@ -1891,17 +1826,92 @@ addEventListener('pagereveal',function(e){
     function suelta(){if(!arrastre)return;arrastre=null;bar.classList.remove('arrastra');if(window.__tilthSalto)window.__tilthSalto(false);despierta();}
     pul.addEventListener('pointerup',suelta);pul.addEventListener('pointercancel',suelta);
     bar.addEventListener('pointerdown',function(e){
-      if(e.target===pul||raiz.classList.contains('cargando'))return;
+      if(e.target===pul)return;
       var f=Math.min(Math.max((e.clientY-th/2)/(vh-th),0),1);ir(f*(docH-vh),true);
     });
     bar.addEventListener('pointerenter',despierta);bar.addEventListener('pointerleave',despierta);
   })();
+}
+</script>
+<script>
+(function(){
+  var raiz=document.documentElement, enlace=document.getElementById('versionPortada');
+  var modo=/(^|[?&])modo=(ligero|animado)(&|$)/.exec(location.search);
+  var preferencia=modo ? modo[2] : '';
+  try{
+    if(preferencia)localStorage.setItem('tilth_portada',preferencia);
+    else preferencia=localStorage.getItem('tilth_portada');
+  }catch(e){ /* El enlace también funciona sin almacenamiento local. */ }
+  var ligera=preferencia==='ligero';
+  if(ligera){enlace.href='?modo=animado';enlace.textContent='Activar animaciones';}
+  function estatica(){completarPortada(true);}
+  var red=navigator.connection;
+  if(ligera||!window.matchMedia||!window.Promise||!window.IntersectionObserver||!window.requestAnimationFrame||
+    !window.CSS||!CSS.supports('position','sticky')||!document.documentElement.animate||
+    matchMedia('(prefers-reduced-motion: reduce)').matches||
+    (red&&(red.saveData||/^(slow-2g|2g|3g)$/.test(red.effectiveType)))||
+    (navigator.deviceMemory&&navigator.deviceMemory<=2)||
+    (location.hash&&location.hash!=='#hero')){
+    estatica();return;
+  }
+
+  var video=document.getElementById('heroVideo'), cancelado=false;
+  var limite=performance.now()+3200;
+  function biblioteca(url, disponible){
+    return new Promise(function(resolve,reject){
+      var script=document.createElement('script');
+      var tiempo=setTimeout(function(){script.remove();reject();},Math.max(0,limite-performance.now()));
+      function terminar(ok){clearTimeout(tiempo);if(ok)resolve();else{script.remove();reject();}}
+      script.onload=function(){terminar(disponible());};
+      script.onerror=function(){terminar(false);};
+      script.src=url;document.head.appendChild(script);
+    });
+  }
+  function cargarVideo(){
+    return new Promise(function(resolve,reject){
+      var tiempo=setTimeout(function(){terminar(false);},3200);
+      function listo(){terminar(true);}
+      function fallo(){terminar(false);}
+      function terminar(ok){
+        clearTimeout(tiempo);
+        video.removeEventListener('loadeddata',listo);video.removeEventListener('error',fallo);
+        if(ok)resolve();else reject();
+      }
+      video.addEventListener('loadeddata',listo);video.addEventListener('error',fallo);
+      video.preload='auto';
+      video.src=innerWidth<=760?'media/hero-m.mp4':'media/hero.mp4';
+    });
+  }
+  var gs=biblioteca('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js',function(){return window.gsap;}).then(function(){
+    if(cancelado)throw new Error('Portada estática');
+    return biblioteca('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js',function(){return window.ScrollTrigger;});
+  });
+  var lenis=biblioteca('https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.min.js',function(){return window.Lenis;}).catch(function(){});
+  var tres=biblioteca('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',function(){return window.THREE;}).catch(function(){});
+  Promise.all([gs,cargarVideo(),lenis,tres]).then(function(){
+    if(window.scrollY>24||document.activeElement!==document.body||(location.hash&&location.hash!=='#hero')||
+      matchMedia('(prefers-reduced-motion: reduce)').matches)throw new Error('Portada estática');
+    raiz.classList.add('portada-animada');
+    iniciarPortada(location.hash==='#hero');
+    completarPortada(false);
+  }).catch(function(){
+    cancelado=true;
+    if(window.__lenis)window.__lenis.destroy();
+    if(window.ScrollTrigger)ScrollTrigger.getAll().forEach(function(apoyo){apoyo.kill();});
+    raiz.classList.remove('portada-animada');
+    document.getElementById('hdrLogo').classList.remove('pre');
+    document.getElementById('hdr').classList.remove('light','isla');
+    video.removeAttribute('src');video.load();
+    estatica();
+  });
 })();
 </script>
 <script>
 /* Al salir hacia la pantalla de entrar, el logo de la barra (si se ve) se lleva el nombre de la transición */
 addEventListener('pageswap',function(e){
   if(!e.viewTransition)return;
+  e.viewTransition.ready.catch(function(){});
+  if(!document.documentElement.classList.contains('portada-animada')){e.viewTransition.skipTransition();return;}
   var l=document.getElementById('hdrLogo');
   if(l&&!l.classList.contains('pre'))l.style.viewTransitionName='logo-tilth';
 });

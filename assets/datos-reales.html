@@ -19,9 +19,9 @@
 </style>
 <link rel="stylesheet" href="campo-panel.css">
 </head>
-<body>
-<p class="ayuda">Cuatro parcelas de prueba (olivar en Jaén, regadío en la Vega de Granada, subtropicales en Motril e invernadero en El Ejido) con datos reales de Open-Meteo: temperatura, humedad del aire y humedad del suelo. Son valores de modelo, no de un sensor en la finca, y se rellenan solos cada hora. Puedes borrarlas cuando quieras: no se toca ninguna otra parcela.</p>
-<button id="crear" type="button">Crear con datos reales</button><button id="borrar" type="button">Borrar todas</button>
+<body class="panel-admin">
+<p class="ayuda">Cuatro parcelas de ejemplo con estimaciones de temperatura y humedad de Open-Meteo. Sirven para probar Tilth antes de instalar sensores.</p>
+<div class="acciones-tabla"><button class="primario" id="crear" type="button">Crear parcelas de prueba</button><button class="accion-peligro" id="borrar" type="button" disabled>Borrar parcelas de prueba</button></div>
 <div id="msg" role="status"></div>
 <div id="estado"></div>
 <script>
@@ -48,9 +48,9 @@
   function cargar() { llamar("GET").then(pintar).catch(function (e) { msg.textContent = e.message; }); }
   function accion(metodo, texto, hecho, confirma) {
     if (confirma && !window.confirm(confirma)) return;
-    bc.disabled = bb.disabled = true; msg.style.color = "#a3a297"; msg.textContent = texto;
-    llamar(metodo).then(function (d) { msg.style.color = "#6cc24a"; msg.textContent = hecho(d); return llamar("GET"); }).then(pintar)
-      .catch(function (e) { msg.style.color = "#e0553c"; msg.textContent = e.message; cargar(); })
+    bc.disabled = bb.disabled = true; msg.dataset.estado = ""; msg.textContent = texto;
+    llamar(metodo).then(function (d) { msg.dataset.estado = "ok"; msg.textContent = hecho(d); return llamar("GET"); }).then(pintar)
+      .catch(function (e) { msg.dataset.estado = "error"; msg.textContent = e.message; cargar(); })
       .then(function () { bc.disabled = false; });
   }
   bc.addEventListener("click", function () { accion("POST", "Creando y trayendo los datos…", function (d) { return d["añadidas"] ? "Listo: " + d["añadidas"] + " lecturas nuevas." : "Creadas. Open-Meteo no ha respondido; los datos llegarán en la próxima hora."; }); });

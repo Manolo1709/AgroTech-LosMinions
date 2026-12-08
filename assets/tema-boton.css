@@ -1,0 +1,10 @@
+/* Iconos de tema con fondo transparente y una superficie táctil de 44 px. */
+.tema-boton { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 12px; background: transparent; color: var(--bosque); cursor: pointer; }
+.tema-boton .tema-icono { grid-area: 1 / 1; width: 24px; height: 24px; pointer-events: none;
+  filter: brightness(0); transition: transform 340ms cubic-bezier(.23, 1, .32, 1), opacity 220ms ease; }
+.tema-boton .tema-sol { opacity: 0; transform: translateY(5px) rotate(60deg) scale(.65); }
+html[data-tilth-tema="oscuro"] .tema-boton .tema-icono { filter: none; }
+html[data-tilth-tema="oscuro"] .tema-boton .tema-luna { opacity: 0; transform: translateY(-5px) rotate(-60deg) scale(.65); }
+html[data-tilth-tema="oscuro"] .tema-boton .tema-sol { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .tema-boton .tema-icono { transition: none; } }

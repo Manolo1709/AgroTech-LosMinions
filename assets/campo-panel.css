@@ -1,3 +1,5 @@
+@import url("tema-oscuro.css");
+
 /* Tilth · aspecto "campo" para los paneles que la app mete en iframes (gráfica, mapas, avisos,
    diario, riegos, foto, usuarios, copias…). Cada panel enlaza esta hoja después de su <style>:
    redefine sus variables (pensadas para el tema oscuro) y los controles, sin tocar su lógica. */
@@ -26,7 +28,7 @@ button, select, input, textarea {
   min-height: 40px; transition: background-color 160ms ease, border-color 160ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 input, textarea { font-family: Inter, system-ui, sans-serif !important; }
-input::placeholder, textarea::placeholder { color: #7b7a71 !important; }
+input::placeholder, textarea::placeholder { color: #6c6d63 !important; }
 button { cursor: pointer; font-weight: 500; color: var(--bosque) !important; }
 button:active { transform: scale(0.97); }
 button[aria-pressed="true"], button.activo, button.on { background: var(--bosque) !important; border-color: var(--bosque) !important; color: #fff !important; }
@@ -90,3 +92,79 @@ a { color: var(--bosque); }
 .leyenda button[aria-pressed="true"] { background: var(--noche) !important; border-color: var(--linea-fuerte) !important; color: var(--cal) !important; }
 .leyenda button[aria-pressed="false"] { opacity: .5; }
 #lienzo, .pie, #tip { -webkit-user-select: none; user-select: none; }
+
+/* Paleta sincronizada con la ventana de la aplicación */
+:root[data-tilth-tema="oscuro"] {
+  --noche: var(--noche-superficie); --panel: var(--noche-elevada); --panel2: var(--noche-seleccion);
+  --linea: var(--noche-borde); --linea-fuerte: var(--noche-borde-control);
+  --cal: var(--noche-texto); --muted: var(--noche-secundario);
+  --bosque: var(--noche-accion); --indicador: var(--noche-seleccion);
+  --verde: var(--noche-bien); --ambar: var(--noche-vigilar); --rojo: var(--noche-alerta);
+  --violeta: #d3c4ff; --azul: var(--noche-accion); --gris: var(--noche-secundario);
+  color-scheme: dark;
+}
+:root[data-tilth-tema="oscuro"] button:is([aria-pressed="true"], .activo, .on, [type="submit"], .primario) { color: var(--noche-sobre-accion) !important; }
+:root[data-tilth-tema="oscuro"] :is(input, textarea)::placeholder { color: var(--muted) !important; }
+:root[data-tilth-tema="oscuro"] #tip { background: var(--panel) !important; color: var(--cal); }
+:root[data-tilth-tema="oscuro"] .leaflet-popup-content-wrapper,
+:root[data-tilth-tema="oscuro"] .maplibregl-popup-content { background: var(--panel); color: var(--cal); }
+:root[data-tilth-tema="oscuro"] .maplibregl-popup-content a { color: var(--bosque); }
+:root[data-tilth-tema="oscuro"] .maplibregl-ctrl-group { background: var(--noche); }
+:root[data-tilth-tema="oscuro"] .maplibregl-ctrl-icon { filter: invert(1) brightness(1.4); }
+:root[data-tilth-tema="oscuro"] .maplibregl-ctrl-attrib { background: var(--noche); color: var(--cal); }
+:root[data-tilth-tema="oscuro"] .maplibregl-ctrl-attrib a { color: var(--cal); }
+:root[data-tilth-tema="oscuro"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
+:root[data-tilth-tema="oscuro"] .maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--panel); }
+
+/* Paneles de mantenimiento: las operaciones siguen disponibles en pantallas estrechas. */
+.panel-admin { padding: 4px 2px 6px; font-size: 15px; }
+.panel-admin .ayuda { color: var(--muted); line-height: 1.55; }
+.panel-admin #msg:empty { display: none; }
+.panel-admin #msg { margin: 10px 0; padding: 8px 12px; border-radius: 10px; background: var(--panel); }
+.panel-admin #msg[data-estado="ok"] { color: var(--verde); }
+.panel-admin #msg[data-estado="error"] { color: var(--rojo); }
+.panel-admin .panel-tabla { overflow-x: auto; border: 1px solid var(--linea); border-radius: 12px; }
+.panel-admin table { min-width: 34rem; }
+.panel-admin td, .panel-admin th { padding: 10px 12px; }
+.panel-admin th { background: var(--panel); }
+.panel-admin tr:last-child td { border-bottom: 0; }
+.panel-admin .panel-crear { margin-bottom: 14px; }
+.panel-admin summary { cursor: pointer; font-weight: 600; padding: 10px 0; color: var(--bosque); }
+.panel-admin .panel-form {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px;
+  padding: 14px; border: 1px solid var(--linea); border-radius: 12px;
+}
+.panel-admin .panel-form label { display: grid; min-width: 0; gap: 5px; }
+.panel-admin .panel-form input, .panel-admin .panel-form select { min-width: 0; width: 100%; box-sizing: border-box; }
+.panel-admin .panel-form > button { align-self: end; justify-self: start; }
+.panel-admin .acciones-tabla { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.panel-admin .accion-peligro { color: var(--rojo) !important; }
+:root[data-tilth-tema="oscuro"] #buscador .caja,
+:root[data-tilth-tema="oscuro"] #buscador .desplegable { background: var(--noche); border-color: var(--linea-fuerte); }
+
+.panel-admin .ayuda-copias { margin-top: 12px; }
+.panel-buscar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-weight: 600; }
+.panel-buscar input { width: min(100%, 22rem); padding-inline: 10px; }
+.cuentas-lista { display: grid; gap: 8px; }
+.cuenta-fila { border: 1px solid var(--linea); border-radius: 12px; }
+.cuenta-fila summary { list-style: none; display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 10px 12px; }
+.cuenta-fila summary::-webkit-details-marker { display: none; }
+.cuenta-fila[open] summary { border-bottom: 1px solid var(--linea); }
+.cuenta-fila .panel-form { margin: 0; border: 0; border-radius: 0 0 11px 11px; }
+.cuenta-fila .panel-form p, .cuenta-fila .acciones-tabla { grid-column: 1 / -1; margin: 0; }
+.cuenta-inicial { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--indicador); }
+.cuenta-datos { display: grid; flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; color: var(--cal); }
+.cuenta-datos > span { font-size: 13px; font-weight: 400; color: var(--muted); }
+.cuenta-rol { padding: 4px 8px; border-radius: 999px; background: var(--indicador); font-size: 13px; }
+.cuenta-editar { margin-left: auto; font-size: 14px; }
+.cuenta-editar::after { content: " ›"; }
+.cuenta-fila[open] .cuenta-editar::after { content: " ⌄"; }
+
+.panel-admin .panel-crear > summary {
+  list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 42px; margin-bottom: 6px;
+  padding: 3px 14px; border: 1px solid var(--linea-fuerte); border-radius: 12px; background: var(--indicador);
+}
+.panel-admin .panel-crear > summary::-webkit-details-marker { display: none; }
+.panel-admin .panel-crear > summary::before { content: "+"; font-size: 1.15em; }
+.panel-admin .panel-crear[open] > summary::before { content: "−"; }
+.panel-admin .panel-crear .panel-form > p { grid-column: 1 / -1; margin: 0; }

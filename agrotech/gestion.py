@@ -85,7 +85,7 @@ class Gestion(Panel):
     es_error: bool = False
     # Qué se ve: la lista de parcelas, el asistente para añadir una o la edición de una
     vista: str = "lista"  # "lista" | "nueva" | "editar"
-    pestana: str = "parcelas"  # "parcelas" | "sistema"
+    pestana: str = "parcelas"
     paso: int = 1
     borrador: dict[str, str] = {}
     editando: int = 0
@@ -102,7 +102,9 @@ class Gestion(Panel):
 
     @rx.event
     def ver_pestana(self, pestana: str):
-        self.pestana = "sistema" if pestana == "sistema" and self.es_admin else "parcelas"
+        apartados_admin = ("usuarios", "copias", "prueba")
+        self.pestana = pestana if pestana in apartados_admin and self.es_admin else "parcelas"
+        self._avisar("")
         self.vista = "lista"
 
     @rx.event
@@ -626,14 +628,22 @@ def _aviso() -> rx.Component:
 
 
 def _pestanas() -> rx.Component:
+    def apartado(clave: str, titulo: str, detalle: str, icono: str) -> rx.Component:
+        return rx.el.button(
+            ui.icono(icono, "admin-icono"),
+            rx.el.span(rx.el.strong(titulo), rx.el.small(detalle), class_name="admin-opcion-texto"),
+            on_click=Gestion.ver_pestana(clave), type="button", class_name="admin-opcion",
+            aria_current=rx.cond(Gestion.pestana == clave, "page", None),
+        )
+
     return rx.el.nav(
-        rx.el.button("Parcelas", on_click=Gestion.ver_pestana("parcelas"), type="button", class_name="segmento",
-                     aria_current=rx.cond(Gestion.pestana == "parcelas", "page", None)),
-        rx.cond(Gestion.es_admin,
-                rx.el.button("Usuarios y sistema", on_click=Gestion.ver_pestana("sistema"), type="button", class_name="segmento",
-                             aria_current=rx.cond(Gestion.pestana == "sistema", "page", None)), rx.fragment()),
-        class_name="segmentos",
-        aria_label="Apartados de gestión",
+        apartado("parcelas", "Parcelas y sensores", "Crear, ubicar y configurar", "mapa"),
+        rx.cond(Gestion.es_admin, rx.fragment(
+            apartado("usuarios", "Usuarios", "Cuentas, roles y contraseñas", "personas"),
+            apartado("copias", "Copias de seguridad", "Crear y descargar copias", "copia"),
+            apartado("prueba", "Datos de prueba", "Explorar parcelas de ejemplo", "capas"),
+        ), rx.fragment()),
+        class_name="admin-opciones", aria_label="Apartados de gestión",
     )
 
 
@@ -659,18 +669,19 @@ def _fila_gestion(p: datos.FilaParcela) -> rx.Component:
 def _lista() -> rx.Component:
     return rx.fragment(
         rx.el.div(
-            rx.el.h2("Tus parcelas", class_name="h2"),
+            rx.el.div(rx.el.h2("Tus parcelas", class_name="h2"),
+                      rx.el.p("Abre una parcela para editar su cultivo, su ubicación o sus sensores.", class_name="tenue")),
+
             rx.cond(
                 Gestion.explotaciones.items().length() > 0,
-                rx.el.button(ui.icono("flecha"), "Añadir parcela", on_click=Gestion.nueva, type="button", class_name="btn btn-lleno"),
+                rx.el.button(ui.icono("mas"), "Añadir parcela", on_click=Gestion.nueva, type="button", class_name="btn btn-lleno"),
                 rx.link("Organizar parcelas", href="/organizacion", class_name="btn btn-borde"),
             ),
-            class_name="seccion-cab",
-            style={"align_items": "center"},
+            class_name="admin-encabezado",
         ),
         rx.cond(
             Gestion.filas.length() > 0,
-            rx.el.ul(rx.foreach(Gestion.filas, _fila_gestion), class_name="g-lista"),
+            rx.el.ul(rx.foreach(Gestion.filas, _fila_gestion), class_name="g-lista admin-lista"),
             rx.el.div("Aquí aparecen las parcelas que administras.", class_name="vacio"),
         ),
     )
@@ -859,32 +870,36 @@ def _editar() -> rx.Component:
     )
 
 
-def _sistema() -> rx.Component:
-    def marco(titulo: str, texto: str, src: str, alto: str):
-        return rx.el.section(
-            rx.el.h2(titulo, class_name="h2"), rx.el.p(texto, class_name="tenue"),
-            rx.el.div(rx.el.iframe(src=ruta(src), title=titulo, loading="lazy"), class_name="marco", style={"height": alto}),
-            class_name="seccion", style={"margin_top": "24px"},
-        )
-    return rx.fragment(
-        marco("Usuarios", "Quién entra y qué puede hacer.", "/usuarios.html", "min(30rem, 80vh)"),
-        marco("Copias de seguridad", "Por si algo sale mal.", "/copias.html", "min(22rem, 80vh)"),
-        marco("Datos reales de ejemplo", "Parcelas de prueba con datos de Open-Meteo, fáciles de borrar.", "/datos-reales.html", "min(24rem, 80vh)"),
+def _panel_sistema(titulo: str, texto: str, src: str) -> rx.Component:
+    return rx.el.section(
+        rx.el.div(rx.el.h2(titulo, class_name="h2"), rx.el.p(texto, class_name="tenue"), class_name="admin-encabezado"),
+        rx.el.iframe(src=ruta(src), title=titulo, class_name="admin-iframe",
+                     custom_attrs={"data-panel-adaptable": ""}),
+        class_name="admin-panel",
     )
 
 
 def pagina() -> rx.Component:
+    parcelas = rx.match(
+        Gestion.vista, ("nueva", _asistente()), ("editar", _editar()),
+        rx.el.section(_aviso(), _lista(), class_name="admin-panel"),
+    )
     return ui.pagina(
         "gestion",
         rx.cond(
             Gestion.cuenta_personal,
-            rx.fragment(
-                ui.cabecera_pagina("Gestión", "Parcelas y sensores", _pestanas()),
-                rx.cond(
-                    (Gestion.pestana == "sistema") & Gestion.es_admin,
-                    _sistema(),
-                    rx.match(Gestion.vista, ("nueva", _asistente()), ("editar", _editar()), rx.fragment(_aviso(), _lista())),
-                ),
+            rx.el.div(
+                ui.cabecera_pagina("Gestión"),
+                rx.el.p("Configura tus parcelas y sensores. Si administras Tilth, aquí también están los usuarios y las herramientas del sistema.", class_name="admin-intro"),
+                _pestanas(),
+                rx.cond(Gestion.es_admin, rx.match(
+                    Gestion.pestana,
+                    ("usuarios", _panel_sistema("Usuarios", "Crea cuentas y actualiza sus datos de acceso.", "/usuarios.html")),
+                    ("copias", _panel_sistema("Copias de seguridad", "Haz una copia de la base de datos o descarga una existente.", "/copias.html")),
+                    ("prueba", _panel_sistema("Datos de prueba", "Carga o retira las parcelas de ejemplo de Tilth.", "/datos-reales.html")),
+                    parcelas,
+                ), parcelas),
+                class_name="admin-pagina",
             ),
             rx.el.div(
                 rx.el.p("Entra para gestionar tus parcelas.", class_name="h3"),

@@ -19,6 +19,7 @@ class User(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str = Field(index=True, unique=True)
+    display_name: str = ""
     password_hash: str
     role: str = "tecnico"  # "admin" | "tecnico" | "agricultor"
     session_version: Optional[str] = None

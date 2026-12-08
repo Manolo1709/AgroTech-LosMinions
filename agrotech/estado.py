@@ -38,6 +38,8 @@ class Panel(rx.State):
     zona: str = "todas"
     # Sesión: el token se guarda en el navegador
     token: str = rx.LocalStorage("", name="tilth_token")
+    nombre_cuenta: str = ""
+    sesion_caducada: bool = False
     error_entrada: str = ""
 
     # --- Variables calculadas ---------------------------------------------
@@ -174,6 +176,10 @@ class Panel(rx.State):
             user = token_user(session, self.token)
             if self.token and user is None:
                 self.token = ""
+                self.sesion_caducada = True
+            elif user is not None:
+                self.sesion_caducada = False
+            self.nombre_cuenta = user.display_name if user is not None else ""
             visible = visible_parcels(session, user, demo=config.PUBLIC_READ and not self.token)
             t = datos.tablero(session, visible=visible, user=user, con_riego=True)
         self.parcelas = t["parcelas"]
@@ -235,6 +241,7 @@ class Panel(rx.State):
             return
         self.error_entrada = ""
         self.token = token
+        self.sesion_caducada = False
         return rx.redirect("/")
 
     @rx.event
@@ -243,6 +250,7 @@ class Panel(rx.State):
             with Session(db.engine) as session:
                 revoke_session(session, self.token)
         self.token = ""
+        self.sesion_caducada = False
         self.seleccion = "todas"
         self._recargar()
         return ir_a_entrar()  # al cerrar sesión se vuelve a la pantalla de entrar

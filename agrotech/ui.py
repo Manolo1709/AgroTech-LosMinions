@@ -66,6 +66,12 @@ ICONOS = {
     "avisos": f'<svg viewBox="0 0 24 24" {_T}><path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"/><path d="M12 16h.01"/></svg>',
     "mapa": f'<svg viewBox="0 0 24 24" {_T}><path d="M3 6L9 3L15 6L21 3V18L15 21L9 18L3 21Z"/><path d="M9 3V18"/><path d="M15 6V21"/></svg>',
     "gestion": f'<svg viewBox="0 0 24 24" {_T}><path d="M4 6h8"/><path d="M16 6h4"/><path d="M4 12h2"/><path d="M10 12h10"/><path d="M4 18h11"/><path d="M19 18h1"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>',
+    "organizacion": f'<svg viewBox="0 0 24 24" {_T}><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>',
+    "carpeta": f'<svg viewBox="0 0 24 24" {_T}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>',
+    "personas": f'<svg viewBox="0 0 24 24" {_T}><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4v2"/></svg>',
+    "copia": f'<svg viewBox="0 0 24 24" {_T}><path d="M4 10V5h16v5M5 10h14l2 5v4H3v-4ZM3 15h18M8 7.5h8M16 17h2"/></svg>',
+    "luna": f'<svg viewBox="0 0 24 24" {_T}><path d="M20.9 13.2A9 9 0 0 1 10.8 3.1a9 9 0 1 0 10.1 10.1Z"/></svg>',
+    "mas": f'<svg viewBox="0 0 24 24" {_T}><path d="M12 5v14M5 12h14"/></svg>',
     "flecha": f'<svg viewBox="0 0 24 24" {_T}><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>',
     "chevron": f'<svg viewBox="0 0 24 24" {_T}><path d="M9 6L15 12L9 18"/></svg>',
     "panel": f'<svg viewBox="0 0 24 24" {_T}><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4V20"/></svg>',
@@ -161,7 +167,7 @@ def _item(clave: str, nombre: str, destino: str, actual: str) -> rx.Component:
 
 def _items(actual: str) -> list[rx.Component]:
     items = [_item(c, n, d, actual) for c, n, d in _secciones()]
-    items.append(rx.cond(Panel.cuenta_personal, _item("gestion", "Organización", "/organizacion", actual), rx.fragment()))
+    items.append(rx.cond(Panel.cuenta_personal, _item("organizacion", "Organización", "/organizacion", actual), rx.fragment()))
     items.append(rx.cond(Panel.cuenta_personal, _item("gestion", "Gestión", "/gestion", actual), rx.fragment()))
     return items
 
@@ -170,19 +176,22 @@ def _usuario() -> rx.Component:
     return rx.cond(
         Panel.con_sesion,
         rx.el.div(
-            rx.el.div(
+            rx.link(
                 rx.el.span(Panel.usuario.to(str)[:1], class_name="avatar", aria_hidden="true"),
                 rx.el.div(
-                    rx.el.span(Panel.usuario, class_name="usuario-nombre"),
-                    rx.el.span(rx.cond(Panel.es_admin, "Administración", "Mi cuenta"), class_name="usuario-rol"),
+                    rx.el.span(rx.cond(Panel.nombre_cuenta != "", Panel.nombre_cuenta, Panel.usuario), class_name="usuario-nombre"),
                     class_name="usuario-txt",
                 ),
-                class_name="usuario",
+                href="/cuenta", underline="none", class_name="usuario", aria_label="Mi cuenta",
             ),
             rx.el.button(icono("salir"), rx.el.span("Cerrar sesión", class_name="txt-salir"), on_click=Panel.salir, type="button", class_name="btn btn-texto btn-peq"),
             style={"display": "flex", "flex_direction": "column", "gap": "6px", "align_items": "flex-start"},
         ),
-        enlace_entrar(rx.el.span(icono("entrar"), "Entrar", class_name="btn btn-lleno btn-peq")),
+        rx.el.div(
+            rx.el.span("Vista pública", class_name="sesion-publica"),
+            enlace_entrar(rx.el.span(icono("entrar"), "Entrar", class_name="btn btn-lleno btn-peq")),
+            class_name="sesion-sin-cuenta",
+        ),
     )
 
 
@@ -193,7 +202,8 @@ def _cuenta_movil() -> rx.Component:
             rx.menu.trigger(rx.el.button(rx.el.span(Panel.usuario.to(str)[:1], class_name="avatar"), type="button",
                                          aria_label="Cuenta", style={"background": "none", "border": "0", "padding": "0", "cursor": "pointer"})),
             rx.menu.content(
-                rx.menu.item(Panel.usuario, disabled=True),
+                rx.menu.item(rx.cond(Panel.nombre_cuenta != "", Panel.nombre_cuenta, Panel.usuario), disabled=True),
+                rx.menu.item("Mi cuenta", on_click=rx.redirect("/cuenta")),
                 rx.menu.separator(),
                 rx.menu.item("Cerrar sesión", on_click=Panel.salir),
                 align="end",
@@ -202,6 +212,16 @@ def _cuenta_movil() -> rx.Component:
             ),
         ),
         enlace_entrar(rx.el.span("Entrar", class_name="btn btn-lleno btn-peq")),
+    )
+
+
+def _tema() -> rx.Component:
+    return rx.el.button(
+        rx.el.img(src=ruta("/tema-luna.png"), alt="", class_name="tema-icono tema-luna"),
+        rx.el.img(src=ruta("/tema-sol.png"), alt="", class_name="tema-icono tema-sol"),
+        type="button", class_name="tema-boton", aria_label="Modo oscuro", aria_pressed="false",
+        title="Activar modo oscuro",
+        custom_attrs={"data-tema-toggle": ""},
     )
 
 
@@ -218,7 +238,10 @@ def esq(alto: str, ancho: str = "100%", radio: str = "", margen: str = "") -> rx
 def pagina(actual: str, *contenido, refresco: bool = True, pantalla_completa: bool = False) -> rx.Component:
     """Página con la estructura de la app. `actual` marca la sección en la navegación.
     Con `pantalla_completa` el contenido ocupa todo el hueco, sin márgenes (el mapa)."""
-    logo = rx.image(src=ruta("/tilth-logo-fondo-claro.svg"), alt="Tilth, ir a inicio", class_name="marca")
+    logo = rx.el.span(
+        rx.image(src=ruta("/tilth-logo-fondo-claro.svg"), alt="Tilth, ir a inicio", class_name="marca marca-clara"),
+        rx.image(src=ruta("/tilth-logo-fondo-oscuro.svg"), alt="Tilth, ir a inicio", class_name="marca marca-oscura"),
+    )
     return rx.theme(
         rx.box(
             # Reloj: refresca los datos cada 5 s sin tocar nada
@@ -233,12 +256,30 @@ def pagina(actual: str, *contenido, refresco: bool = True, pantalla_completa: bo
                                  custom_attrs={"data-lateral-toggle": ""}) if actual != "inicio" else rx.fragment(),
                     class_name="lateral-cab",
                 ),
-                rx.el.nav(*_items(actual), aria_label="Secciones", style={"display": "flex", "flex_direction": "column", "gap": "4px"}),
+                rx.el.nav(
+                    *_items(actual), aria_label="Secciones",
+                    style={"display": "flex", "flex_direction": "column", "gap": "4px"},
+                ),
                 rx.el.div(vivo(), _usuario(), class_name="lateral-pie"),
                 class_name="lateral",
             ),
-            rx.el.header(rx.link(logo, href="/", underline="none"), vivo(), _cuenta_movil(), class_name="barra-movil"),
-            rx.el.main(*contenido, id="contenido", class_name="campo-main campo-completo" if pantalla_completa else "campo-main"),
+            rx.el.header(
+                rx.link(logo, href="/", underline="none"), vivo(), _cuenta_movil(),
+                _tema() if not pantalla_completa else rx.fragment(), class_name="barra-movil",
+            ),
+            rx.el.div(_tema(), class_name="tema-escritorio") if not pantalla_completa else rx.fragment(),
+            rx.el.main(
+                rx.cond(
+                    Panel.sesion_caducada & ~Panel.con_sesion,
+                    rx.el.div(
+                        rx.el.p("Tu sesión ya no está activa. Vuelve a entrar para recuperar tu cuenta y tus menús."),
+                        enlace_entrar(rx.el.span("Volver a entrar", class_name="btn btn-borde btn-peq")),
+                        class_name="sesion-caducada", role="status",
+                    ),
+                    rx.fragment(),
+                ),
+                *contenido, id="contenido", class_name="campo-main campo-completo" if pantalla_completa else "campo-main",
+            ),
             rx.el.nav(*_items(actual), class_name="nav-inferior", aria_label="Secciones"),
             class_name="campo campo-con-lateral campo-inicio" if actual == "inicio" else "campo campo-con-lateral",
         ),

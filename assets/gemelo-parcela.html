@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gemelo digital de la parcela</title>
+<link rel="stylesheet" href="tema-oscuro.css">
 <style>
   :root {
     --fondo: #f7f5ed; --papel: #fffdf8; --papel-2: #f1efe5; --bosque: #263b2c; --linea: #dfe2d4; --texto: #222a1f; --tenue: #5e5d55;
@@ -11,11 +12,20 @@
     --sombra: 0 1px 2px #0000001f, 0 8px 24px -12px #00000070;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   }
+  :root[data-tilth-tema="oscuro"] {
+    --fondo: var(--noche-fondo); --papel: var(--noche-superficie); --papel-2: var(--noche-elevada);
+    --bosque: var(--noche-accion); --linea: var(--noche-borde); --texto: var(--noche-texto); --tenue: var(--noche-secundario);
+    --ok-fondo: var(--noche-bien-fondo); --vig-fondo: var(--noche-vigilar-fondo);
+    --ale-fondo: var(--noche-alerta-fondo); --sin-fondo: var(--noche-neutro-fondo);
+    --ok-tinta: var(--noche-bien); --vig-tinta: var(--noche-vigilar); --ale-tinta: var(--noche-alerta); --sin-tinta: var(--noche-neutro);
+    --sobre-bosque: var(--noche-sobre-accion);
+    color-scheme: dark;
+  }
   * { box-sizing: border-box; }
   .hud[hidden] { display: none; }
   html { color-scheme: light; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #f7f5ed; color: var(--texto); font: 14px/1.35 Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
-  #app { position: fixed; inset: 0; background: #f7f5ed; touch-action: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fondo); color: var(--texto); font: 14px/1.35 Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  #app { position: fixed; inset: 0; background: var(--fondo); touch-action: none; }
   #lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
   #etiquetas { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .etq { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer; white-space: nowrap;
@@ -38,7 +48,7 @@
   .grupo button.ico[aria-expanded=true] { background: var(--papel-2); }
   @media (hover: hover) and (pointer: fine) {
     .grupo button.ico[data-tip]::after { content: attr(data-tip); position: absolute; right: calc(100% + 10px); top: 50%; transform: translate(4px, -50%); opacity: 0; pointer-events: none;
-      background: var(--bosque); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; padding: 4px 9px; border-radius: 8px;
+      background: var(--bosque); color: var(--sobre-bosque, #fff); font-size: 12px; font-weight: 600; white-space: nowrap; padding: 4px 9px; border-radius: 8px;
       transition: opacity 125ms var(--ease-out), transform 125ms var(--ease-out); }
     .grupo button.ico[data-tip]:hover::after { opacity: 1; transform: translate(0, -50%); transition-delay: 300ms; }
     .grupo:hover button.ico[data-tip]:hover::after { transition-delay: 0ms; }
@@ -54,11 +64,11 @@
   .pop button[data-capa]::after { content: ""; flex: none; width: 30px; height: 18px; border-radius: 999px; background: #cfd3c4 radial-gradient(circle 7px at 9px 50%, #fff 6.5px, transparent 7px); transition: background-color 160ms ease, background-position 160ms var(--ease-out); background-position: 0 0; background-repeat: no-repeat; }
   .pop button[data-capa][aria-pressed=true]::after { background-color: var(--ok); background-position: 12px 0; }
   .pop .linea { height: 1px; background: var(--linea); margin: 6px 4px; }
-  .pop #b-colocar[aria-pressed=true] { background: var(--bosque); color: #fff; }
+  .pop #b-colocar[aria-pressed=true] { background: var(--bosque); color: var(--sobre-bosque, #fff); }
   .pop #b-colocar svg { width: 16px; height: 16px; flex: none; }
   button { font: inherit; font-size: 12.5px; font-weight: 600; border: 1px solid transparent; background: transparent; color: var(--texto); border-radius: 999px; padding: 6px 11px; cursor: pointer; transition: transform 140ms var(--ease-out), background 140ms ease; }
   button:active { transform: scale(0.97); }
-  button[aria-pressed=true] { background: var(--bosque); color: #fff; }
+  button[aria-pressed=true] { background: var(--bosque); color: var(--sobre-bosque, #fff); }
   @media (hover: hover) and (pointer: fine) { button:hover:not([aria-pressed=true]) { background: var(--papel-2); } }
   button:focus-visible { outline: 2px solid var(--bosque); outline-offset: 2px; }
   .abajo-izq { left: 12px; bottom: 34px; width: min(330px, calc(100% - 24px)); padding: 12px 14px; }
@@ -66,8 +76,8 @@
   .abajo-izq p { margin: 4px 0 0; color: var(--tenue); font-size: 12.5px; }
   .dato { display: inline-block; margin-top: 8px; margin-right: 6px; padding: 2px 9px; border-radius: 999px; background: var(--papel-2); font-weight: 600; font-size: 12px; }
   .chip { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--tono, var(--sin-fondo)); color: var(--tinta, #344f5e); }
-  .e-ok { --tono: var(--ok-fondo); --tinta: #355b31; } .e-vigilar { --tono: var(--vig-fondo); --tinta: #634a16; }
-  .e-alerta { --tono: var(--ale-fondo); --tinta: #8f3627; } .e-sin_datos { --tono: var(--sin-fondo); --tinta: #344f5e; }
+  .e-ok { --tono: var(--ok-fondo); --tinta: var(--ok-tinta, #355b31); } .e-vigilar { --tono: var(--vig-fondo); --tinta: var(--vig-tinta, #634a16); }
+  .e-alerta { --tono: var(--ale-fondo); --tinta: var(--ale-tinta, #8f3627); } .e-sin_datos { --tono: var(--sin-fondo); --tinta: var(--sin-tinta, #344f5e); }
   .abajo-der { right: 12px; bottom: 34px; width: min(290px, calc(100% - 24px)); padding: 12px 14px; transform: translateY(8px); opacity: 0; pointer-events: none; transition: transform 220ms var(--ease-out), opacity 220ms var(--ease-out); }
   .abajo-der.si { transform: none; opacity: 1; pointer-events: auto; }
   .abajo-der .valor { font: 700 28px/1.1 "Bricolage Grotesque", Inter, system-ui, sans-serif; }
@@ -87,11 +97,11 @@
   #carga small { display: block; margin-top: 10px; color: var(--tenue); min-height: 2.6em; }
   #carga .barra { height: 4px; border-radius: 4px; background: var(--linea); overflow: hidden; margin-top: 12px; }
   #carga .barra i { display: block; height: 100%; width: 0; background: var(--ok); transition: width 200ms ease; }
-  .aviso { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); background: var(--vig-fondo); color: #634a16; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; max-width: calc(100% - 24px); text-align: center; display: none; }
-  .atribucion { position: absolute; right: 8px; bottom: 6px; font-size: 10.5px; color: var(--tenue); background: #fffdf8cc; border-radius: 6px; padding: 1px 6px; max-width: calc(100% - 16px); }
+  .aviso { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); background: var(--vig-fondo); color: var(--vig-tinta, #634a16); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; max-width: calc(100% - 24px); text-align: center; display: none; }
+  .atribucion { position: absolute; right: 8px; bottom: 6px; font-size: 10.5px; color: var(--tenue); background: var(--papel); border-radius: 6px; padding: 1px 6px; max-width: calc(100% - 16px); }
   .vacio { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 24px; color: var(--texto); background: var(--fondo); z-index: 6; }
   .vacio b { font-size: 16px; } .vacio p { color: var(--tenue); max-width: 320px; margin: 6px auto 14px; }
-  .vacio button { background: var(--bosque); color: #fff; padding: 8px 16px; }
+  .vacio button { background: var(--bosque); color: var(--sobre-bosque, #fff); padding: 8px 16px; }
   @media (max-width: 560px) {
     .arriba-izq { max-width: calc(100% - 82px); padding: 6px 10px; }
     .grupo button.ico { width: 36px; height: 36px; }

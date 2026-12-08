@@ -16,7 +16,7 @@
 /* Pantalla de entrada de Tilth. Iniciar sesión usa la API de verdad (POST /api/auth/login) y deja el token
    donde lo lee la app Reflex (localStorage "tilth_token"); después abre la app. Crear cuenta y Google aún no
    tienen ruta en el backend: se muestran pero lo dicen. */
-.tema{--fondo:#13140e;--panel:#1b1c15;--panel-2:#24251c;--linea:#33342b;--contorno:#4d4e43;--borde:#727167;--texto:#f4f3e8;--tenue:#a3a297;--accion:#f4f3e8;--sobre-accion:#13140e;--alerta:#e5734a;--aviso:#e8b04a;--ok:#6cc24a;--surco:rgba(244,243,232,.17);color-scheme:dark}
+.tema{--fondo:#0e131c;--panel:#151d29;--panel-2:#1d2735;--linea:#303e50;--contorno:#49596e;--borde:#63748b;--texto:#e8eef6;--tenue:#a9b8cb;--accion:#9dcaff;--sobre-accion:#101927;--alerta:#ffb4ad;--aviso:#f3cb82;--ok:#a8d7a1;--surco:rgba(232,238,246,.17);color-scheme:dark}
 .tema[data-tema="claro"]{--fondo:#f4f3e8;--panel:#ffffff;--panel-2:#e6e5d8;--linea:#d3d2c4;--contorno:#b4b3a5;--borde:#85847a;--texto:#13140e;--tenue:#5e5d55;--accion:#13140e;--sobre-accion:#f4f3e8;--alerta:#a63f18;--aviso:#8a5d0c;--ok:#367024;--surco:rgba(19,20,14,.16);color-scheme:light}
 @media (prefers-color-scheme:light){.tema[data-tema="sistema"]{--fondo:#f4f3e8;--panel:#ffffff;--panel-2:#e6e5d8;--linea:#d3d2c4;--contorno:#b4b3a5;--borde:#85847a;--texto:#13140e;--tenue:#5e5d55;--accion:#13140e;--sobre-accion:#f4f3e8;--alerta:#a63f18;--aviso:#8a5d0c;--ok:#367024;--surco:rgba(19,20,14,.16);color-scheme:light}}
 :root{--ease-out:cubic-bezier(.23,1,.32,1);--ease-in-out:cubic-bezier(.77,0,.175,1);--r:3.6px;--sans:"Inter",system-ui,sans-serif;--acento:"Bricolage Grotesque",system-ui,sans-serif}
@@ -144,16 +144,19 @@ html.desde-landing .logo .surco,html.desde-landing .logo .brota,html.desde-landi
 /* Al llegar desde la landing con transición, el logo recoge el que viene volando de la barra */
 addEventListener('pagereveal',function(e){
   if(!e.viewTransition)return;
+  e.viewTransition.ready.catch(function(){});
   var de=window.navigation&&navigation.activation&&navigation.activation.from;
   if(!de||/entrar\.html/.test(de.url))return;
   var l=document.querySelector('.cabeza svg.logo');if(!l)return;
   document.documentElement.classList.add('desde-landing');
   l.style.viewTransitionName='logo-tilth';
-  e.viewTransition.finished.finally(function(){l.style.viewTransitionName='';});
+  function limpiar(){l.style.viewTransitionName='';}
+  e.viewTransition.finished.then(limpiar,limpiar);
 });
 /* Al volver a la landing, el logo vuela hasta el de la barra */
 addEventListener('pageswap',function(e){
   if(!e.viewTransition)return;
+  e.viewTransition.ready.catch(function(){});
   var l=document.querySelector('.cabeza svg.logo');if(l)l.style.viewTransitionName='logo-tilth';
 });
 </script>
@@ -263,11 +266,13 @@ addEventListener('pageswap',function(e){
     var t=leer('tilth_tema')||'sistema',ef=t==='sistema'?(claroSis.matches?'claro':'oscuro'):t;
     raiz.dataset.tema=t;raiz.toggleAttribute('data-oscuro',ef==='oscuro');
     var et=ef==='claro'?'Cambiar a modo oscuro':'Cambiar a modo claro';btnTema.setAttribute('aria-label',et);btnTema.title=et;
-    document.querySelector('meta[name="theme-color"]').content=ef==='claro'?'#f4f3e8':'#13140e';
+    document.querySelector('meta[name="theme-color"]').content=ef==='claro'?'#f4f3e8':'#0e131c';
     return ef;
   }
   btnTema.addEventListener('click',function(){var ef=pintaTema();guardar('tilth_tema',ef==='claro'?'oscuro':'claro');pintaTema();});
-  claroSis.addEventListener('change',pintaTema);pintaTema();
+  if(claroSis.addEventListener)claroSis.addEventListener('change',pintaTema);
+  else if(claroSis.addListener)claroSis.addListener(pintaTema);
+  pintaTema();
 
   /* ---- Mosaico: cada pieza es una parcela que pasa por vacía, surcos, verde y lisa ---- */
   var cont=document.getElementById('losas'),movil=matchMedia('(max-width: 760px)').matches;
