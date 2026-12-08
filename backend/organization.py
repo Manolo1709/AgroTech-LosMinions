@@ -30,7 +30,10 @@ def require_personal(user: User) -> None:
 
 def require_scope_admin(session: Session, user: User, scope: Scope, scope_id: int):
     require_personal(user)
-    target = session.get({"holding": Holding, "group": ParcelGroup, "parcel": Parcel}[scope], scope_id)
+    model = {"holding": Holding, "group": ParcelGroup, "parcel": Parcel}.get(scope)
+    if model is None:
+        raise HTTPException(422, "Elige primero dónde quieres gestionar los accesos")
+    target = session.get(model, scope_id)
     if target is None:
         raise HTTPException(404, "No se encontró el ámbito del acceso")
     if user.role == "admin":
