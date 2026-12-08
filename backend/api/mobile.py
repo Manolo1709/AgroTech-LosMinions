@@ -246,8 +246,10 @@ def get_photo(parcel_id: int, format: Literal["json", "image"] | None = None,
     if picture is not None and format != "image":
         return {"jpeg": b64encode(picture.jpeg).decode("ascii")}
     stored = (picture.jpeg, "image/jpeg") if picture is not None else fotos.leer(parcel_id)
+    propia = stored is not None   # foto subida por la finca (no la de archivo de su cultivo)
     if stored is None:
         stock = fotos.leer_cultivo(parcel.crop)
         stored = (stock, "image/jpeg") if stock else (fotos.ilustracion(parcel.crop, parcel.name), "image/svg+xml")
     return Response(stored[0], media_type=stored[1],
-                    headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+                    headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+                             "X-Foto-Propia": "1" if propia else "0", "Access-Control-Expose-Headers": "X-Foto-Propia"})

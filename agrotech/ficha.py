@@ -187,7 +187,10 @@ def _seccion(titulo: str, *hijos, extra=None) -> rx.Component:
 def _esqueleto() -> rx.Component:
     """Lo que se ve mientras llegan los datos de la parcela: la misma forma que la ficha, sin contenido."""
     return rx.el.div(
-        ui.esq("clamp(240px, 34vw, 400px)", radio="24px"),
+        rx.el.div(ui.esq("var(--foto-cab)", "var(--foto-cab)", "20px"),
+                  rx.el.div(ui.esq("26px", "7rem", "999px"), ui.esq("44px", "14rem", "12px"), ui.esq("20px", "18rem", "999px"),
+                            class_name="ficha-cab-txt"),
+                  class_name="ficha-cab"),
         ui.esq("min(46rem, 70vh)", radio="22px", margen="6px"),
         ui.esq("64px", radio="18px", margen="14px"),
         rx.el.div(ui.esq("7rem", radio="16px"), ui.esq("10rem", radio="16px"), class_name="ficha-rejilla"),
@@ -213,16 +216,16 @@ def pagina() -> rx.Component:
             rx.cond(
             f["existe"],
             rx.fragment(
-                # Cabecera con la foto de la finca (el iframe deja al admin cambiarla o quitarla)
-                rx.el.section(
-                    rx.el.iframe(src=f["foto"], title="Foto de la finca"),
+                # Cabecera: la foto de la finca en pequeño (el admin la cambia o la quita desde ella) y su nombre
+                rx.el.header(
+                    rx.el.div(rx.el.iframe(src=f["foto"] + "&compacta=1", title="Foto de la finca"), class_name="ficha-foto"),
                     rx.el.div(
                         ui.etiqueta_estado(f["estado"], texto_parcela(f["estado"])),
                         rx.el.h1(f["nombre"], class_name="h1"),
                         rx.el.p(f["meta"], class_name="tenue"),
-                        class_name="ficha-hero-txt",
+                        class_name="ficha-cab-txt",
                     ),
-                    class_name="ficha-hero",
+                    class_name="ficha-cab",
                 ),
                 # El gemelo digital en primer plano: la maqueta 3D de la finca, con su relieve y sus árboles reales
                 rx.cond(

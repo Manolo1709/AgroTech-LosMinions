@@ -17,6 +17,25 @@
   input { display: none; }
 </style>
 <link rel="stylesheet" href="campo-panel.css">
+<style>
+  /* Versión pequeña (la cabecera de la ficha): un lápiz en la esquina al pasar el ratón; abre un menú corto */
+  .compacta .acciones { display: none !important; }
+  #editar { position: absolute; right: 6px; bottom: 6px; display: none; place-items: center; width: 30px; height: 30px;
+    min-height: 30px !important; padding: 0 !important; border-radius: 50% !important; border: 0 !important;
+    background: #fffdf8eb !important; color: #263b2c !important; box-shadow: 0 1px 4px #0000002e;
+    opacity: 0; transform: scale(0.9); transition: opacity 160ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  #editar svg { width: 15px; height: 15px; }
+  .compacta.edita #editar { display: grid; }
+  .compacta:hover #editar, #editar:focus-visible, #editar[aria-expanded="true"] { opacity: 1; transform: none; }
+  @media (hover: none) { #editar { opacity: 1; transform: none; } }
+  #menu { position: absolute; left: 6px; right: 6px; bottom: 42px; display: none; flex-direction: column; padding: 4px;
+    background: #fffdf8; border-radius: 10px; box-shadow: 0 6px 18px #0000003d; }
+  #menu.abierto { display: flex; }
+  #menu button { min-height: 30px !important; width: 100%; padding: 0 8px !important; border: 0 !important; border-radius: 7px !important;
+    background: none !important; text-align: left; font-size: 13px !important; }
+  #menu button:hover { background: #f1efe5 !important; }
+  .compacta #msg { left: 4px; right: 4px; bottom: 4px; font-size: 11px; padding: 4px 6px; text-align: center; }
+</style>
 </head>
 <body>
 <img id="foto" alt="Foto de la finca">
@@ -25,10 +44,16 @@
   <button type="button" id="subir">Cambiar foto</button>
   <button type="button" id="quitar">Quitar</button>
 </div>
+<button type="button" id="editar" aria-label="Editar foto" aria-haspopup="menu" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>
+<div id="menu" role="menu">
+  <button type="button" role="menuitem" id="m-subir">Cambiar foto</button>
+  <button type="button" role="menuitem" id="m-quitar">Quitar foto</button>
+</div>
 <input type="file" id="archivo" accept="image/jpeg,image/png,image/webp">
 <script>
 (function () {
   var params = new URLSearchParams(location.search), id = params.get("parcel");
+  if (params.get("compacta")) document.body.classList.add("compacta");
   var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
   var foto = document.getElementById("foto"), msg = document.getElementById("msg");
   function token() { var t = null; try { t = localStorage.getItem("tilth_token"); } catch (e) { return null; } if (!t) return null; try { var v = JSON.parse(t); return typeof v === "string" ? v : t; } catch (e) { return t; } }
@@ -38,6 +63,8 @@
     fetch(API + "/parcels/" + encodeURIComponent(id) + "/photo?format=image", { headers: cab() })
       .then(function (r) {
         if (!r.ok) throw new Error("No se pudo cargar la foto.");
+        // "Quitar" solo tiene sentido si la foto es propia (no la de archivo del cultivo)
+        document.getElementById("m-quitar").hidden = r.headers.get("X-Foto-Propia") === "0";
         return r.blob();
       })
       .then(function (blob) {
@@ -69,6 +96,14 @@
     });
   }
   document.getElementById("subir").addEventListener("click", function () { document.getElementById("archivo").click(); });
+  // Menú del lápiz (versión pequeña)
+  var lapiz = document.getElementById("editar"), menu = document.getElementById("menu");
+  function abrirMenu(on) { menu.classList.toggle("abierto", on); lapiz.setAttribute("aria-expanded", on ? "true" : "false"); if (on) menu.querySelector("button:not([hidden])").focus(); }
+  lapiz.addEventListener("click", function (e) { e.stopPropagation(); abrirMenu(!menu.classList.contains("abierto")); });
+  document.addEventListener("click", function (e) { if (!menu.contains(e.target)) abrirMenu(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && menu.classList.contains("abierto")) { abrirMenu(false); lapiz.focus(); } });
+  document.getElementById("m-subir").addEventListener("click", function () { abrirMenu(false); document.getElementById("archivo").click(); });
+  document.getElementById("m-quitar").addEventListener("click", function () { abrirMenu(false); document.getElementById("quitar").click(); });
   document.getElementById("archivo").addEventListener("change", function () {
     var f = this.files[0]; this.value = ""; if (!f) return;
     aviso("Subiendo…");
@@ -82,7 +117,7 @@
   });
   fetch(API + "/parcels/" + encodeURIComponent(id) + "/permissions", { headers: cab() })
     .then(function (r) { return r.ok ? r.json() : {}; })
-    .then(function (p) { document.getElementById("acc").classList.toggle("si", !!p.edit_parcel); })
+    .then(function (p) { document.getElementById("acc").classList.toggle("si", !!p.edit_parcel); document.body.classList.toggle("edita", !!p.edit_parcel); })
     .catch(function () {});
   recargar();
 })();
