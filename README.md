@@ -186,6 +186,8 @@ Tests: `pytest`
 | `AGRO_TOKEN_MINUTES`| `720`                       | Duración del token |
 | `AGRO_PUBLIC_READ`  | `0`                         | Usa `1` solo en una demo con datos ficticios |
 | `AGRO_STALE_MINUTES`| `30`                        | Minutos sin lecturas para dar un sensor por caído |
+| `AGRO_REGISTRO` | `1` | Permite crear cuenta desde la página de entrada (`0` lo desactiva). |
+| `AGRO_REGISTRO_MAX` | `500` | Máximo de usuarios que se pueden registrar solos. |
 
 ### API
 
