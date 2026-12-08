@@ -27,6 +27,7 @@ class Panel(rx.State):
     n_ok: int = 0
     n_vigilar: int = 0
     n_alerta: int = 0
+    n_sin_datos: int = 0
     actualizado: str = ""
     # Hasta que llegan los primeros datos se enseña un esqueleto, no una pantalla vacía
     cargando: bool = True
@@ -77,6 +78,48 @@ class Panel(rx.State):
     @rx.var
     def hay_parcelas(self) -> bool:
         return len(self.parcelas) > 0
+
+    # --- Estado de los sensores (el resumen del tablero) ------------------
+    # Una frase con lo más importante, una barra con el reparto y, debajo, solo las cifras que no son cero.
+
+    @rx.var
+    def n_sensores(self) -> int:
+        return self.n_ok + self.n_vigilar + self.n_alerta + self.n_sin_datos
+
+    @rx.var
+    def salud_tono(self) -> str:
+        if self.n_alerta:
+            return "alerta"
+        if self.n_vigilar:
+            return "vigilar"
+        return "ok" if self.n_ok else "sin_datos"
+
+    @rx.var
+    def salud_titulo(self) -> str:
+        def sensores(n: int) -> str:
+            return f"{n} sensor" if n == 1 else f"{n} sensores"
+        if not self.n_sensores:
+            return "Todavía no hay sensores"
+        if self.n_alerta:
+            return f"{sensores(self.n_alerta)} en alerta"
+        if self.n_vigilar:
+            return f"{sensores(self.n_vigilar)} para vigilar"
+        if not self.n_ok:
+            return "Ningún sensor manda datos"
+        return "Todo en su punto"
+
+    @rx.var
+    def salud_sub(self) -> str:
+        n, f = self.n_sensores, len(self.parcelas)
+        txt = f"{n} {'sensor' if n == 1 else 'sensores'} en {f} {'finca' if f == 1 else 'fincas'}"
+        return txt + (" · Ningún aviso sin ver" if not self.avisos else "")
+
+    @rx.var
+    def salud_partes(self) -> list[dict[str, str]]:
+        total = self.n_sensores or 1
+        partes = [("alerta", self.n_alerta, "en alerta"), ("vigilar", self.n_vigilar, "para vigilar"),
+                  ("ok", self.n_ok, "en su punto"), ("sin_datos", self.n_sin_datos, "sin datos")]
+        return [{"estado": e, "n": str(n), "texto": t, "ancho": f"{n / total * 100:.2f}%"} for e, n, t in partes if n]
 
     @rx.var
     def destacada(self) -> datos.TarjetaParcela:
@@ -138,6 +181,7 @@ class Panel(rx.State):
         self.n_ok = t["n_ok"]
         self.n_vigilar = t["n_vigilar"]
         self.n_alerta = t["n_alerta"]
+        self.n_sin_datos = t["n_sin_datos"]
         self.actualizado = datetime.now().strftime("%H:%M:%S")
         self.cargando = False
 
