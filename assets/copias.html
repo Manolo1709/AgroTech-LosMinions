@@ -21,11 +21,11 @@
 </style>
 <link rel="stylesheet" href="campo-panel.css">
 </head>
-<body>
-<p class="ayuda">Tilth guarda una copia de la base de datos cada día y conserva las últimas 14. También puedes hacer una ahora, o descargarla para guardarla fuera del servidor.</p>
-<button id="ahora" type="button">Hacer copia ahora</button>
+<body class="panel-admin">
+<button id="ahora" class="primario" type="button">Hacer copia ahora</button>
+<p class="ayuda ayuda-copias">Las copias descargadas se pueden guardar fuera del servidor.</p>
 <div id="msg" role="status"></div>
-<table><thead><tr><th>Copia</th><th>Hecha</th><th>Tamaño</th><th></th></tr></thead><tbody id="filas"></tbody></table>
+<div class="panel-tabla" role="region" aria-label="Copias disponibles" tabindex="0"><table><thead><tr><th>Copia</th><th>Hecha</th><th>Tamaño</th><th></th></tr></thead><tbody id="filas"></tbody></table></div>
 <script>
 (function () {
   var params = new URLSearchParams(location.search);
@@ -46,13 +46,13 @@
       filas.innerHTML = cs.length ? cs.map(function (c) {
         return "<tr><td>" + esc(c.name) + "</td><td>" + new Date(c.created).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" }) + "</td><td>" + tam(c.size) +
           '</td><td class="acc"><button type="button" data-n="' + esc(c.name) + '">Descargar</button></td></tr>';
-      }).join("") : '<tr><td colspan="4" style="color:#a3a297">Todavía no hay copias. La primera se hará sola en cuanto pase una hora.</td></tr>';
+      }).join("") : '<tr><td colspan="4" style="color:#a3a297">Todavía no hay copias. Puedes crear una con el botón de arriba.</td></tr>';
     }).catch(function (e) { msg.textContent = e.message; });
   }
   boton.addEventListener("click", function () {
-    boton.disabled = true; msg.style.color = "#a3a297"; msg.textContent = "Haciendo la copia…";
-    llamar("POST", "/backups").then(function () { msg.style.color = "#6cc24a"; msg.textContent = "Copia hecha."; cargar(); })
-      .catch(function (e) { msg.style.color = "#e0553c"; msg.textContent = e.message; })
+    boton.disabled = true; msg.dataset.estado = ""; msg.textContent = "Haciendo la copia…";
+    llamar("POST", "/backups").then(function () { msg.dataset.estado = "ok"; msg.textContent = "Copia hecha."; cargar(); })
+      .catch(function (e) { msg.dataset.estado = "error"; msg.textContent = e.message; })
       .then(function () { boton.disabled = false; });
   });
   filas.addEventListener("click", function (ev) {
@@ -60,7 +60,7 @@
     llamar("GET", "/backups/" + encodeURIComponent(b.dataset.n)).then(function (r) { return r.blob(); }).then(function (blob) {
       var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = b.dataset.n; a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
-    }).catch(function (e) { msg.style.color = "#e0553c"; msg.textContent = e.message; });
+    }).catch(function (e) { msg.dataset.estado = "error"; msg.textContent = e.message; });
   });
   cargar();
 })();

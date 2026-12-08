@@ -36,10 +36,22 @@
   @media (max-width: 640px) { .lado { position: absolute; right: 0; top: 0; bottom: 0; z-index: 900; } }
 </style>
 <link rel="stylesheet" href="campo-panel.css">
+<link rel="stylesheet" href="tema-boton.css">
+<script src="tema.js" defer></script>
 <style>
   /* Buscador: una sola caja pequeña arriba a la izquierda; las sugerencias salen debajo al escribir y
      las capas del mapa se abren desde el botón de su derecha */
-  .app > .buscador { position: absolute; z-index: 1000; top: 12px; left: 12px; width: min(380px, calc(100% - 24px)); }
+  .app { --ancho-ficha: 22rem; }
+  .app > .buscador { position: absolute; z-index: 1000; top: 12px; left: 12px; width: min(380px, calc(100% - 80px)); }
+  #temaMapa { position: absolute; z-index: 1050; top: 12px; right: 12px; padding: 0; border: 0 !important;
+    background: transparent !important; color: #fff !important; transition: transform 280ms cubic-bezier(.23, 1, .32, 1); }
+  #temaMapa .tema-icono { filter: drop-shadow(0 1px 2px #121822) drop-shadow(0 0 2px #121822); }
+  #temaMapa:focus-visible { outline-color: #fff !important; }
+  @media (min-width: 641px) {
+    .app:has(.ficha.abierta) #temaMapa { transform: translateX(calc(-1 * (var(--ancho-ficha) + 12px))); }
+    .app:has(.ficha.abierta) > .buscador { max-width: calc(100% - var(--ancho-ficha) - 92px); }
+  }
+  @media (prefers-reduced-motion: reduce) { #temaMapa { transition: none; } }
   .caja { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 6px 0 12px; border-radius: 14px;
     background: #fffdf8f2; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid #dfe2d4; box-shadow: 0 4px 18px #222a1f26; }
   .caja > svg { flex: none; width: 18px; height: 18px; color: #5e5d55; }
@@ -56,6 +68,38 @@
     box-shadow: 0 10px 30px -10px #10180f59; transform-origin: top left; animation: abre 160ms cubic-bezier(0.23, 1, 0.32, 1); }
   @keyframes abre { from { opacity: 0; transform: scale(0.97) translateY(-4px); } }
   .desplegable[hidden] { display: none; }
+  .buscador .parcelas-toggle { flex: none; min-height: 36px !important; padding: 0 10px !important; border: 0 !important;
+    border-radius: 10px !important; background: #e7eddc !important; color: #263b2c !important; font: 600 13px Inter, system-ui, sans-serif !important; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+  .buscador .parcelas-toggle[aria-expanded="true"] { background: #263b2c !important; color: #fffdf8 !important; }
+  .parcelas-panel { padding: 8px; max-height: min(45vh, 25rem); overflow: auto; overscroll-behavior: contain; }
+  .parcelas-panel p { margin: 8px; }
+  .parcelas-panel .zona-controles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px;
+    margin: 5px 2px 8px; padding: 9px; border: 1px solid var(--linea); border-radius: 10px; background: var(--panel); }
+  .parcelas-panel .zona-controles label { display: grid; gap: 4px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--cal); }
+  .parcelas-panel .zona-controles .zona-modo { grid-column: 1 / -1; }
+  .parcelas-panel .zona-controles select { width: 100%; padding: 0 7px; }
+  .parcelas-panel .zona-controles [hidden] { display: none !important; }
+  .parcelas-panel .zona-controles #verZona { grid-column: 1 / -1; border: 1px solid var(--linea-fuerte) !important; color: var(--bosque) !important; }
+  .parcelas-panel .zona-titulo { margin: 6px 6px 3px; padding: 7px 4px 2px; display: flex; align-items: center; gap: 7px;
+    border-top: 1px solid var(--linea); color: var(--cal); font-size: 13px; font-weight: 600; }
+  .zona-titulo i { display: inline-block; }
+
+  .parcelas-panel ul { margin: 4px 0 0; padding: 0; list-style: none; }
+  .parcelas-panel button { display: flex; width: 100%; gap: 10px; align-items: center; text-align: left; min-height: 44px !important;
+    padding: 8px 10px !important; border: 0 !important; border-radius: 9px !important; background: none !important;
+    color: #222a1f !important; font: 500 14px Inter, system-ui, sans-serif !important; text-transform: none; letter-spacing: 0; }
+  .parcelas-panel button:hover { background: #eeece2 !important; }
+  .parcelas-panel button small { display: block; margin-top: 3px; color: #5e5d55; }
+  .parcelas-panel i { width: 11px; height: 11px; flex: none; border: 1px solid #222a1f55; border-radius: 50%; }
+  .finca-marca { z-index: 1; }
+  .finca-marca:hover, .finca-marca:focus-within { z-index: 3; }
+  .finca-marca button { display: grid; place-items: center; width: 40px; min-height: 44px !important;
+    padding: 0 !important; border: 0 !important; background: transparent !important; border-radius: 12px !important; color: #222a1f; }
+  .finca-marca svg { width: 30px; height: 38px; overflow: visible; filter: drop-shadow(0 2px 3px #13140e80); }
+  .finca-nombre { display: none; position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+    max-width: 13rem; width: max-content; padding: 5px 9px; border-radius: 8px; background: #fffdf8;
+    border: 1px solid #dfe2d4; color: #222a1f; font: 600 13px Inter, system-ui, sans-serif; pointer-events: none; }
+  .finca-marca button:hover + .finca-nombre, .finca-marca button:focus-visible + .finca-nombre { display: block; }
   .sug { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; cursor: pointer; color: #222a1f; }
   .sug[aria-selected="true"] { background: #eeece2; }
   .sug i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
@@ -74,7 +118,7 @@
   .capas hr { margin: 4px 6px; border: 0; border-top: 1px solid #e7e5da; }
 
   /* Ficha de una parcela al pulsarla, como en la landing: panel oscuro y una tarjeta clara por sensor */
-  .ficha { position: absolute; z-index: 850; right: 12px; top: 12px; width: min(22rem, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto;
+  .ficha { position: absolute; z-index: 850; right: 12px; top: 12px; width: min(var(--ancho-ficha), calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto;
     background: #13140ed9; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #f4f3e8;
     border-radius: 20px 4px 34px 4px; padding: 1.1rem 1.1rem 1rem; box-shadow: 0 18px 44px -18px #10180f99;
     opacity: 0; transform: translateX(28px); pointer-events: none;
@@ -113,18 +157,48 @@
   .ficha-ir:active { transform: scale(0.97); }
   @media (max-width: 640px) {
     .ficha { top: auto; bottom: 12px; left: 12px; right: 12px; width: auto; max-height: 62%; transform: translateY(24px); }
-    .app > .buscador { width: calc(100% - 24px); }
   }
+  :root[data-tilth-tema="oscuro"] .finca-nombre { background: var(--noche); border-color: var(--linea-fuerte); color: var(--cal); }
+  :root[data-tilth-tema="oscuro"] .ficha { background: var(--noche-fondo); color: var(--cal); border: 1px solid var(--linea); }
+  :root[data-tilth-tema="oscuro"] .ficha-tit h2,
+  :root[data-tilth-tema="oscuro"] .ficha-sensor { color: var(--cal); }
+  :root[data-tilth-tema="oscuro"] .ficha-sensor { background: var(--panel); }
+  :root[data-tilth-tema="oscuro"] .ficha :is(.ficha-tit p, .sb, b small, .ax, .ficha-vacio) { color: var(--muted); }
+  :root[data-tilth-tema="oscuro"] .ficha .tp { color: var(--verde) !important; }
+  :root[data-tilth-tema="oscuro"] .ficha-ir { background: var(--bosque); color: var(--noche-sobre-accion) !important; }
+  :root[data-tilth-tema="oscuro"] .ficha .ficha-x { background: var(--noche) !important; }
+  :root[data-tilth-tema="oscuro"] .ficha-sensor[data-estado="vigilar"] { --color-lectura: var(--ambar); }
+  :root[data-tilth-tema="oscuro"] .ficha-sensor[data-estado="alerta"] { --color-lectura: var(--rojo); }
+  :root[data-tilth-tema="oscuro"] .ficha-sensor[data-estado="sin_senal"] { --color-lectura: var(--violeta); }
+  :root[data-tilth-tema="oscuro"] .ficha-sensor[data-estado="sin_datos"] { --color-lectura: var(--muted); }
+  :root[data-tilth-tema="oscuro"] .ficha-sensor .st { color: var(--color-lectura, var(--verde)) !important; }
+  :root[data-tilth-tema="oscuro"] .ficha-sensor:not([data-estado="ok"]) b { color: var(--color-lectura, var(--cal)) !important; }
+  :root[data-tilth-tema="oscuro"] .ficha-sensor svg.sg :is(polyline,circle) { stroke: var(--cal); }
+  :root[data-tilth-tema="oscuro"] #buscador .caja:focus-within { border-color: var(--bosque); }
+  :root[data-tilth-tema="oscuro"] #buscador .caja > svg,
+  :root[data-tilth-tema="oscuro"] #buscador .caja input,
+  :root[data-tilth-tema="oscuro"] #buscador .capas button,
+  :root[data-tilth-tema="oscuro"] #buscador .parcelas-panel button,
+  :root[data-tilth-tema="oscuro"] #buscador .sug { color: var(--cal) !important; }
+  :root[data-tilth-tema="oscuro"] #buscador :is(.sug-tit, .sug .d, .parcelas-panel small) { color: var(--muted); }
+  :root[data-tilth-tema="oscuro"] #buscador :is(.capas-btn, .parcelas-toggle) { color: var(--bosque) !important; }
+  :root[data-tilth-tema="oscuro"] #buscador :is(.parcelas-toggle, .capas-btn:hover, .capas-btn[aria-expanded="true"],
+    .sug[aria-selected="true"], .capas button:hover, .parcelas-panel button:hover) { background: var(--indicador) !important; }
   @media (prefers-reduced-motion: reduce) { .ficha, .ficha-sensor, .desplegable { transform: none !important; animation: none; transition: opacity 200ms ease; } }
 </style>
 </head>
 <body>
 <div class="app">
+  <button type="button" class="tema-boton" id="temaMapa" data-tema-toggle aria-label="Modo oscuro" aria-pressed="false" title="Activar modo oscuro">
+    <img src="tema-luna.png" alt="" class="tema-icono tema-luna">
+    <img src="tema-sol.png" alt="" class="tema-icono tema-sol">
+  </button>
   <div class="buscador" id="buscador">
     <div class="caja">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input id="q" type="search" placeholder="Buscar finca, cultivo o sitio" aria-label="Buscar en el mapa" autocomplete="off"
              role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugerencias">
+      <button type="button" class="parcelas-toggle" id="parcelasBtn" aria-expanded="false" aria-controls="parcelasPanel">Mis parcelas</button>
       <button type="button" class="capas-btn" id="capasBtn" aria-label="Capas del mapa" aria-expanded="false" aria-controls="capas">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l8 4-8 4-8-4 8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16l8 4 8-4"/></svg>
       </button>
@@ -138,7 +212,19 @@
       <hr id="sepEditar" hidden>
       <button type="button" id="editar" aria-pressed="false" hidden>Colocar sensores</button>
     </div>
-    <div id="zonas" hidden></div>
+    <section class="desplegable parcelas-panel" id="parcelasPanel" aria-label="Mis parcelas" hidden>
+      <div class="zona-controles">
+        <label class="zona-modo">Colorear chinchetas
+          <select id="modoChinchetas"><option value="estado">Por estado de la parcela</option><option value="zona">Por zona</option></select>
+        </label>
+        <label data-editar-zona hidden>Zona <select id="zonaChinchetas"></select></label>
+        <label data-editar-zona hidden>Color <select id="colorChinchetas"></select></label>
+        <button type="button" id="verZona" data-editar-zona hidden>Ver esta zona en el mapa</button>
+      </div>
+      <button type="button" id="verTodas">Ver todas en el mapa</button>
+      <p id="parcelasVacio" role="status">Cargando parcelas…</p>
+      <ul id="parcelasListado"></ul>
+    </section>
   </div>
   <div class="cuerpo">
     <div id="mapa"></div>
@@ -175,7 +261,7 @@
   var TRANSPARENTE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
   var el = function (id) { return document.getElementById(id); };
-  var datos = [], zona = "", texto = "", editando = false, colocando = null, primeraVez = true, listo = false;
+  var datos = [], zona = null, texto = "", editando = false, colocando = null, primeraVez = true, listo = false;
   var marcadores = [], sensoresVisibles = null;
 
   var mapa = TilthBase.crear({ container: "mapa" });
@@ -198,13 +284,11 @@
   function visibles() {
     var palabras = norm(texto).split(/\s+/).filter(Boolean);
     return datos.filter(function (p) {
-      if (zona && p.zone !== zona) return false;
+      if (zona !== null && zonaDe(p) !== zona) return false;
       var pajar = norm([p.name, p.crop, p.zone].join(" "));
       return palabras.every(function (w) { return pajar.indexOf(w) >= 0; });
     });
   }
-
-  function chipsDeZonas() { /* los sitios se eligen desde las sugerencias del buscador */ }
 
   // ---- Buscador con sugerencias -------------------------------------------------------
   // Conforme se escribe salen fincas, sitios y cultivos que coinciden. Una finca abre su ficha; un sitio o
@@ -247,16 +331,16 @@
   }
   function elegirSug(s) {
     cerrarSugs();
-    if (s.tipo === "finca") { q.value = s.t; zona = ""; texto = ""; dibujar(false); abrirFicha(s.v); return; }
+    if (s.tipo === "finca") { q.value = s.t; zona = null; texto = ""; dibujar(false); abrirFicha(s.v); return; }
     cerrarFicha();
     if (s.tipo === "sitio") { q.value = s.t; zona = s.v; texto = ""; }
-    else { q.value = s.t; zona = ""; texto = s.v; }
+    else { q.value = s.t; zona = null; texto = s.v; }
     dibujar(true);
   }
   lista.addEventListener("mousedown", function (e) { e.preventDefault(); });   // no quitar el foco de la caja
   lista.addEventListener("click", function (e) { var li = e.target.closest(".sug"); if (li) elegirSug(sugs[+li.getAttribute("data-i")]); });
   lista.addEventListener("mousemove", function (e) { var li = e.target.closest(".sug"); if (li) marcar(+li.getAttribute("data-i")); });
-  q.addEventListener("focus", sugerir);
+  q.addEventListener("focus", function () { mostrarLista(false); sugerir(); });
   q.addEventListener("blur", function () { setTimeout(cerrarSugs, 120); });
   q.addEventListener("keydown", function (e) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -269,12 +353,192 @@
   });
   // Capas del mapa
   el("capasBtn").addEventListener("click", function () {
-    var abrir = el("capas").hidden; cerrarSugs();
+    var abrir = el("capas").hidden; cerrarSugs(); mostrarLista(false);
     el("capas").hidden = !abrir; this.setAttribute("aria-expanded", abrir ? "true" : "false");
   });
   document.addEventListener("click", function (e) {
-    if (!el("buscador").contains(e.target)) { el("capas").hidden = true; el("capasBtn").setAttribute("aria-expanded", "false"); }
+    if (el("buscador").contains(e.target)) return;
+    el("capas").hidden = true;
+    el("capasBtn").setAttribute("aria-expanded", "false");
+    mostrarLista(false);
   });
+
+  var pinesFinca = new Map(), cargaParcelas = "Cargando parcelas…";
+  var paletaZonas = {
+    azul: ["Azul", "#5da9f6"], violeta: ["Violeta", "#b698f8"], turquesa: ["Turquesa", "#49c9bf"],
+    naranja: ["Naranja", "#f4a35a"], rosa: ["Rosa", "#f18fbd"], lima: ["Lima", "#b9d86b"],
+    amarillo: ["Amarillo", "#f4d367"], gris: ["Gris", "#a9b5c5"]
+  };
+  var clavesZona = Object.keys(paletaZonas).filter(function (k) { return k !== "gris"; });
+  var coloresZona = new Map(), coloresAutomaticos = new Map(), modoChinchetas = "estado", claveMapa = "tilth_chinchetas";
+  var modoControl = el("modoChinchetas"), zonaControl = el("zonaChinchetas"), colorControl = el("colorChinchetas");
+  try {
+    var ajustes = JSON.parse(localStorage.getItem(claveMapa));
+    if (ajustes) {
+      modoChinchetas = ajustes.modo === "zona" ? "zona" : "estado";
+      if (Array.isArray(ajustes.colores)) ajustes.colores.forEach(function (par) {
+        if (Array.isArray(par) && typeof par[0] === "string" && Object.prototype.hasOwnProperty.call(paletaZonas, par[1])) coloresZona.set(par[0], par[1]);
+      });
+    }
+  } catch (e) { /* El mapa también funciona sin almacenamiento local. */ }
+
+  function zonaDe(p) { return p.zone || ""; }
+  function nombreZona(z) { return z || "Sin zona"; }
+  function prepararColoresZonas() {
+    var zonas = Array.from(zonaControl.options, function (o) { return o.value; });
+    var ocupados = new Set(zonas.map(function (z) { return coloresZona.get(z); }).filter(Boolean));
+    coloresAutomaticos.clear();
+    zonas.filter(Boolean).forEach(function (z) {
+      if (coloresZona.has(z)) return;
+      var indice = Array.from(z).reduce(function (n, c) { return (n * 31 + c.codePointAt(0)) % clavesZona.length; }, 0);
+      var clave = clavesZona[indice];
+      for (var i = 0; i < clavesZona.length; i++) {
+        var candidata = clavesZona[(indice + i) % clavesZona.length];
+        if (!ocupados.has(candidata)) { clave = candidata; break; }
+      }
+      coloresAutomaticos.set(z, clave);
+      ocupados.add(clave);
+    });
+  }
+  function colorZona(z) {
+    var clave = coloresZona.get(z) || coloresAutomaticos.get(z) || "gris";
+    return paletaZonas[clave][1];
+  }
+  function colorEstado(p) { return COLORES[p.state] || COLORES.sin_datos; }
+  function colorPin(p) { return modoChinchetas === "zona" ? colorZona(zonaDe(p)) : colorEstado(p); }
+  function guardarChinchetas() {
+    try { localStorage.setItem(claveMapa, JSON.stringify({ modo: modoChinchetas, colores: Array.from(coloresZona) })); }
+    catch (e) { /* La selección sigue activa hasta salir del mapa. */ }
+  }
+  function opcionesZona() {
+    var anterior = zonaControl.value;
+    var zonas = Array.from(new Set(datos.map(zonaDe))).sort(function (a, b) { return nombreZona(a).localeCompare(nombreZona(b), "es"); });
+    zonaControl.replaceChildren();
+    zonas.forEach(function (z) { zonaControl.add(new Option(nombreZona(z), z)); });
+    if (zonas.includes(anterior)) zonaControl.value = anterior;
+    prepararColoresZonas(); actualizarControlesZona();
+  }
+  function actualizarControlesZona() {
+    modoControl.value = modoChinchetas;
+    el("parcelasPanel").querySelectorAll("[data-editar-zona]").forEach(function (nodo) {
+      nodo.hidden = modoChinchetas !== "zona" || zonaControl.options.length === 0;
+    });
+    colorControl.value = coloresZona.get(zonaControl.value) || "";
+    el("verZona").disabled = !datos.some(function (p) { return zonaDe(p) === zonaControl.value && anillo(p); });
+  }
+  function actualizarChinchetas() {
+    guardarChinchetas(); actualizarControlesZona(); rellenarParcelas();
+    if (listo) colocarPines(visibles());
+    pie(visibles());
+  }
+  colorControl.add(new Option("Automático", ""));
+  Object.keys(paletaZonas).forEach(function (k) { colorControl.add(new Option(paletaZonas[k][0], k)); });
+  actualizarControlesZona();
+  modoControl.addEventListener("change", function () { modoChinchetas = this.value; actualizarChinchetas(); });
+  zonaControl.addEventListener("change", actualizarControlesZona);
+  colorControl.addEventListener("change", function () {
+    if (this.value) coloresZona.set(zonaControl.value, this.value);
+    else coloresZona.delete(zonaControl.value);
+    prepararColoresZonas(); actualizarChinchetas();
+  });
+  el("verZona").addEventListener("click", function () {
+    zona = zonaControl.value; texto = ""; q.value = nombreZona(zona);
+    el("parcelasBtn").focus(); mostrarLista(false); cerrarFicha(); dibujar(true);
+  });
+  function mostrarLista(abierta) {
+    el("parcelasPanel").hidden = !abierta;
+    el("parcelasBtn").setAttribute("aria-expanded", String(abierta));
+  }
+  el("parcelasBtn").addEventListener("click", function () {
+    cerrarSugs();
+    el("capas").hidden = true;
+    el("capasBtn").setAttribute("aria-expanded", "false");
+    mostrarLista(el("parcelasPanel").hidden);
+  });
+  el("buscador").addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || el("parcelasPanel").hidden) return;
+    e.stopPropagation();
+    mostrarLista(false);
+    el("parcelasBtn").focus();
+  });
+  function quitarFiltros() { zona = null; texto = ""; q.value = ""; }
+  el("verTodas").addEventListener("click", function () {
+    quitarFiltros(); mostrarLista(false); el("parcelasBtn").focus(); cerrarFicha(); dibujar(true);
+  });
+  function seleccionarParcela(p, desdeLista) {
+    if (desdeLista) {
+      quitarFiltros(); el("parcelasBtn").focus(); mostrarLista(false); dibujar(false);
+    }
+    abrirFicha(p, true);
+  }
+  function rellenarParcelas() {
+    var ul = el("parcelasListado"), foco = document.activeElement;
+    var activa = ul.contains(foco) ? foco.dataset.parcela : null;
+    var focoNuevo = null;
+    ul.textContent = "";
+    el("parcelasVacio").textContent = cargaParcelas;
+    el("parcelasVacio").hidden = Boolean(datos.length);
+    el("verTodas").disabled = !datos.some(anillo);
+    var grupo;
+    datos.slice().sort(function (a, b) {
+      return (modoChinchetas === "zona" ? nombreZona(zonaDe(a)).localeCompare(nombreZona(zonaDe(b)), "es") : 0)
+        || a.name.localeCompare(b.name, "es");
+    }).forEach(function (p) {
+      var z = zonaDe(p);
+      if (modoChinchetas === "zona" && z !== grupo) {
+        grupo = z;
+        var titulo = document.createElement("li"), muestra = document.createElement("i");
+        titulo.className = "zona-titulo";
+        muestra.style.backgroundColor = colorZona(z); muestra.setAttribute("aria-hidden", "true");
+        titulo.append(muestra, nombreZona(z)); ul.appendChild(titulo);
+      }
+      var li = document.createElement("li"), boton = document.createElement("button"), punto = document.createElement("i");
+      var info = document.createElement("span"), detalle = document.createElement("small");
+      boton.type = "button"; boton.dataset.parcela = p.id;
+      if (boton.dataset.parcela === activa) focoNuevo = boton;
+      punto.style.backgroundColor = colorPin(p);
+      punto.setAttribute("aria-hidden", "true");
+      info.textContent = p.name;
+      detalle.textContent = (TEXTOS[p.state] || TEXTOS.sin_datos) + (anillo(p) ? "" : " · Sin ubicación en el mapa");
+      info.appendChild(detalle);
+      boton.append(punto, info); li.appendChild(boton); ul.appendChild(li);
+      boton.addEventListener("click", function () { seleccionarParcela(p, true); });
+    });
+    if (activa !== null) (focoNuevo || el("parcelasBtn")).focus();
+  }
+  function colocarPines(parcelas) {
+    var activos = new Set();
+    if (!editando) parcelas.forEach(function (p) {
+      var r = anillo(p);
+      if (!r) return;
+      var pin = pinesFinca.get(p.id);
+      if (!pin) {
+        var nodo = document.createElement("div"), boton = document.createElement("button"), etiqueta = document.createElement("span");
+        nodo.className = "finca-marca"; boton.type = "button"; etiqueta.className = "finca-nombre";
+        etiqueta.setAttribute("aria-hidden", "true");
+        boton.innerHTML = '<svg viewBox="0 0 30 38" aria-hidden="true"><path d="M15 36S2 21 2 14a13 13 0 0 1 26 0c0 7-13 22-13 22Z" fill="var(--color-pin)" stroke="#fffdf8" stroke-width="2.5"/><circle cx="15" cy="14" r="5" fill="var(--estado)" stroke="#182233" stroke-width="1.5"/></svg>';
+        nodo.append(boton, etiqueta);
+        pin = { marca: new maplibregl.Marker({ element: nodo, anchor: "bottom" }), boton: boton, etiqueta: etiqueta };
+        boton.addEventListener("click", function (event) { event.stopPropagation(); seleccionarParcela(pin.parcela, false); });
+        pinesFinca.set(p.id, pin);
+      }
+      var centro = p.lat != null && p.lon != null ? [p.lon, p.lat] : tamano(r).b.getCenter();
+      var estado = TEXTOS[p.state] || TEXTOS.sin_datos;
+      var etiquetaPin = [p.name, estado];
+      if (modoChinchetas === "zona") etiquetaPin.push(nombreZona(zonaDe(p)));
+      pin.parcela = p; pin.etiqueta.textContent = etiquetaPin.join(" · ");
+      pin.boton.style.setProperty("--color-pin", colorPin(p));
+      pin.boton.style.setProperty("--estado", colorEstado(p));
+      pin.boton.setAttribute("aria-label", etiquetaPin.join(" · "));
+      pin.marca.setLngLat(centro);
+      if (!pin.marca.getElement().isConnected) pin.marca.addTo(mapa);
+      activos.add(p.id);
+    });
+    pinesFinca.forEach(function (pin, id) {
+      if (!activos.has(id)) { pin.marca.remove(); pinesFinca.delete(id); }
+    });
+  }
+  rellenarParcelas();
 
   // ---- Dibujo ---------------------------------------------------------------------
   // Contorno de la parcela como anillo [lon, lat]; sin contorno, un círculo de 90 m alrededor de su punto
@@ -305,9 +569,10 @@
     if (!listo) return;
     mapa.getSource("parcelas").setData({ type: "FeatureCollection", features: trozos });
     ponerSensores(lista);
+    colocarPines(lista);
     pintarHumedad();
     if ((ajustar || primeraVez) && limites) {
-      mapa.fitBounds(limites, { padding: 60, maxZoom: 16, duration: primeraVez ? 0 : 900, essential: true });
+      mapa.fitBounds(limites, { padding: 60, maxZoom: 16, bearing: 0, pitch: 0, duration: primeraVez || REDUCIDO ? 0 : 900 });
       primeraVez = false;
     }
   }
@@ -341,6 +606,7 @@
     var cuenta = {};
     lista.forEach(function (p) { cuenta[p.state] = (cuenta[p.state] || 0) + 1; });
     var h = "<span>" + lista.length + (lista.length === 1 ? " parcela" : " parcelas") + "</span>";
+    if (modoChinchetas === "zona") h += "<span>Chinchetas por zona</span>";
     ["alerta", "sin_senal", "vigilar", "ok", "sin_datos"].forEach(function (k) {
       if (cuenta[k]) h += '<span><i style="background:' + COLORES[k] + '"></i>' + TEXTOS[k] + " " + cuenta[k] + "</span>";
     });
@@ -538,16 +804,23 @@
   ["mousedown", "touchstart", "wheel"].forEach(function (ev) { mapa.on(ev, function () { orbita.tocado = true; pararOrbita(); }); });
 
   var ficha = el("ficha"), temporizadorFicha = 0, pidFicha = 0, urlFoto = null;
-  function abrirFicha(p) {
+  var focoFicha = null;
+  function mostrarFicha(abierta) {
+    ficha.classList.toggle("abierta", abierta);
+    ficha.setAttribute("aria-hidden", String(!abierta));
+
+  }
+  function abrirFicha(p, enfocar) {
     tip.remove();
     if (elegida === p.id && ficha.classList.contains("abierta")) return;
     if (bloque.id != null && bloque.id !== p.id) { bloque.h = 0; bloque.v = 0; }
     pararOrbita(); orbita.tocado = false;
+    focoFicha = enfocar ? document.activeElement : null;
     elegida = p.id; levantar();
     // La cámara se centra en la parcela (dejando sitio a la ficha), se inclina y da media vuelta
     // alrededor de ella mientras crece el bloque
     var r = anillo(p);
-    if (r) {
+    if (r && listo) {
       var t = tamano(r);
       // Arriba se deja libre la barra de filtros, que flota sobre el mapa
       var barra = document.querySelector(".caja"), arriba = (barra ? barra.getBoundingClientRect().bottom : 0) + 30;
@@ -563,17 +836,25 @@
       crecer(p.id, Math.max(12, Math.min(60, t.m * 0.12)));
     }
     rellenarFicha(p);
-    ficha.classList.remove("abierta");
+    mostrarFicha(false);
     clearTimeout(temporizadorFicha);
-    temporizadorFicha = setTimeout(function () { ficha.classList.add("abierta"); ficha.setAttribute("aria-hidden", "false"); }, REDUCIDO ? 0 : 950);
+    temporizadorFicha = setTimeout(function () {
+      mostrarFicha(true);
+      if (enfocar) el("fichaX").focus();
+    }, REDUCIDO || !r || !listo ? 0 : 950);
   }
   function cerrarFicha() {
     clearTimeout(temporizadorFicha);
     if (elegida == null) return;
     pararOrbita();
-    ficha.classList.remove("abierta"); ficha.setAttribute("aria-hidden", "true");
+    if (ficha.contains(document.activeElement)) {
+      (focoFicha && focoFicha.isConnected ? focoFicha : el("parcelasBtn")).focus();
+    }
+    focoFicha = null;
+    mostrarFicha(false);
     elegida = null; levantar();
     // El bloque baja y la cámara deshace el giro y vuelve a mirar desde arriba
+    if (!listo) return;
     crecer(null, 0);
     mapa.easeTo({ pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: REDUCIDO ? 0 : 1100, essential: true });
     mapa.once("moveend", function () { if (elegida == null) mapa.setMaxPitch(0); });
@@ -604,9 +885,10 @@
     var lista = el("fichaL");
     if (!n) { lista.innerHTML = '<p class="ficha-vacio">Esta parcela todavía no tiene sensores.</p>'; return; }
     lista.innerHTML = p.sensors.map(function (s) {
-      var e = EST[s.stale ? "sin_senal" : (s.state || "sin_datos")] || EST.sin_datos;
+      var estado = s.stale ? "sin_senal" : (s.state || "sin_datos");
+      var e = EST[estado] || EST.sin_datos;
       var lux = s.unit === "lux";
-      return '<div class="ficha-sensor" data-s="' + esc(s.id) + '"><span class="nm">' + esc(NOMBRES[s.type] || s.type) + '</span>' +
+      return '<div class="ficha-sensor" data-s="' + esc(s.id) + '" data-estado="' + esc(estado) + '"><span class="nm">' + esc(NOMBRES[s.type] || s.type) + '</span>' +
         '<span class="sb">Sensor ' + esc(s.id) + " · " + esc(p.name) + '</span>' +
         '<span class="rw"><b' + (e === EST.ok ? "" : ' style="color:' + e[0] + '"') + '>' + (s.value == null ? "—" : num(lux ? s.value / 1000 : s.value, 1)) +
         '<small>' + esc(lux ? "klx" : s.unit) + '</small></b>' +
@@ -742,7 +1024,7 @@
   });
   var tq;
   el("q").addEventListener("input", function () {
-    texto = this.value; zona = ""; clearTimeout(tq); sugerir();
+    texto = this.value; zona = null; clearTimeout(tq); sugerir();
     tq = setTimeout(function () { dibujar(true); }, 150);
   });
 
@@ -754,12 +1036,16 @@
       return r.json();
     }).then(function (d) {
       datos = d.parcels;
+      cargaParcelas = "No tienes parcelas disponibles.";
+      opcionesZona(); rellenarParcelas();
       el("editar").hidden = !datos.some(function (p) { return p.can_edit_sensors; });
       el("sepEditar").hidden = el("editar").hidden;
       if (el("editar").hidden && editando) el("editar").click();
-      chipsDeZonas(); dibujar(!!ajustar);
+      dibujar(!!ajustar);
       if (!datos.length) avisa("Todavía no hay parcelas.");
-    }).catch(function (e) { avisa(e.message); });
+    }).catch(function (e) {
+      cargaParcelas = e.message; rellenarParcelas(); avisa(e.message);
+    });
   }
   cargar(true);
   setInterval(function () { if (!editando) cargar(false); }, 60000);

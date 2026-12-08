@@ -17,8 +17,11 @@ def pagina() -> rx.Component:
                      style={"height": "24rem"}),
         rx.el.section(
             rx.el.h2("Avisos por correo", class_name="h2"),
-            rx.el.div(rx.el.iframe(src=ruta("/correo-avisos.html"), title="Avisos por correo", loading="lazy"), class_name="marco",
-                      style={"height": "min(15rem, 80vh)"}),
+            rx.el.div(
+                rx.el.iframe(src=ruta("/correo-avisos.html"), title="Avisos por correo", loading="lazy",
+                             style={"height": "15rem"}, custom_attrs={"data-panel-adaptable": ""}),
+                class_name="marco",
+            ),
             class_name="seccion",
         ),
     )

@@ -50,7 +50,7 @@
   var CSSV = getComputedStyle(document.documentElement);
   function cv(n, d) { var v = CSSV.getPropertyValue(n).trim(); return v || d; }
   function alfa(hex, aa) { return /^#[0-9a-f]{6}$/i.test(hex) ? hex + aa : hex; }
-  var LZ = { texto: cv("--cal", "#f4f3e8"), tenue: cv("--muted", "#a3a297"), linea: cv("--linea", "#33342b"), rojo: cv("--rojo", "#d2603a") };
+
   var COLORES = { humedad_suelo: "#2f87ad", temperatura: "#d2603a", luminosidad: "#b9850f", humedad_ambiente: "#4f9a35" };
   var EXTRA = ["#8a6fc0", "#c0578a", "#3f9c8c", "#8f8a3a"];
   var RANGOS = { "24h": [24 * H, 0], "7d": [7 * D, 0], "30d": [30 * D, 0], "prev": [24 * H, 3 * D] };
@@ -208,7 +208,14 @@
     return f._esp;
   }
 
+  if (window.MutationObserver) {
+    new MutationObserver(dibujar).observe(document.documentElement, {
+      attributes: true, attributeFilter: ["data-tilth-tema"]
+    });
+  }
   function dibujar() {
+    var LZ = { texto: cv("--cal", "#f4f3e8"), tenue: cv("--muted", "#a3a297"),
+      linea: cv("--linea", "#33342b"), rojo: cv("--rojo", "#d2603a") };
     if (!vista) return;
     ctx.clearRect(0, 0, W, Hh);
     var n = franjas.length; if (!n) return;
@@ -233,7 +240,7 @@
       ctx.font = "500 13px " + FUENTE; ctx.fillStyle = LZ.texto;
       ctx.fillText(f.nombre, x0, top + 20);
       var xv = x0 + ctx.measureText(f.nombre).width + 10;
-      ctx.font = "600 15px " + FUENTE; ctx.fillStyle = f.color;
+      ctx.font = "600 15px " + FUENTE; ctx.fillStyle = LZ.texto;
       var txt = p ? num(vis(f.unidad, p.v), 1) + " " + uni(f.unidad) : tCursor != null ? "—" : "Sin datos";
       ctx.fillText(txt, xv, top + 20);
       if (f.tiempo && f.lluvia) {

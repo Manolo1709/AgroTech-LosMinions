@@ -347,16 +347,43 @@ def _nombre_form(rotulo, boton, accion, valor="", clave=""):
                    key=clave, class_name="g-tarjeta")
 
 
+def _rol(rol):
+    return rx.match(rol, *[(clave, etiqueta) for clave, etiqueta in _ROLES.items()], "")
+
+
+def _fila_navegable(nombre, icono, accion, rol=None):
+    return rx.el.li(rx.el.button(
+        ui.icono(icono, "admin-icono"), rx.el.span(nombre, class_name="g-nombre"),
+        rx.cond(rol != "", rx.el.span(_rol(rol), class_name="g-chip"), rx.fragment()) if rol is not None else rx.fragment(),
+        ui.icono("chevron"), on_click=accion, type="button", class_name="g-fila admin-fila",
+    ))
+
+
 def _fila_explotacion(h: Explotacion):
-    return rx.el.li(rx.el.button(rx.el.span(h["name"], class_name="g-nombre"),
-                                 rx.el.span(h["role"], class_name="g-chip"),
-                                 on_click=Organizacion.abrir_explotacion(h["id"]), type="button", class_name="g-fila"))
+    return _fila_navegable(h["name"], "organizacion", Organizacion.abrir_explotacion(h["id"]), h["role"])
 
 
 def _fila_grupo(g: Grupo):
-    return rx.el.li(rx.el.button(rx.el.span(g["name"], class_name="g-nombre"),
-                                 rx.el.span(g["role"], class_name="g-chip"),
-                                 on_click=Organizacion.abrir_grupo(g["id"]), type="button", class_name="g-fila"))
+    return _fila_navegable(g["name"], "capas", Organizacion.abrir_grupo(g["id"]), g["role"])
+
+
+def _listado(items, fila, vacio: str):
+    return rx.cond(
+        items.length() > 0,
+        rx.el.ul(rx.foreach(items, fila), class_name="g-lista admin-lista"),
+        rx.el.p(vacio, class_name="admin-vacio"),
+    )
+
+
+def _form_desplegable(titulo: str, *hijos):
+    return rx.el.details(rx.el.summary(titulo, class_name="admin-resumen"), *hijos, class_name="admin-desplegable")
+
+
+def _seccion(titulo, detalle: str, *hijos):
+    return rx.el.section(
+        rx.el.div(rx.el.h2(titulo, class_name="h2"), rx.el.p(detalle, class_name="tenue"), class_name="admin-encabezado"),
+        *hijos, class_name="admin-panel",
+    )
 
 
 def _enlace_parcela(p: Parcela):
@@ -364,10 +391,10 @@ def _enlace_parcela(p: Parcela):
 
 
 def _fila_parcela(p: Parcela):
-    return rx.el.li(_enlace_parcela(p), rx.el.span(p["role"], class_name="g-chip"),
+    return rx.el.li(_enlace_parcela(p), rx.cond(p["role"] != "", rx.el.span(_rol(p["role"]), class_name="g-chip"), rx.fragment()),
                     rx.cond(p["role"] == "admin", _boton("Accesos", Organizacion.abrir_accesos("parcel", p["id"])),
                             rx.fragment()),
-                    class_name="g-rango")
+                    class_name="g-rango admin-parcela")
 
 
 def _seleccion_parcela():
@@ -382,53 +409,63 @@ def _seleccion_parcela():
 
 def _grupo():
     g = Organizacion.grupo
-    return rx.el.section(
-        _boton("Volver a la explotación", Organizacion.abrir_grupo(0)),
-        rx.el.h3(g["name"], class_name="h2"),
-        rx.cond(g["role"] == "admin", rx.fragment(
-            _nombre_form("Nombre del grupo", "Guardar", Organizacion.guardar_grupo(True),
-                         g["name"], g["id"].to_string() + g["name"]),
-            _boton("Accesos del grupo", Organizacion.abrir_accesos("group", g["id"])),
-        ), rx.fragment()),
-        rx.el.ul(rx.foreach(Organizacion.parcelas_grupo, lambda p: rx.el.li(
+    def miembro(p):
+        return rx.el.li(
             _enlace_parcela(p),
             rx.cond(g["can_manage_members"], _boton("Sacar del grupo", Organizacion.quitar_del_grupo(p["id"])),
                     rx.fragment()),
-            class_name="g-rango",
-        )), class_name="g-lista"),
-        rx.cond(g["can_manage_members"], rx.fragment(
-            rx.cond(Organizacion.parcelas_para_grupo.length() > 0,
+            class_name="g-rango admin-parcela",
+        )
+
+    return rx.fragment(
+        _boton("Volver a la explotación", Organizacion.abrir_grupo(0)),
+        _seccion(g["name"], "Parcelas que forman este grupo.",
+            _listado(Organizacion.parcelas_grupo, miembro, "Este grupo todavía no tiene parcelas."),
+            rx.cond(g["can_manage_members"] & (Organizacion.parcelas_para_grupo.length() > 0),
+                _form_desplegable("Añadir parcela al grupo",
                     rx.form(_seleccion_parcela(), _boton("Añadir al grupo", submit=True),
-                            on_submit=Organizacion.anadir_al_grupo, class_name="g-tarjeta"), rx.fragment()),
-            _confirmar("Borrar grupo", "¿Borrar este grupo?", "Sus accesos se retirarán.",
-                       Organizacion.borrar_grupo),
-        ), rx.fragment()),
-        class_name="seccion",
+                            on_submit=Organizacion.anadir_al_grupo, class_name="g-tarjeta")), rx.fragment()),
+            rx.cond(g["role"] == "admin", rx.el.div(
+                _boton("Gestionar accesos del grupo", Organizacion.abrir_accesos("group", g["id"])),
+                _form_desplegable("Editar grupo",
+                    _nombre_form("Nombre del grupo", "Guardar nombre", Organizacion.guardar_grupo(True),
+                                 g["name"], g["id"].to_string() + g["name"]),
+                    rx.cond(g["can_manage_members"],
+                            _confirmar("Borrar grupo", "¿Borrar este grupo?", "Sus accesos se retirarán.",
+                                       Organizacion.borrar_grupo), rx.fragment())),
+                class_name="admin-acciones",
+            ), rx.fragment())),
     )
 
 
 def _explotacion():
     h = Organizacion.explotacion
-    return rx.fragment(
+    return rx.el.div(
         _boton("Todas las explotaciones", Organizacion.abrir_explotacion(0)),
-        rx.el.h2(h["name"], class_name="h2"),
         rx.cond(Organizacion.grupo_id > 0, _grupo(), rx.fragment(
-            rx.cond(h["role"] == "admin", rx.fragment(
-                _nombre_form("Nombre de la explotación", "Guardar", Organizacion.guardar_explotacion(True),
-                             h["name"], h["id"].to_string() + h["name"]),
-                _boton("Accesos de la explotación", Organizacion.abrir_accesos("holding", h["id"])),
-            ), rx.fragment()),
-            rx.el.section(rx.el.h3("Grupos", class_name="h2"),
-                          rx.el.ul(rx.foreach(Organizacion.grupos_explotacion, _fila_grupo), class_name="g-lista"),
-                          rx.cond(h["role"] == "admin",
-                                  _nombre_form("Nombre del grupo", "Crear grupo", Organizacion.guardar_grupo(False)),
-                                  rx.fragment()), class_name="seccion"),
-            rx.el.section(rx.el.h3("Parcelas", class_name="h2"),
-                          rx.el.ul(rx.foreach(Organizacion.parcelas_explotacion, _fila_parcela), class_name="g-lista"),
-                          rx.cond(h["role"] == "admin",
-                                  rx.link("Gestionar parcelas y sensores", href="/gestion", class_name="enlace"),
-                                  rx.fragment()), class_name="seccion"),
+            _seccion(h["name"], "Los accesos de este espacio pueden aplicarse a las parcelas que contiene.",
+                rx.cond(h["role"] == "admin", rx.el.div(
+                    _boton("Gestionar accesos", Organizacion.abrir_accesos("holding", h["id"])),
+                    _form_desplegable("Editar nombre",
+                        _nombre_form("Nombre de la explotación", "Guardar nombre", Organizacion.guardar_explotacion(True),
+                                     h["name"], h["id"].to_string() + h["name"])),
+                    class_name="admin-acciones",
+                ), rx.fragment())),
+            rx.el.div(
+                _seccion("Grupos", "Reúne parcelas para compartir su acceso con el equipo.",
+                    _listado(Organizacion.grupos_explotacion, _fila_grupo, "Todavía no hay grupos."),
+                    rx.cond(h["role"] == "admin",
+                            _form_desplegable("Crear grupo",
+                                _nombre_form("Nombre del grupo", "Crear grupo", Organizacion.guardar_grupo(False))),
+                            rx.fragment())),
+                _seccion("Parcelas", "Consulta las parcelas de esta explotación y sus permisos.",
+                    _listado(Organizacion.parcelas_explotacion, _fila_parcela, "Todavía no hay parcelas visibles."),
+                    rx.cond(h["role"] == "admin",
+                            rx.link("Editar parcelas y sensores", href="/gestion", class_name="enlace"), rx.fragment())),
+                class_name="admin-columnas",
+            ),
         )),
+        class_name="admin-nivel",
     )
 
 
@@ -443,29 +480,32 @@ def _fila_acceso(a: Acceso):
             on_submit=Organizacion.cambiar_rol, reset_on_submit=False,
             key=a["id"].to_string() + a["role"], class_name="g-tarjeta",
         ),
+        key=a["id"].to_string(),
     )
 
 
 def _accesos():
     return rx.fragment(
         _boton("Volver", Organizacion.cerrar_accesos),
-        rx.el.h2("Accesos de ", Organizacion.nombre_ambito, class_name="h2"),
-        rx.el.p("Los roles de distintos ámbitos se acumulan.", class_name="tenue"),
-        rx.el.ul(rx.foreach(Organizacion.accesos, _fila_acceso), class_name="g-lista"),
+        _seccion("Accesos de " + Organizacion.nombre_ambito,
+                 "Una persona puede recibir acceso por pertenecer a la explotación, a un grupo o a una parcela.",
+                 _listado(Organizacion.accesos, _fila_acceso, "Todavía no hay accesos directos ni invitaciones.")),
         rx.el.div(
-            rx.form(
-                _campo_g("email", "Correo de Google", requerido=True, tipo="email"),
-                _select_g("rol", "Rol", _ROLES, "lector"),
-                _boton("Invitar por correo", submit=True),
-                on_submit=Organizacion.invitar, reset_on_submit=False, class_name="g-tarjeta",
-            ),
-            rx.form(
-                _campo_g("usuario", "Nombre de usuario", requerido=True),
-                _select_g("rol", "Rol", _ROLES, "lector"),
-                _boton("Conceder acceso", submit=True),
-                on_submit=Organizacion.conceder_por_usuario, reset_on_submit=False, class_name="g-tarjeta",
-            ),
-            class_name="g-columnas",
+            _seccion("Invitar por correo", "Para alguien que abrirá Tilth con su cuenta de Google.",
+                rx.form(
+                    _campo_g("email", "Correo de Google", requerido=True, tipo="email"),
+                    _select_g("rol", "Permiso", _ROLES, "lector"),
+                    _boton("Enviar invitación", submit=True),
+                    on_submit=Organizacion.invitar, reset_on_submit=False, class_name="g-tarjeta",
+                )),
+            _seccion("Añadir a un usuario", "Para alguien que ya tiene una cuenta en Tilth.",
+                rx.form(
+                    _campo_g("usuario", "Nombre de usuario", requerido=True),
+                    _select_g("rol", "Permiso", _ROLES, "lector"),
+                    _boton("Conceder acceso", submit=True),
+                    on_submit=Organizacion.conceder_por_usuario, reset_on_submit=False, class_name="g-tarjeta",
+                )),
+            class_name="admin-columnas",
         ),
     )
 
@@ -483,66 +523,81 @@ def _destinos(rotulo: str, valor="0"):
 
 def _carpetas():
     f = Organizacion.carpeta
-    return rx.fragment(
-        rx.cond(f["id"] > 0, _boton("Subir un nivel", Organizacion.abrir_carpeta(f["parent_id"])), rx.fragment()),
-        rx.el.h2(f["path"], class_name="h2"),
-        rx.el.ul(rx.foreach(Organizacion.subcarpetas, lambda item: rx.el.li(
-            rx.el.button(item["name"], on_click=Organizacion.abrir_carpeta(item["id"]), type="button", class_name="g-fila"),
-        )), class_name="g-lista"),
-        _nombre_form("Nombre de la carpeta", "Crear carpeta", Organizacion.guardar_carpeta(False)),
-        rx.cond(f["id"] > 0, rx.el.details(
-            rx.el.summary("Editar carpeta", class_name="g-avanzado"),
-            rx.form(
-                _campo_g("nombre", "Nombre", f["name"], requerido=True),
-                _destinos("Carpeta superior", f["parent_id"].to_string()),
-                _boton("Guardar carpeta", submit=True),
-                on_submit=Organizacion.guardar_carpeta(True), reset_on_submit=False,
-                key=f["path"], class_name="g-tarjeta",
-            ),
-            _confirmar("Borrar carpeta", "¿Borrar esta carpeta?",
-                       "Las subcarpetas subirán un nivel y sus parcelas directas volverán a la raíz.",
-                       Organizacion.borrar_carpeta),
-        ), rx.fragment()),
-        rx.el.section(
-            rx.el.h3(rx.cond(f["id"] > 0, "Parcelas en la carpeta", "Parcelas sin carpeta"), class_name="h2"),
-            rx.el.ul(rx.foreach(Organizacion.parcelas_carpeta, lambda p: rx.el.li(
+
+    def parcela(p):
+        return rx.el.li(
+            _enlace_parcela(p),
+            rx.cond((f["id"] > 0) | (Organizacion.otros_destinos.length() > 0), _form_desplegable("Mover a otra carpeta",
                 rx.form(
                     rx.el.input(name="id", type="hidden", value=p["id"].to_string()),
-                    _enlace_parcela(p), _destinos("Mover a"),
+                    _destinos("Destino"),
                     _boton("Mover parcela", submit=True),
-                    on_submit=Organizacion.mover_parcela,
-                    class_name="g-tarjeta",
-                ),
-            )), class_name="g-lista"),
-            class_name="seccion",
+                    on_submit=Organizacion.mover_parcela, class_name="g-tarjeta",
+                )), rx.fragment()),
+            key=p["id"].to_string(), class_name="admin-parcela",
+        )
+
+    def subcarpeta(item):
+        return _fila_navegable(item["name"], "carpeta", Organizacion.abrir_carpeta(item["id"]))
+
+    return rx.fragment(
+        rx.cond(f["id"] > 0, _boton("Subir un nivel", Organizacion.abrir_carpeta(f["parent_id"])), rx.fragment()),
+        rx.el.div(
+            _seccion(f["path"], "Estas carpetas solo las ves tú. Mover una parcela aquí mantiene sus permisos.",
+                _listado(Organizacion.subcarpetas, subcarpeta, "No hay carpetas en este nivel."),
+                _form_desplegable("Crear carpeta",
+                    _nombre_form("Nombre de la carpeta", "Crear carpeta", Organizacion.guardar_carpeta(False))),
+                rx.cond(f["id"] > 0, _form_desplegable("Editar carpeta",
+                    rx.form(
+                        _campo_g("nombre", "Nombre", f["name"], requerido=True),
+                        _destinos("Carpeta superior", f["parent_id"].to_string()),
+                        _boton("Guardar carpeta", submit=True),
+                        on_submit=Organizacion.guardar_carpeta(True), reset_on_submit=False,
+                        key=f["path"], class_name="g-tarjeta",
+                    ),
+                    _confirmar("Borrar carpeta", "¿Borrar esta carpeta?",
+                               "Las subcarpetas subirán un nivel y sus parcelas directas volverán a la raíz.",
+                               Organizacion.borrar_carpeta),
+                ), rx.fragment())),
+            _seccion(rx.cond(f["id"] > 0, "Parcelas de esta carpeta", "Parcelas sin carpeta"),
+                "Puedes abrir la ficha de cada parcela o moverla a otra carpeta.",
+                _listado(Organizacion.parcelas_carpeta, parcela, "No hay parcelas aquí.")),
+            class_name="admin-columnas",
         ),
     )
 
 
 def pagina():
-    return ui.pagina("organizacion", rx.cond(Organizacion.cuenta_personal, rx.fragment(
+    def apartado(clave: str, titulo: str, detalle: str, icono: str):
+        return rx.el.button(
+            ui.icono(icono, "admin-icono"),
+            rx.el.span(rx.el.strong(titulo), rx.el.small(detalle), class_name="admin-opcion-texto"),
+            on_click=Organizacion.abrir_pestana(clave), type="button", class_name="admin-opcion",
+            aria_current=rx.cond(Organizacion.pestana == clave, "page", None),
+        )
+
+    return ui.pagina("organizacion", rx.cond(Organizacion.cuenta_personal, rx.el.div(
         rx.moment(interval=30000, on_change=Organizacion.refrescar_org, display="none"),
-        ui.cabecera_pagina("Organización", "Explotaciones, grupos y carpetas",
-                           rx.el.nav(
-                               rx.el.button("Explotaciones", type="button", class_name="segmento",
-                                            on_click=Organizacion.abrir_pestana("compartida"),
-                                            aria_current=rx.cond(Organizacion.pestana == "compartida", "page", None)),
-                               rx.el.button("Mis carpetas", type="button", class_name="segmento",
-                                            on_click=Organizacion.abrir_pestana("personal"),
-                                            aria_current=rx.cond(Organizacion.pestana == "personal", "page", None)),
-                               class_name="segmentos", aria_label="Organización",
-                           )),
+        ui.cabecera_pagina("Organización"),
+        rx.el.p("Agrupa parcelas y decide con quién compartirlas, o clasifícalas en tus propias carpetas.", class_name="admin-intro"),
+        rx.el.nav(
+            apartado("compartida", "Explotaciones y equipos", "Parcelas, grupos y acceso compartido", "organizacion"),
+            apartado("personal", "Mis carpetas", "Tu forma de ordenar las parcelas", "carpeta"),
+            class_name="admin-opciones org-opciones", aria_label="Organización",
+        ),
         rx.cond(Organizacion.mensaje != "",
                 rx.el.p(Organizacion.mensaje, role="status",
                         class_name=rx.cond(Organizacion.error, "aviso-gestion e-alerta", "aviso-gestion e-ok")),
                 rx.fragment()),
         rx.cond(Organizacion.pestana == "personal", _carpetas(), rx.cond(
             Organizacion.ambito != "", _accesos(), rx.cond(
-                Organizacion.explotacion_id > 0, _explotacion(), rx.fragment(
-                    rx.el.ul(rx.foreach(Organizacion.explotaciones, _fila_explotacion), class_name="g-lista"),
-                    _nombre_form("Nombre de la explotación", "Crear explotación",
-                                 Organizacion.guardar_explotacion(False)),
-                ),
+                Organizacion.explotacion_id > 0, _explotacion(),
+                _seccion("Explotaciones", "Una explotación reúne las parcelas y los grupos con los que trabajas.",
+                    _listado(Organizacion.explotaciones, _fila_explotacion, "Todavía no tienes explotaciones."),
+                    _form_desplegable("Crear explotación",
+                        _nombre_form("Nombre de la explotación", "Crear explotación",
+                                     Organizacion.guardar_explotacion(False)))),
             ),
         )),
+        class_name="admin-pagina",
     ), enlace_entrar(rx.el.span("Entrar", class_name="btn btn-lleno"), siguiente="/organizacion")))
