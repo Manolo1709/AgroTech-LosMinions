@@ -21,43 +21,33 @@
   .leyenda i { width: 12px; height: 4px; border-radius: 2px; display: inline-block; }
   .leyenda button[aria-pressed="false"] { opacity: .45; }
   .leyenda button[aria-pressed="true"] { background: transparent; color: var(--cal); border-color: #f4f3e888; }
-  .ejes { display: flex; gap: 8px; align-items: center; padding: 0 12px 6px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
   #lienzo { position: relative; flex: 1 1 auto; min-height: 240px; touch-action: none; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
   #tip { position: absolute; pointer-events: none; background: #0e0f0acc; border: 1px solid var(--linea); border-radius: 4px; padding: 8px 10px; font-size: 12px; line-height: 1.5; max-width: 260px; display: none; backdrop-filter: blur(2px); }
   #tip b { font-weight: 600; }
   #tip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
-  .pie { padding: 6px 12px 10px; font-size: 12px; color: var(--muted); min-height: 32px; }
+  .pie { padding: 0 12px 8px; font-size: 12px; color: var(--muted); min-height: 8px; }
   #aviso { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--muted); padding: 1rem; }
 </style>
 <link rel="stylesheet" href="campo-panel.css">
 </head>
 <body>
-<div class="barra" role="toolbar" aria-label="Escala de tiempo y zoom">
-  <button data-rango="6h" aria-pressed="false">6 h</button>
+<div class="barra" role="toolbar" aria-label="Periodo">
   <button data-rango="24h" aria-pressed="true">24 h</button>
   <button data-rango="7d" aria-pressed="false">7 días</button>
   <button data-rango="30d" aria-pressed="false">30 días</button>
-  <button data-rango="prev" aria-pressed="false" title="Último día y los próximos 3 con la previsión del tiempo">Con previsión</button>
+  <button data-rango="prev" aria-pressed="false" title="Último día y los 3 siguientes con la previsión del tiempo">Previsión</button>
   <span class="sep"></span>
-  <button id="zmenos" title="Alejar (tecla −)" aria-label="Alejar">−</button>
-  <button id="zmas" title="Acercar (tecla +)" aria-label="Acercar">+</button>
-  <button id="izq" title="Ir atrás (flecha izquierda)" aria-label="Ir atrás">←</button>
-  <button id="der" title="Ir adelante (flecha derecha)" aria-label="Ir adelante">→</button>
-  <button id="reset" title="Volver al rango elegido">Restablecer</button>
+  <!-- Solo aparece al acercar una zona (arrastrando o con la rueda) -->
+  <button id="reset" type="button" hidden>Ver todo</button>
 </div>
 <div class="leyenda" id="leyenda" role="group" aria-label="Datos que se muestran"></div>
-<div class="ejes">
-  <label>Eje izquierdo <select id="ejeIzq"></select></label>
-  <label>Eje derecho <select id="ejeDer"></select></label>
-  <span>Cada dato va a su escala; los ejes muestran los dos elegidos.</span>
-</div>
 <div id="lienzo">
-  <canvas id="c" tabindex="0" aria-label="Gráfica de los sensores de la parcela. Arrastra para acercar una zona, rueda para zoom, flechas para moverte."></canvas>
+  <canvas id="c" tabindex="0" aria-label="Gráfica de los sensores de la parcela. Arrastra para acercar una zona y haz doble clic para verla entera."></canvas>
   <div id="tip" role="tooltip"></div>
   <div id="aviso"></div>
 </div>
-<div class="pie" id="pie" role="status">Arrastra sobre la gráfica para acercar una zona. Doble clic para restablecer.</div>
+<div class="pie" id="pie" role="status"></div>
 <script>
 (function () {
   "use strict";
@@ -73,19 +63,19 @@
   var LZ = { fondo: cv("--noche", "#13140e"), texto: cv("--cal", "#f4f3e8"), tenue: cv("--muted", "#a3a297"), linea: cv("--linea", "#33342b") };
   var COLORES = { humedad_suelo: "#2f87ad", temperatura: "#d2603a", luminosidad: "#b9850f", humedad_ambiente: "#4f9a35" };
   var EXTRA = ["#b98ae0", "#e06fa0", "#8fd0c4", "#c9c26a"];
-  var RANGOS = { "6h": [6 * H, 0], "24h": [24 * H, 0], "7d": [7 * D, 0], "30d": [30 * D, 0], "prev": [24 * H, 3 * D] };
+  var RANGOS = { "24h": [24 * H, 0], "7d": [7 * D, 0], "30d": [30 * D, 0], "prev": [24 * H, 3 * D] };
 
   var cv = document.getElementById("c"), ctx = cv.getContext("2d");
   var lienzo = document.getElementById("lienzo"), tip = document.getElementById("tip");
   var pie = document.getElementById("pie"), aviso = document.getElementById("aviso");
-  var ejeIzq = document.getElementById("ejeIzq"), ejeDer = document.getElementById("ejeDer");
+  var botonTodo = document.getElementById("reset");
 
   var preset = "24h";
   var vista = null;            // {a, b} en ms
   var datos = null;            // respuesta de la API
   var series = [];             // series dibujables (sensores + tiempo)
   var visibles = {};           // id -> bool
-  var seleccionIzq = null, seleccionDer = null;
+  var seleccionIzq = null, seleccionDer = null;   // ejes: los dos primeros datos visibles con unidades distintas
   var W = 0, Hh = 0, dpr = 1;
   var M = { l: 56, r: 56, t: 24, b: 46 };
   var sinZoom = true;           // vista = el rango elegido (no se ha acercado ni movido)
@@ -156,15 +146,16 @@
       // Por defecto se ven los sensores; el tiempo exterior, solo con la previsión o si se activa.
       visibles[s.id] = anteriores[s.id] != null ? anteriores[s.id] : (s.tipo === "sensor" || preset === "prev");
     });
-    if (!seleccionIzq || !existe(seleccionIzq)) seleccionIzq = (series.filter(function (s) { return s.tipo === "sensor"; })[0] || {}).id || null;
-    if (!seleccionDer || !existe(seleccionDer)) {
-      var otro = series.filter(function (s) { return s.tipo === "sensor" && s.id !== seleccionIzq; })[0];
-      seleccionDer = otro ? otro.id : null;
-    }
     armarControles();
   }
 
-  function existe(id) { return series.some(function (s) { return s.id === id; }); }
+  // Eje izquierdo: el primer dato visible; derecho: el siguiente con otra unidad (las barras de lluvia no llevan eje)
+  function elegirEjes() {
+    var vs = series.filter(function (s) { return visibles[s.id] && s.tipo !== "barras"; });
+    seleccionIzq = vs[0] ? vs[0].id : null;
+    var otro = vs.filter(function (s) { return vs[0] && uni(s) !== uni(vs[0]); })[0];
+    seleccionDer = otro ? otro.id : null;
+  }
 
   function armarControles() {
     var ley = document.getElementById("leyenda");
@@ -173,23 +164,13 @@
       var b = document.createElement("button");
       b.type = "button"; b.setAttribute("aria-pressed", visibles[s.id] ? "true" : "false");
       var i = document.createElement("i"); i.style.background = s.color;
-      b.appendChild(i); b.appendChild(document.createTextNode(s.nombre + (s.tipo === "sensor" ? " · " + s.id.toUpperCase() : "")));
+      // El código del sensor solo hace falta si hay dos con el mismo nombre
+      var repetido = series.filter(function (o) { return o.nombre === s.nombre; }).length > 1;
+      b.appendChild(i); b.appendChild(document.createTextNode(s.nombre + (repetido ? " · " + s.id.toUpperCase() : "")));
       b.addEventListener("click", function () { visibles[s.id] = !visibles[s.id]; armarControles(); dibujar(); });
       ley.appendChild(b);
     });
-    [[ejeIzq, seleccionIzq, "izq"], [ejeDer, seleccionDer, "der"]].forEach(function (par) {
-      var sel = par[0]; sel.textContent = "";
-      var ninguno = document.createElement("option"); ninguno.value = ""; ninguno.textContent = "Ninguno"; sel.appendChild(ninguno);
-      series.forEach(function (s) {
-        if (s.tipo === "barras") return;
-        var o = document.createElement("option"); o.value = s.id; o.textContent = s.nombre + " (" + uni(s) + ")"; sel.appendChild(o);
-      });
-      sel.value = par[1] || "";
-    });
   }
-
-  ejeIzq.addEventListener("change", function () { seleccionIzq = ejeIzq.value || null; dibujar(); });
-  ejeDer.addEventListener("change", function () { seleccionDer = ejeDer.value || null; dibujar(); });
 
   // ---- Escalas ----------------------------------------------------------------------
   function ampliar(s) {
@@ -239,6 +220,7 @@
   function dibujar() {
     if (!vista) return;
     ctx.clearRect(0, 0, W, Hh);
+    elegirEjes();
     var act = series.filter(function (s) { return visibles[s.id]; });
     act.forEach(ampliar);
     var izq = series.filter(function (s) { return s.id === seleccionIzq; })[0];
@@ -247,12 +229,11 @@
 
     // Fondo de la zona de datos y previsión
     var ahora = Date.now(), x0 = M.l, x1 = W - M.r;
-    ctx.fillStyle = LZ.fondo; ctx.fillRect(x0, M.t, x1 - x0, Hh - M.t - M.b);
     if (ahora < vista.b) {
       var xa = Math.max(x0, xDe(ahora));
       ctx.fillStyle = alfa(LZ.texto, "0d"); ctx.fillRect(xa, M.t, x1 - xa, Hh - M.t - M.b);
       ctx.fillStyle = LZ.tenue; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "right";
-      ctx.fillText("PREVISIÓN", x1 - 6, M.t + 13);
+      ctx.fillText("Previsión", x1 - 6, M.t + 13);
     }
 
     // Rejilla y eje del tiempo
@@ -262,7 +243,6 @@
     var ultimoDia = "";
     for (; t <= vista.b; t += st) {
       var x = Math.round(xDe(t)) + 0.5;
-      ctx.beginPath(); ctx.moveTo(x, M.t); ctx.lineTo(x, Hh - M.b); ctx.stroke();
       var clave = fmtClave.format(new Date(t));
       var etiqueta = st >= D ? fmtDia.format(new Date(t)) : fmtHora.format(new Date(t));
       ctx.fillText(etiqueta, x, Hh - M.b + 16);
@@ -343,8 +323,8 @@
       ctx.beginPath(); ctx.moveTo(xx, yy - 9); ctx.lineTo(xx - 6, yy + 1); ctx.lineTo(xx + 6, yy + 1); ctx.closePath(); ctx.fill();
     });
 
-    // Marco y selección
-    ctx.strokeStyle = LZ.linea; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, M.t + 0.5, x1 - x0, Hh - M.t - M.b);
+    // Selección al arrastrar
+    ctx.lineWidth = 1;
     if (brush) {
       var a = Math.min(brush.x0, brush.x1), b = Math.max(brush.x0, brush.x1);
       ctx.fillStyle = alfa(LZ.texto, "1f"); ctx.fillRect(a, M.t, b - a, Hh - M.t - M.b);
@@ -389,13 +369,7 @@
     tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.max(4, Math.min(cursor.y + 10, Hh - tip.offsetHeight - 4)) + "px";
   }
 
-  function describir() {
-    var n = 0; if (datos) datos.series.forEach(function (s) { s.points.forEach(function (p) { n += p.n; }); });
-    var b = datos ? datos.bucket_seconds : 0;
-    var res = b >= 86400 ? Math.round(b / 86400) + " d" : b >= 3600 ? Math.round(b / 3600) + " h" : b >= 60 ? Math.round(b / 60) + " min" : b + " s";
-    pie.textContent = fmtCompleto.format(new Date(vista.a)) + " → " + fmtCompleto.format(new Date(vista.b)) + " · " + n.toLocaleString("es-ES") + " lecturas, un punto cada " + res +
-      (datos && datos.alerts.length ? " · " + datos.alerts.length + " aviso" + (datos.alerts.length > 1 ? "s" : "") + " (▲)" : "");
-  }
+  function describir() { pie.textContent = ""; }
 
   // ---- Zoom y desplazamiento ---------------------------------------------------------
   var MIN_VENTANA = 10 * 60e3, MAX_VENTANA = 400 * D, MAX_FUTURO = 16 * D;
@@ -404,7 +378,7 @@
     v = Math.min(MAX_VENTANA, Math.max(MIN_VENTANA, v));
     var c = (a + b) / 2; a = c - v / 2; b = c + v / 2;
     if (b > Date.now() + MAX_FUTURO) { b = Date.now() + MAX_FUTURO; a = b - v; }
-    vista = { a: a, b: b }; sinZoom = false;
+    vista = { a: a, b: b }; sinZoom = false; botonTodo.hidden = false;
     marcarPreset(null); dibujar(); pedir(retraso);
   }
   function marcarPreset(p) {
@@ -416,15 +390,11 @@
     fijar(c - v * f, c + v * (1 - f));
   }
   function mover(frac) { var v = vista.b - vista.a; fijar(vista.a + v * frac, vista.b + v * frac); }
-  function elegir(p) { preset = p; vista = rangoDePreset(p); sinZoom = true; marcarPreset(p);
+  function elegir(p) { preset = p; vista = rangoDePreset(p); sinZoom = true; botonTodo.hidden = true; marcarPreset(p);
     if (p === "prev") { visibles["w-temp"] = true; visibles["w-lluvia"] = true; armarControles(); } dibujar(); pedir(0); }
 
   document.querySelectorAll("[data-rango]").forEach(function (b) { b.addEventListener("click", function () { elegir(b.getAttribute("data-rango")); }); });
-  document.getElementById("zmas").addEventListener("click", function () { zoom(0.5); });
-  document.getElementById("zmenos").addEventListener("click", function () { zoom(2); });
-  document.getElementById("izq").addEventListener("click", function () { mover(-0.5); });
-  document.getElementById("der").addEventListener("click", function () { mover(0.5); });
-  document.getElementById("reset").addEventListener("click", function () { elegir(preset); });
+  botonTodo.addEventListener("click", function () { elegir(preset); });
 
   function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   cv.addEventListener("pointerdown", function (e) {

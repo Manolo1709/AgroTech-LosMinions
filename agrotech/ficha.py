@@ -147,25 +147,22 @@ def _sensor(t: datos.TarjetaSensor) -> rx.Component:
             ),
             rx.fragment(),
         ),
-        ui.enlace("Ver historial", "/sensor/" + t["id"]),
+        ui.enlace("Historial", "/sensor/" + t["id"], ico=None),
         class_name="sensor",
     )
 
 
 def _prediccion_ml() -> rx.Component:
+    p = FichaParcela.prediccion_ml
     return rx.el.section(
-        rx.el.p("Predicción del modelo · DEMO", class_name="riego-cab"),
+        rx.el.p("Humedad del suelo prevista", rx.el.span("Demo", class_name="etiqueta-demo"), class_name="riego-cab"),
         rx.cond(
             FichaParcela.ml_error != "",
             rx.el.p(FichaParcela.ml_error, class_name="riego-detalle"),
-            rx.fragment(
-                rx.el.p(FichaParcela.prediccion_ml["estimate_text"], class_name="riego-titulo"),
-                rx.el.p(FichaParcela.prediccion_ml["target_text"], class_name="riego-detalle"),
-                rx.el.p(FichaParcela.prediccion_ml["weather_text"], class_name="riego-detalle"),
-                rx.el.p(FichaParcela.prediccion_ml["current_soil_text"], class_name="riego-detalle"),
-            ),
+            rx.el.p(p["estimate_text"], rx.el.span(p["target_text"], class_name="riego-cuando"), class_name="riego-titulo"),
         ),
-        rx.el.p(FichaParcela.ml_warning, class_name="riego-detalle", style={"font_size": "13px"}),
+        # Es un modelo de prueba: se dice una vez y corto
+        rx.el.p("Modelo de demostración entrenado con datos simulados. No es una recomendación.", class_name="riego-nota"),
         class_name="riego r-neutro",
         aria_label="Predicción demostrativa de humedad del suelo",
     )
@@ -191,7 +188,6 @@ def _esqueleto() -> rx.Component:
     """Lo que se ve mientras llegan los datos de la parcela: la misma forma que la ficha, sin contenido."""
     return rx.el.div(
         ui.esq("clamp(240px, 34vw, 400px)", radio="24px"),
-        rx.el.div(ui.esq("34px", "8.5rem", "999px"), ui.esq("20px", "13rem", "999px"), class_name="ficha-datos"),
         ui.esq("min(46rem, 70vh)", radio="22px", margen="6px"),
         ui.esq("64px", radio="18px", margen="14px"),
         rx.el.div(ui.esq("7rem", radio="16px"), ui.esq("10rem", radio="16px"), class_name="ficha-rejilla"),
@@ -221,17 +217,12 @@ def pagina() -> rx.Component:
                 rx.el.section(
                     rx.el.iframe(src=f["foto"], title="Foto de la finca"),
                     rx.el.div(
-                        rx.cond(f["zona"] != "", rx.el.p(f["zona"], class_name="antetitulo"), rx.fragment()),
+                        ui.etiqueta_estado(f["estado"], texto_parcela(f["estado"])),
                         rx.el.h1(f["nombre"], class_name="h1"),
                         rx.el.p(f["meta"], class_name="tenue"),
                         class_name="ficha-hero-txt",
                     ),
                     class_name="ficha-hero",
-                ),
-                rx.el.div(
-                    ui.etiqueta_estado(f["estado"], texto_parcela(f["estado"])),
-                    rx.el.span(f["cultivo"], class_name="pequeno"),
-                    class_name="ficha-datos",
                 ),
                 # El gemelo digital en primer plano: la maqueta 3D de la finca, con su relieve y sus árboles reales
                 rx.cond(
@@ -279,9 +270,9 @@ def pagina() -> rx.Component:
                     ),
                     class_name="ficha-rejilla",
                 ),
-                _seccion("Todos los datos en una gráfica", _marco(f["grafica"], "Gráfica con los datos de la parcela", "min(42rem, 85vh)")),
-                _seccion("Diario de la parcela", _marco(f["diario"], "Diario de la parcela", "min(30rem, 80vh)")),
-                _seccion("Descargar datos e informe", _marco(f["exportar"], "Descargar datos e informe de la parcela", "min(14rem, 80vh)")),
+                _seccion("Gráfica", _marco(f["grafica"], "Gráfica con los datos de la parcela", "min(36rem, 80vh)")),
+                _seccion("Diario", _marco(f["diario"], "Diario de la parcela", "min(19rem, 70vh)")),
+                _seccion("Descargar", _marco(f["exportar"], "Descargar datos e informe de la parcela", "5.5rem")),
             ),
             rx.el.div(
                 rx.el.h1("No encontramos esa parcela", class_name="h2"),

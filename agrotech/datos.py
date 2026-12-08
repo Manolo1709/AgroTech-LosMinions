@@ -106,6 +106,15 @@ PREDICCION_ML_VACIA: TarjetaPrediccionML = {
 }
 
 
+def _fecha_corta(iso: str) -> str:
+    """2026-12-09 -> 9 de diciembre (si no es una fecha, se deja como viene)."""
+    try:
+        d = datetime.strptime(str(iso)[:10], "%Y-%m-%d")
+    except ValueError:
+        return str(iso)
+    return f"{d.day} de {_MESES[d.month - 1]}"
+
+
 def tarjetas_prediccion_ml(payload: dict) -> list[TarjetaPrediccionML]:
     """Adapta la respuesta del servicio ML al texto breve que muestra el tablero."""
     result = []
@@ -113,8 +122,8 @@ def tarjetas_prediccion_ml(payload: dict) -> list[TarjetaPrediccionML]:
         value = prediction.get("predicted_soil_moisture_pct")
         weather = prediction.get("weather_features") or {}
         if prediction.get("status") in ("ready", "ready_fallback"):
-            estimate = f"{value:.1f} %" if value is not None else "Sin predicción"
-            target_text = f"Estimación al cierre del {prediction['prediction_date']}"
+            estimate = f"{texto.fmt(round(value))} %" if value is not None else "Sin predicción"
+            target_text = f"Para el {_fecha_corta(prediction['prediction_date'])}"
             if prediction["weather_source"] == "training_median_fallback":
                 weather_text = "Clima de referencia: medianas aprendidas durante el entrenamiento"
             else:
@@ -653,7 +662,9 @@ def ficha(session: Session, parcel_id: int, con_tiempo: bool = True) -> Ficha:
         id=str(p.id),
         nombre=p.name,
         zona=p.zone,
-        meta=f"{area}{p.location}",
+        # Qué hay plantado, cuánto mide y dónde: lo que distingue esta finca de las demás
+        meta=(f"{CULTIVOS.get(p.crop, (p.crop.capitalize(), 0))[0].split(' (')[0]} · " if p.crop != "otro" else "")
+        + f"{area}{p.location}",
         cultivo=_resumen_cultivo(p),
         tiene_posicion=p.lat is not None and p.lon is not None,
         sensores=[
