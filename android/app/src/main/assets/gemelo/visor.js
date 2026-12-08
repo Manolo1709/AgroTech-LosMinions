@@ -31,7 +31,7 @@ const nombreTipo = (t) => TIPO[t] || (t || "Sensor").replace(/_/g, " ").replace(
 /* ───────── estado ───────── */
 const S = {
   parcela: null, sensores: [], riego: null, dia: null, esc: null, poly: [],
-  H: 500, N: 320, R: 60, h: null, hRef: 0, base: 0, exag: 1,
+  H: 500, N: 320, R: 60, h: null, hRef: 0, base: 0, exag: 1.5,   // relieve exagerado ×1,5: se aprecian mejor las pendientes
   capas: { sensores: true, arboles: true, riego: true, tiempo: true }, sel: null,
 };
 let renderer, scene, cam, controles, isla, malla, pared, textura, lienzoTex, sombraSuelo, fotoBase = null;
@@ -383,6 +383,8 @@ async function montar(ortofoto) {
   controles.addEventListener("start", () => { controles.autoRotate = false; $("#b-girar").setAttribute("aria-pressed", "false"); });
   vistaInicial(false, false, true);
   addEventListener("resize", ajustar); new ResizeObserver(ajustar).observe($("#app")); ajustar();
+  // Se ve la maqueta entera un momento (para situarse) y se acerca sola a la finca
+  setTimeout(() => vistaInicial(!REDUCIDO), REDUCIDO ? 0 : 450);
   let t0 = performance.now(), movio = false, abajo = null;
   lienzo.addEventListener("pointerdown", (e) => { abajo = [e.clientX, e.clientY]; movio = false; });
   lienzo.addEventListener("pointermove", (e) => { if (abajo && Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 5) movio = true; });
@@ -437,8 +439,13 @@ function mejorAzimut(d, polar) {
   }
   return mejor;
 }
+// Distancia a la que la finca llena casi toda la pantalla (con el ancho y alto reales del visor)
+function distCerca() {
+  const v = (cam.fov * Math.PI) / 360, h = Math.atan(Math.tan(v) * cam.aspect);
+  return Math.min(S.dist, Math.max(60, (S.R * 1.15) / Math.tan(Math.min(v, h))));
+}
 function vistaInicial(animar, aerea, general) {
-  const d = general ? S.H * 3.3 : S.dist, polar = aerea ? 0.05 : general ? 0.95 : 1.08, az = aerea ? Math.PI * 0.9 : mejorAzimut(d, polar);
+  const d = general ? S.H * 3.3 : distCerca(), polar = aerea ? 0.05 : general ? 0.95 : 0.9, az = aerea ? Math.PI * 0.9 : mejorAzimut(d, polar);
   const dest = new T.Vector3(Math.sin(polar) * Math.sin(az) * d, Math.cos(polar) * d, Math.sin(polar) * Math.cos(az) * d).add(controles.target);
   if (!animar || REDUCIDO) { cam.position.copy(dest); controles.update(); return; }
   const ini = cam.position.clone(), t0 = performance.now();
@@ -455,10 +462,6 @@ document.querySelectorAll("[data-capa]").forEach((b) => b.addEventListener("clic
   if (c === "tiempo") aplicarTiempo();
 }));
 function refrescarTextura() { if (fotoBase) textoCapas(fotoBase); }
-$("#b-relieve").addEventListener("click", (e) => {
-  S.exag = S.exag === 1 ? 1.5 : S.exag === 1.5 ? 2 : 1; e.target.textContent = "Relieve ×" + S.exag;
-  actualizarRelieve(); sembrar(); pines.forEach((p) => { p.y = alturaEn(p.s.x, p.s.z); p.g.position.y = p.y; }); sombraSuelo.position.y = S.base - S.H * 0.55;
-});
 $("#b-finca").addEventListener("click", () => vistaInicial(true));
 $("#b-aerea").addEventListener("click", () => vistaInicial(true, true));
 $("#b-general").addEventListener("click", () => vistaInicial(true, false, true));
