@@ -93,6 +93,9 @@ internal fun DashboardScreen(
     val demo = api == null
     val parcels = dashboard?.objects("parcels").orEmpty()
     val visibleVisits = parcels.map { it.optInt("id") }.toSet()
+    var mapRevision by remember { mutableIntStateOf(0) }
+    val parcelIndex = rememberParcelMapIndex(api, visibleVisits, offline,
+        page == "main" && tab == Section.Home, page == "main" && tab == Section.Map, mapRevision)
     val active = dashboard?.objects("open_alerts").orEmpty()
     val sharedServer = parcels.firstOrNull()?.has("permissions") != true
     val canCreate = !offline && !busy && dashboard != null && (demo || isAdmin || !sharedServer)
@@ -248,7 +251,8 @@ internal fun DashboardScreen(
                                     Column(Modifier.fillMaxSize().padding(16.dp)) { FieldLoading("Cargando mapa…", cards = 1) }
                                 } else if (shownPage == "main" && shownTab == Section.Map) {
                                     ParcelsMapSection(
-                                        api, parcels, active, offline, basemap, { basemap = it }, mapParcel,
+                                        api, parcels, parcelIndex, { mapRevision++ }, active, offline, basemap,
+                                        { basemap = it }, mapParcel,
                                         { mapParcel = it; mapSensor = null },
                                         mapLevel, { mapLevel = it; mapParcel = null }, mapCrop, { mapCrop = it; mapParcel = null }, openParcel,
                                         isAdmin && !busy, submit, if (canCreate) ({ page = "map-create" }) else null,
@@ -300,11 +304,11 @@ internal fun DashboardScreen(
                                     ErrorText(message)
                                     when {
                                         shownPage == "main" && shownTab == Section.Home -> HomeSection(
-                                            api, parcels, active, dashboard == null && !offline, homeLevel, { homeLevel = it },
+                                            api, parcels, parcelIndex, active, dashboard == null && !offline, homeLevel, { homeLevel = it },
                                             if (canCreate) ({ page = "create" }) else null,
                                             openParcel, scroll, photoMotion,
                                             { alertFilter = "active"; tab = Section.Alerts },
-                                            { page = "sensors" },
+                                            { page = "sensors" }, { page = "organization" },
                                         )
                                         shownPage == "main" && shownTab == Section.Agenda -> FieldAgenda(
                                             api, parcels, offline, busy, canWrite || demo, dashboard?.string("generated_at").orEmpty(),
@@ -504,20 +508,24 @@ private fun FieldPage(content: @Composable ColumnScope.(ScrollState) -> Unit) {
 
 @Composable
 private fun HomeSection(
-    api: TilthApi?, parcels: List<JSONObject>, alerts: List<JSONObject>, loading: Boolean, level: Int?, selectLevel: (Int?) -> Unit, add: (() -> Unit)?,
+    api: TilthApi?, parcels: List<JSONObject>, index: ParcelMapIndex, alerts: List<JSONObject>, loading: Boolean, level: Int?, selectLevel: (Int?) -> Unit, add: (() -> Unit)?,
     openParcel: (Int) -> Unit, scroll: ScrollState, photoMotion: @Composable (Modifier, Int) -> Modifier,
-    openAlerts: () -> Unit, openSensors: () -> Unit,
+    openAlerts: () -> Unit, openSensors: () -> Unit, openOrganization: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var site by rememberSaveable { mutableStateOf<String?>(null) }
+    var collection by rememberSaveable { mutableStateOf<String?>(null) }
+    val collections = index.visibleCollections(parcels.map { it.optInt("id") }.toSet())
+    val picked = collection?.takeIf { key -> collections.any { it.key == key } }
     if (loading) { FieldLoading("Cargando tu campo…"); return }
     FieldSummary(parcels, alerts.count { !it.optBoolean("acknowledged") }, { scroll.value }, openAlerts, openSensors)
     if (add != null) BigButton("Nueva parcela", onClick = add)
     if (parcels.isEmpty()) {
         Text("Todavía no hay parcelas para mostrar.", color = InkMuted)
+        if (api != null) FieldAction(onClick = openOrganization) { Text("Abrir Organización") }
     } else {
-        OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Buscar por nombre o cultivo") },
+        OutlinedTextField(query, { query = it.take(100) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Buscar parcela, cultivo o carpeta") },
             leadingIcon = { Icon(painterResource(R.drawable.nav_search), null, Modifier.size(22.dp)) },
             shape = FieldRounded)
         val zones = placeOptions(parcels.map(::parcelSite))
@@ -525,9 +533,22 @@ private fun HomeSection(
         if (zones.isNotEmpty()) ParcelChoice("Filtrar por zona o localidad", siteFilter.orEmpty(),
             zones.map { placeKey(it) to it }, "Todos los sitios", { site = it.ifBlank { null } })
         val term = parcelSearchKey(query)
+        if (collections.isNotEmpty()) {
+            ParcelChoice("Carpeta o grupo", picked.orEmpty(), collections.map { it.key to it.path },
+                "Todas las carpetas y grupos", { collection = it.ifBlank { null } })
+        }
+        if (term.isNotBlank()) {
+            val suggestions = collections.filter { it.key != picked && parcelSearchKey(it.path).contains(term) }.take(3)
+            for (suggestion in suggestions) FieldAction(onClick = { collection = suggestion.key; query = "" }) {
+                Text(suggestion.path)
+            }
+        }
         val searched = parcels.filter { parcel ->
+            val folders = index.collectionsFor(parcel.optInt("id"))
             (siteFilter == null || siteFilter == placeKey(parcelSite(parcel))) &&
-                listOf(parcel.string("name"), cropName(parcel.string("crop"))).any { parcelSearchKey(it).contains(term) }
+                (picked == null || folders.any { it.key == picked }) &&
+                (listOf(parcel.string("name"), cropName(parcel.string("crop")), parcel.string("location"),
+                    parcel.string("zone")) + folders.map(ParcelCollection::path)).any { parcelSearchKey(it).contains(term) }
         }
         val counts = searched.groupingBy { parcelStatus(it, alerts).first }.eachCount()
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -549,17 +570,17 @@ private fun HomeSection(
         if (attention.isNotEmpty()) Text("Necesitan atención", style = MaterialTheme.typography.titleLarge)
         for (parcel in highlights) key(parcel.optInt("id")) {
             val notices = byParcel[parcel.optInt("id")].orEmpty()
-            HighlightedParcel(api, parcel, notices, parcelStatus(parcel, alerts), photoMotion) { openParcel(parcel.optInt("id")) }
+            HighlightedParcel(api, parcel, notices, parcelStatus(parcel, alerts), photoMotion, index.label(parcel.optInt("id"))) { openParcel(parcel.optInt("id")) }
         }
         val remaining = sorted - highlights.toSet()
         if (remaining.isNotEmpty()) {
             Text("Otras parcelas", style = MaterialTheme.typography.titleLarge)
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                remaining.forEachIndexed { index, item ->
+                remaining.forEachIndexed { position, item ->
                     val id = item.optInt("id")
                     key(id) {
-                        FieldReveal(delayMillis = index % 3 * 65, modifier = Modifier.fillMaxWidth(), onScroll = true) {
-                            ParcelRow(item, parcelStatus(item, alerts), photo = {
+                        FieldReveal(delayMillis = position % 3 * 65, modifier = Modifier.fillMaxWidth(), onScroll = true) {
+                            ParcelRow(item, parcelStatus(item, alerts), collectionPath = index.label(id), photo = {
                                 ParcelPhoto(api, item, photoMotion(Modifier.size(64.dp), id).clip(FieldShape))
                             }) { openParcel(id) }
                         }
@@ -573,7 +594,7 @@ private fun HomeSection(
 @Composable
 private fun HighlightedParcel(
     api: TilthApi?, parcel: JSONObject, notices: List<JSONObject>, state: Pair<Int, String>,
-    photoMotion: @Composable (Modifier, Int) -> Modifier, open: () -> Unit,
+    photoMotion: @Composable (Modifier, Int) -> Modifier, collectionPath: String?, open: () -> Unit,
 ) {
     val label = notices.firstOrNull()?.string("title")?.ifBlank { null } ?: state.second
     val sensors = parcel.objects("sensors")
@@ -586,7 +607,7 @@ private fun HighlightedParcel(
         "${displayNumber(value)} ${reading.string("unit")} · ${sensorLabel(reading.string("type")).lowercase()}"
         else null
     val details = listOfNotNull(parcel.string("crop").takeIf(String::isNotBlank)?.let(::cropName),
-        metric, parcelArea(parcel)).joinToString(" · ")
+        metric, parcelArea(parcel), collectionPath).joinToString(" · ")
     Surface(onClick = open, modifier = Modifier.fillMaxWidth(), shape = FieldShape,
         color = Forest, contentColor = MaterialTheme.colorScheme.onPrimary) {
         Box {
@@ -608,7 +629,10 @@ private fun HighlightedParcel(
 }
 
 @Composable
-internal fun ParcelRow(parcel: JSONObject, state: Pair<Int, String>? = null, photo: (@Composable () -> Unit)? = null, open: () -> Unit) {
+internal fun ParcelRow(
+    parcel: JSONObject, state: Pair<Int, String>? = null, photo: (@Composable () -> Unit)? = null,
+    collectionPath: String? = null, open: () -> Unit,
+) {
     Surface(onClick = open, color = FieldPaper, shape = FieldShape,
         border = BorderStroke(1.dp, FieldLine), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 69.dp).padding(horizontal = 16.dp, vertical = 11.dp),
@@ -617,6 +641,7 @@ internal fun ParcelRow(parcel: JSONObject, state: Pair<Int, String>? = null, pho
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(parcel.string("name"), style = MaterialTheme.typography.titleMedium)
                 ParcelMetadata(parcel)
+                if (collectionPath != null) Text(collectionPath, color = Forest, style = MaterialTheme.typography.labelMedium)
                 if (state != null) StateTag(state.first, state.second)
             }
             Icon(painterResource(R.drawable.nav_chevron), null, Modifier.size(20.dp), tint = Forest)

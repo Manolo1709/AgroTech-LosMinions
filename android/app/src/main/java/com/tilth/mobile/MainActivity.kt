@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
     private var message by mutableStateOf("")
     private var busy by mutableStateOf(false)
     private var loginCooldown by mutableStateOf<LoginCooldown?>(null)
+    private var registrationCooldown by mutableStateOf<LoginCooldown?>(null)
+    private var welcomeUsername by mutableStateOf<String?>(null)
     private var refreshInProgress = false
     private var pushToken: String? = null
     private var pushRegistered = false
@@ -63,7 +65,7 @@ class MainActivity : ComponentActivity() {
         val parcel = demoNoticeToPost
         demoNoticeToPost = null
         if (parcel != null) {
-            if (granted) showDemoNotice(this, parcel)
+            if (granted) publishDemoNotice(parcel)
             else message = "Android no ha concedido el permiso de notificaciones."
         }
     }
@@ -125,6 +127,18 @@ class MainActivity : ComponentActivity() {
                                 places = remember(session) { store.parcelPlaces(session) },
                                 dark = dark, changeTheme = changeTheme, changePassword = ::updatePassword,
                             )
+                            welcomeUsername?.let { created ->
+                                TilthFieldTheme(dark) {
+                                    AlertDialog(
+                                        onDismissRequest = { welcomeUsername = null },
+                                        title = { Text("Cuenta creada") },
+                                        text = { Text("Tu usuario es «$created». Úsalo con tu contraseña para volver a entrar.") },
+                                        confirmButton = {
+                                            TextButton(onClick = { welcomeUsername = null }) { Text("Continuar") }
+                                        },
+                                    )
+                                }
+                            }
                         }
                         sample != null -> key("demo") {
                             DashboardScreen(
@@ -151,8 +165,8 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         else -> LoginScreen(
-                            store.server, busy, message, loginCooldown, ::signIn, ::signInGoogle,
-                            if (BuildConfig.DEBUG) ::openDemo else null, dark, changeTheme,
+                            store.server, busy, message, loginCooldown, registrationCooldown, ::signIn, ::signInGoogle,
+                            ::registerAccount, if (BuildConfig.DEBUG) ::openDemo else null, dark, changeTheme,
                         )
                     }
                 }
@@ -192,8 +206,12 @@ class MainActivity : ComponentActivity() {
             demoNoticeToPost = parcel
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            showDemoNotice(this, parcel)
+            publishDemoNotice(parcel)
         }
+    }
+
+    private fun publishDemoNotice(parcel: Int) {
+        message = if (showDemoNotice(this, parcel)) "" else "Activa las notificaciones de Tilth en los ajustes de Android para probar el aviso."
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -231,6 +249,29 @@ class MainActivity : ComponentActivity() {
         }
         if (loginCooldown?.server == server) loginCooldown = null
         finishSignIn(server, username.trim(), response)
+    }
+
+    private fun registerAccount(address: String, name: String, email: String, password: String) = launchAction {
+        val server = serverAddress(address)
+        if (registrationCooldown?.let { it.server == server && it.remainingSeconds() > 0 } == true) return@launchAction
+        val response = try {
+            TilthApi(server).request("/auth/register", "POST",
+                JSONObject().put("name", name).put("email", email).put("password", password)) as JSONObject
+        } catch (error: ApiError) {
+            when (error.status) {
+                404 -> throw IllegalArgumentException("El registro con correo no está abierto en este servidor.")
+                429 -> {
+                    registrationCooldown = LoginCooldown(server,
+                        SystemClock.elapsedRealtime() + (error.retryAfterSeconds ?: 30L) * 1000)
+                    return@launchAction
+                }
+                else -> throw error
+            }
+        }
+        val username = response.getString("username")
+        registrationCooldown = null
+        finishSignIn(server, username, response)
+        if (login?.username == username && login?.server == server) welcomeUsername = username
     }
 
     private fun signInGoogle(address: String, credential: String, register: Boolean) = launchAction {
@@ -283,6 +324,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearSession() {
+        welcomeUsername = null
         login = null
         dashboard = null
         offline = false

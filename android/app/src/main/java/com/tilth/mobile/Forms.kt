@@ -350,7 +350,7 @@ fun AccountForm(enabled: Boolean, submit: Submit, done: () -> Unit) {
 }
 
 @Composable
-fun AccessForm(api: TilthApi, parcelId: Int, enabled: Boolean, submit: Submit) {
+fun AccessForm(api: TilthApi, parcelId: Int, enabled: Boolean, submit: Submit, scopeLabel: String) {
     var users by remember { mutableStateOf(JSONObject()) }
     var grants by remember { mutableStateOf(emptyList<JSONObject>()) }
     var selected by remember { mutableStateOf("") }
@@ -387,7 +387,7 @@ fun AccessForm(api: TilthApi, parcelId: Int, enabled: Boolean, submit: Submit) {
         }
         if (grant != null) FieldAction(onClick = { confirm = true }, enabled = enabled) { Text("Retirar acceso") }
         if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("¿Retirar acceso?") },
-            text = { Text("Esta cuenta dejará de ver la parcela.") },
+            text = { Text("Se retirará el acceso de $scopeLabel.") },
             confirmButton = { TextButton(onClick = { confirm = false; submit(path, "DELETE", null) { reload++ } }) { Text("Retirar acceso") } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancelar") } })
     }

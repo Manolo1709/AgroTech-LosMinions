@@ -39,13 +39,20 @@
   .arriba-izq svg { width: 28px; height: 28px; flex: none; }
   .arriba-izq b { display: block; font-size: 15px; }
   .arriba-izq span { color: var(--tenue); font-size: 12px; }
-  .arriba-der { position: static; pointer-events: auto; padding: 6px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: min(430px, calc(100% - 24px)); }
+  .controles-visor { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 100%; }
+  .arriba-der, .capas-visor { position: static; pointer-events: auto; padding: 6px; display: flex;
+    flex-wrap: wrap; gap: 4px; max-width: 100%; }
+  .capas-visor { max-height: 36dvh; overflow-y: auto; }
+  .vista { display: inline-flex; gap: 6px; align-items: center; padding-inline: 8px; border-radius: 999px;
+    background: var(--papel-2); min-height: 42px; font-size: 12.5px; font-weight: 600; }
+  .vista select { font: inherit; color: var(--texto); background: var(--papel); border: 1px solid var(--linea);
+    border-radius: 10px; padding: 5px 7px; min-height: 38px; }
+  .vista select:focus-visible { outline: 2px solid var(--bosque); }
   button { font: inherit; font-size: 12.5px; font-weight: 600; border: 1px solid transparent; background: transparent; color: var(--texto); border-radius: 999px; padding: 6px 11px; cursor: pointer; transition: transform 140ms var(--ease-out), background 140ms ease; }
   button:active { transform: scale(0.97); }
   button[aria-pressed=true] { background: var(--bosque); color: var(--boton-texto, #fff); }
   @media (hover: hover) and (pointer: fine) { button:hover:not([aria-pressed=true]) { background: var(--papel-2); } }
   button:focus-visible { outline: 2px solid var(--bosque); outline-offset: 2px; }
-  .sep { width: 1px; background: var(--linea); margin: 4px 2px; }
   .abajo-izq { position: static; width: min(330px, calc(100% - 24px)); padding: 12px 14px; }
   .abajo-izq h2 { margin: 0 0 2px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
   .abajo-izq p { margin: 4px 0 0; color: var(--tenue); font-size: 12.5px; }
@@ -80,14 +87,12 @@
   .vacio button { background: var(--bosque); color: var(--boton-texto, #fff); padding: 8px 16px; }
   @media (max-width: 560px) {
     .cabecera-visor { flex-direction: column; flex-wrap: nowrap; }
-    .arriba-der { position: static; width: 100%; max-width: none; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; pointer-events: auto; }
-    .arriba-der button, .arriba-der .sep { flex: none; white-space: nowrap; }
     .arriba-izq { position: static; max-width: 100%; padding: 6px 10px; }
     .aviso { position: static; align-self: center; transform: none; }
     .abajo-izq { width: calc(100% - 24px); padding: 9px 12px; }
     .abajo-izq p, .abajo-izq .dato:nth-of-type(n+3) { display: none; }
     .abajo-der { position: static; align-self: flex-end; width: min(290px, 100%); }
-    .arriba-der button { padding: 8px 10px; min-height: 42px; }
+    .arriba-der button, .capas-visor button { padding: 8px 10px; min-height: 42px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition-duration: 1ms !important; } }
 </style>
@@ -97,17 +102,26 @@
   <canvas id="lienzo" tabindex="0" aria-label="Maqueta 3D de la parcela. Arrastra para girar, rueda o pellizco para acercar."></canvas>
   <div id="etiquetas"></div>
   <div class="cabecera-visor">
-    <div class="hud arriba-der" id="mandos" role="toolbar" aria-label="Capas y vista">
-      <button type="button" data-capa="sensores" aria-pressed="true">Sensores</button>
-      <button type="button" data-capa="arboles" aria-pressed="true">Árboles</button>
-      <button type="button" data-capa="riego" aria-pressed="true">Riego</button>
-      <button type="button" data-capa="tiempo" aria-pressed="true">Tiempo</button>
-      <span class="sep"></span>
-      <button type="button" id="b-finca" title="Acercar a la finca">Finca</button>
-      <button type="button" id="b-aerea" title="Vista desde arriba">Aérea</button>
-      <button type="button" id="b-general" title="Ver toda la maqueta">General</button>
-      <button type="button" id="b-colocar" aria-pressed="false" title="Mover un sensor a su sitio en la finca" hidden>Colocar sensores</button>
-      <button type="button" id="b-girar" aria-pressed="false" title="Girar solo">Girar</button>
+    <div id="mandos" class="controles-visor">
+      <div class="hud arriba-der" role="group" aria-label="Controles del gemelo">
+        <button type="button" id="b-capas" aria-controls="panel-capas" aria-expanded="false">Capas</button>
+        <label class="vista" for="vista">Vista
+          <select id="vista">
+            <option value="" selected disabled>Elegir</option>
+            <option value="finca">Finca</option>
+            <option value="aerea">Aérea</option>
+            <option value="general">General</option>
+          </select>
+        </label>
+        <button type="button" id="b-girar" aria-pressed="false" title="Girar solo">Girar</button>
+        <button type="button" id="b-colocar" aria-pressed="false" title="Mover un sensor a su sitio en la finca" hidden>Colocar sensores</button>
+      </div>
+      <div class="hud capas-visor" id="panel-capas" role="group" aria-label="Capas del gemelo" hidden>
+        <button type="button" data-capa="sensores" aria-pressed="true">Sensores</button>
+        <button type="button" data-capa="arboles" aria-pressed="true">Árboles</button>
+        <button type="button" data-capa="riego" aria-pressed="true">Riego</button>
+        <button type="button" data-capa="tiempo" aria-pressed="true">Tiempo</button>
+      </div>
     </div>
     <div class="hud arriba-izq" id="tiempo" hidden></div>
     <div class="aviso" id="aviso" role="status"></div>

@@ -24,6 +24,9 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.text.Collator
 import java.util.Locale
@@ -117,8 +120,10 @@ internal fun AlertsSection(
         FieldFilter(selected = filter == "seen", onClick = { changeFilter("seen"); limit = 40 },
             label = { Text("Vistos") })
     }
-    HistoryChoice(parcels[parcelFilter]?.string("name") ?: "Todas las parcelas",
-        listOf(0 to "Todas las parcelas") + parcels.map { (id, parcel) -> id to parcel.string("name") }) { parcelFilter = it; limit = 40 }
+    if (parcels.isNotEmpty()) ParcelChoice("Parcela del aviso",
+        parcelFilter.takeIf { it in parcels }?.toString().orEmpty(),
+        parcels.map { (id, parcel) -> id.toString() to parcel.string("name") }, "Todas las parcelas",
+        { parcelFilter = it.toIntOrNull() ?: 0; limit = 40 })
     HistoryChoice("Orden: ${order.label}", AlertOrder.entries.map { it to it.label }) {
         order = it
         limit = 40
@@ -187,9 +192,24 @@ internal fun AlertsSection(
             if (entries.isEmpty() && (!loading || refreshingInBackground) && !loadError && dashboard != null) {
                 Text("No hay avisos con estos filtros.", color = InkMuted)
             }
+            val zone = ZoneId.systemDefault()
+            val today = end.atZone(zone).toLocalDate()
+            var previousDay: LocalDate? = null
+            var hasDayHeading = false
             for (alert in entries) {
                 val parcel = parcels[alert.optInt("parcel_id")] ?: continue
                 val id = alert.optInt("id")
+                if (order == AlertOrder.Date) {
+                    val day = fieldInstant(alert.string("timestamp"))?.atZone(zone)?.toLocalDate()
+                    if (!hasDayHeading || day != previousDay) {
+                        key(day) {
+                            Text(alertDayLabel(day, today), style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                        previousDay = day
+                        hasDayHeading = true
+                    }
+                }
                 val canChart = alertKind(alert) in setOf("LOW", "HIGH") &&
                     alert.optDouble("value").isFinite() && parcel.objects("sensors").any {
                         it.string("id") == alert.string("sensor_id")
@@ -232,6 +252,15 @@ internal fun AlertsSection(
     }
 }
 
+private val AlertDayFormat = DateTimeFormatter.ofPattern("d 'de' MMMM 'de' uuuu", Locale.forLanguageTag("es-ES"))
+
+private fun alertDayLabel(day: LocalDate?, today: LocalDate): String = when (day) {
+    null -> "Sin fecha"
+    today -> "Hoy"
+    today.minusDays(1) -> "Ayer"
+    else -> day.format(AlertDayFormat)
+}
+
 private fun alertKind(alert: JSONObject): String = when (val type = alert.string("type")) {
     "CAIDO" -> "OFFLINE"
     else -> type
@@ -244,7 +273,7 @@ private fun alertPriority(alert: JSONObject): Int = when (alertKind(alert)) {
 }
 
 private fun orderAlerts(rows: List<JSONObject>, order: AlertOrder, parcels: Map<Int, JSONObject>): List<JSONObject> {
-    val recent = compareByDescending<JSONObject> { it.string("timestamp") }.thenByDescending { it.optInt("id") }
+    val recent = compareByDescending<JSONObject> { fieldInstant(it.string("timestamp")) ?: Instant.MIN }.thenByDescending { it.optInt("id") }
     return when (order) {
         AlertOrder.Date -> rows.sortedWith(recent)
         AlertOrder.Priority -> rows.sortedWith(compareByDescending<JSONObject>(::alertPriority).then(recent))

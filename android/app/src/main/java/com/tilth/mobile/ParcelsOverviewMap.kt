@@ -50,9 +50,7 @@ import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.MapLibre
@@ -161,7 +159,8 @@ private fun plot(parcel: JSONObject, sensorCount: Int, level: Int, zone: String 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ParcelsMapSection(
-    api: TilthApi?, parcels: List<JSONObject>, alerts: List<JSONObject>, offline: Boolean, basemap: Basemap,
+    api: TilthApi?, parcels: List<JSONObject>, index: ParcelMapIndex, refreshMap: () -> Unit,
+    alerts: List<JSONObject>, offline: Boolean, basemap: Basemap,
     chooseBasemap: (Basemap) -> Unit, selectedId: Int?, select: (Int?) -> Unit,
     level: Int?, selectLevel: (Int?) -> Unit, crop: String?, selectCrop: (String?) -> Unit, open: (Int) -> Unit,
     canPlaceSensors: Boolean, submit: Submit, create: (() -> Unit)?,
@@ -169,7 +168,6 @@ internal fun ParcelsMapSection(
     requestedSensor: String?, clearSensor: () -> Unit, openSensors: () -> Unit,
     dark: Boolean, changeTheme: () -> Unit, pinPreferenceKey: String,
 ) {
-    var mapVersion by remember { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableStateOf("Parcelas") }
     var turn by rememberSaveable { mutableIntStateOf(0) }
     var tilted by rememberSaveable { mutableStateOf(true) }
@@ -210,24 +208,10 @@ internal fun ParcelsMapSection(
     var placing by remember { mutableStateOf<JSONObject?>(null) }
     var pendingExpanded by rememberSaveable { mutableStateOf(false) }
     var sensorToMove by remember { mutableStateOf<JSONObject?>(null) }
-    var mapData by remember { mutableStateOf(emptyMap<Int, JSONObject>()) }
-    val ids = parcels.map { it.optInt("id") }.toSet()
-    LaunchedEffect(api, ids, offline, mapVersion) {
-        if (api == null || offline || ids.isEmpty()) return@LaunchedEffect
-        while (isActive) {
-            val rows = try {
-                (api.request("/map") as JSONObject).objects("parcels")
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                try { (api.request("/parcels") as JSONArray).objects() }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { null }
-            }
-            if (rows != null) mapData = rows.filter { it.optInt("id") in ids }.associateBy { it.optInt("id") }
-            delay(15_000)
-        }
-    }
+    val mapData = index.mapParcels
+    val groups = index.visibleCollections(parcels.map { it.optInt("id") }.toSet())
+    var groupFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedGroup = groupFilter?.takeIf { key -> groups.any { it.key == key } }
     val status = parcels.associate { it.optInt("id") to parcelStatus(it, alerts) }
     val incidentParcels = alerts.map { it.optInt("parcel_id") }.toSet()
     val incidentSensors = alerts.map { it.string("sensor_id") }.filter(String::isNotBlank).toSet()
@@ -237,7 +221,8 @@ internal fun ParcelsMapSection(
             (!incidentsOnly || id in incidentParcels) &&
             (level == null || status[id]?.first == level) && (crop == null || it.string("crop") == crop) &&
             (siteFilter == null || parcelMapSites(it).any { value -> placeKey(value) == siteFilter }) &&
-            (chosenZone == null || placeKey(it.string("zone")) == chosenZone)
+            (chosenZone == null || placeKey(it.string("zone")) == chosenZone) &&
+            (selectedGroup == null || index.collectionsFor(id).any { it.key == selectedGroup })
     }
     val plots = remember(filtered, mapData, status) {
         filtered.mapNotNull { item ->
@@ -266,6 +251,7 @@ internal fun ParcelsMapSection(
         val id = createdId?.takeIf { it in located } ?: return@LaunchedEffect
         incidentsOnly = false
         zoneFilter = null
+        groupFilter = null
         mode = "Parcelas"
         confirmationId = id
         focus(id)
@@ -275,6 +261,7 @@ internal fun ParcelsMapSection(
         if (requestedSensor == null || selectedId == null) return@LaunchedEffect
         incidentsOnly = false
         zoneFilter = null
+        groupFilter = null
         mode = "Parcelas"
         previewId = selectedId
         inspectedSensor = null
@@ -312,7 +299,7 @@ internal fun ParcelsMapSection(
                     leadingIcon = { Icon(androidx.compose.ui.res.painterResource(R.drawable.nav_search), null) },
                     trailingIcon = if (query.isBlank()) null else ({
                         IconButton(onClick = {
-                            query = ""; siteFilter = null; zoneFilter = null; selectCrop(null); select(null)
+                            query = ""; siteFilter = null; zoneFilter = null; groupFilter = null; selectCrop(null); select(null)
                             previewId = null; confirmationId = null; recenter++
                         }, modifier = Modifier.semantics { contentDescription = "Limpiar búsqueda" }) {
                             Text("×", style = MaterialTheme.typography.titleLarge)
@@ -350,10 +337,11 @@ internal fun ParcelsMapSection(
                 if (searchActive) {
                     val rowHeight = with(density) { actionRowHeight.toDp() }
                     MapSuggestions(
-                        parcels, query, Modifier.heightIn(min = rowHeight, max = maxOf(rowHeight, suggestionHeight)),
+                        parcels, groups, query, Modifier.heightIn(min = rowHeight, max = maxOf(rowHeight, suggestionHeight)),
                     ) { option ->
                         focusManager.clearFocus()
                         query = option.label
+                        groupFilter = option.group
                         zoneFilter = null
                         incidentsOnly = false
                         selectLevel(null)
@@ -431,7 +419,7 @@ internal fun ParcelsMapSection(
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PanelHeading("Capas del mapa")
                 FieldAction(onClick = {
-                    query = ""; siteFilter = null; zoneFilter = null; selectCrop(null); selectLevel(null); incidentsOnly = false
+                    query = ""; siteFilter = null; zoneFilter = null; groupFilter = null; selectCrop(null); selectLevel(null); incidentsOnly = false
                     select(null); previewId = null; confirmationId = null; recenter++; sheet = ""
                 }, enabled = parcels.isNotEmpty()) { Text("Encuadrar todas") }
                 FieldAction(onClick = { sheet = "zones" }, enabled = zones.isNotEmpty()) { Text("Zonas y colores") }
@@ -493,7 +481,7 @@ internal fun ParcelsMapSection(
                     }, Modifier.fillMaxWidth())
                 MapFilter(zones.toMap()[chosenZone] ?: "Todas las zonas",
                     listOf("Todas las zonas" to null) + zones.map { (key, label) -> label to key }, { key ->
-                        zoneFilter = key; siteFilter = null; query = ""; incidentsOnly = false
+                        zoneFilter = key; siteFilter = null; groupFilter = null; query = ""; incidentsOnly = false
                         selectLevel(null); selectCrop(null); select(null)
                         previewId = null; confirmationId = null; recenter++; sheet = ""
                     }, Modifier.fillMaxWidth())
@@ -537,7 +525,7 @@ internal fun ParcelsMapSection(
         ParcelMap(latitude, longitude, { sensorToMove = null }) { lat, lon ->
             val sensorId = android.net.Uri.encode(moving.string("id"))
             submit("/sensors/$sensorId", "PATCH", JSONObject().put("lat", lat).put("lon", lon)) {
-                mapVersion++
+                refreshMap()
                 sensorToMove = null
                 placing = null
             }
@@ -959,19 +947,22 @@ private fun inside(point: LatLng, outline: List<LatLng>): Boolean {
 }
 
 private data class MapSuggestion(val label: String, val category: String,
-    val parcelId: Int? = null, val site: String? = null, val crop: String? = null)
+    val parcelId: Int? = null, val site: String? = null, val crop: String? = null, val group: String? = null)
 
 private fun parcelMapSites(parcel: JSONObject): List<String> =
     listOf(parcel.string("location"), parcel.string("zone")).filter(String::isNotBlank)
 
 @Composable
-private fun MapSuggestions(parcels: List<JSONObject>, query: String, modifier: Modifier, choose: (MapSuggestion) -> Unit) {
+private fun MapSuggestions(
+    parcels: List<JSONObject>, groups: List<ParcelCollection>, query: String, modifier: Modifier, choose: (MapSuggestion) -> Unit,
+) {
     val term = parcelSearchKey(query)
-    val options = remember(parcels, term) {
+    val options = remember(parcels, groups, term) {
         val places = placeOptions(parcels.flatMap(::parcelMapSites))
         val crops = parcels.map { it.string("crop") }.filter(String::isNotBlank).distinct()
         val byParcel = parcels.map { MapSuggestion(it.string("name"), "Parcela", parcelId = it.optInt("id")) }
-        val candidates = byParcel + places.map { MapSuggestion(it, "Sitio", site = placeKey(it)) } +
+        val byGroup = groups.map { MapSuggestion(it.path, it.typeLabel, group = it.key) }
+        val candidates = byParcel + byGroup + places.map { MapSuggestion(it, "Sitio", site = placeKey(it)) } +
             crops.map { MapSuggestion(cropName(it), "Cultivo", crop = it) }
         candidates.filter { parcelSearchKey(it.label).contains(term) }
             .sortedByDescending { parcelSearchKey(it.label).startsWith(term) }.take(8)

@@ -484,12 +484,29 @@ document.querySelectorAll("[data-capa]").forEach((b) => b.addEventListener("clic
   if (c === "tiempo") aplicarTiempo();
 }));
 function refrescarTextura() { if (fotoBase) textoCapas(fotoBase); }
-$("#b-finca").addEventListener("click", () => vistaInicial(true));
-$("#b-aerea").addEventListener("click", () => vistaInicial(true, true));
-$("#b-general").addEventListener("click", () => vistaInicial(true, false, true));
+const botonCapas = $("#b-capas");
+const panelCapas = $("#panel-capas");
+function mostrarCapas(visible) {
+  panelCapas.hidden = !visible;
+  botonCapas.setAttribute("aria-expanded", String(visible));
+}
+botonCapas.addEventListener("click", () => mostrarCapas(panelCapas.hidden));
+$("#lienzo").addEventListener("pointerdown", () => mostrarCapas(false));
+$("#vista").addEventListener("change", (event) => {
+  const view = event.target.value;
+  mostrarCapas(false);
+  vistaInicial(true, view === "aerea", view === "general");
+  event.target.value = "";
+});
 $("#b-colocar").addEventListener("click", (e) => {
   S.colocando = !S.colocando; e.target.setAttribute("aria-pressed", S.colocando); $("#lienzo").style.cursor = S.colocando ? "crosshair" : "";
   avisar(S.colocando ? "Toca un sensor y luego el sitio del terreno donde está" : "");
 });
 $("#b-girar").addEventListener("click", (e) => { controles.autoRotate = !controles.autoRotate; e.target.setAttribute("aria-pressed", controles.autoRotate); });
-addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sel) elegir(S.sel); });
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!panelCapas.hidden) {
+    mostrarCapas(false);
+    botonCapas.focus();
+  } else if (S.sel) elegir(S.sel);
+});

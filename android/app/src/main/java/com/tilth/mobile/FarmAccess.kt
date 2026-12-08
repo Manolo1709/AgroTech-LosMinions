@@ -19,6 +19,17 @@ internal fun FarmAccess(
     api: TilthApi, target: AccessTarget, online: Boolean, enabled: Boolean, isAdmin: Boolean,
     submit: Submit, message: String,
 ) {
+    val scope = when (target.scope) {
+        "holding" -> "Explotación"
+        "group" -> "Grupo"
+        "parcel" -> "Parcela"
+        else -> null
+    }
+    if (scope == null || target.id <= 0 || target.name.isBlank()) {
+        ErrorText("Elige primero dónde quieres gestionar los accesos.")
+        return
+    }
+    val scopeLabel = "$scope · ${target.name}"
     val endpoint = "/access/${target.scope}/${target.id}"
     var revision by remember(endpoint) { mutableIntStateOf(0) }
     var mode by remember(endpoint) { mutableStateOf("") }
@@ -26,7 +37,7 @@ internal fun FarmAccess(
     var remove by remember(endpoint) { mutableStateOf(false) }
     val result = organizationData(api, online, endpoint, revision)
     PanelHeading("Accesos")
-    Text(target.name, style = MaterialTheme.typography.titleLarge)
+    Text(scopeLabel, style = MaterialTheme.typography.titleLarge)
     if (!online) {
         Text("Conéctate para gestionar los accesos.", color = InkMuted)
         return
@@ -35,7 +46,7 @@ internal fun FarmAccess(
     if (rows == null) {
         val problem = result?.exceptionOrNull()
         if (problem is ApiError && problem.status == 404 && isAdmin && target.scope == "parcel") {
-            AccessForm(api, target.id, enabled, submit)
+            AccessForm(api, target.id, enabled, submit, scopeLabel)
         } else if (result == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         else {
             ErrorText(problem?.message ?: "No se pudieron cargar los accesos.")
@@ -59,13 +70,13 @@ internal fun FarmAccess(
     if (remove && original != null) {
         val name = original.string("username").ifBlank { original.string("email") }
         OrganizationConfirm("¿Retirar el acceso de $name?",
-            "Los permisos que tenga por otra explotación, grupo o parcela se mantienen.",
+            "Se retirará de $scopeLabel. Los permisos heredados se mantienen.",
             enabled, { remove = false }, message) {
             submit("$endpoint/${original.optInt("id")}", "DELETE", null) { reload() }
         }
     } else if (mode.isNotBlank()) {
         val accounts = if (mode == "account") organizationData(api, online, "/users", revision) else null
-        AccessDialog(mode, original, accounts, enabled, message, { selected = null; mode = "" }, { remove = true }) { role, address, account ->
+        AccessDialog(mode, scopeLabel, original, accounts, enabled, message, { selected = null; mode = "" }, { remove = true }) { role, address, account ->
             val body = JSONObject().put("role", role)
             when (mode) {
                 "invite" -> submit("$endpoint/invite", "POST", body.put("email", address)) { reload() }
@@ -78,7 +89,7 @@ internal fun FarmAccess(
 
 @Composable
 private fun AccessDialog(
-    mode: String, original: JSONObject?, accounts: Result<JSONObject>?, enabled: Boolean, message: String,
+    mode: String, scopeLabel: String, original: JSONObject?, accounts: Result<JSONObject>?, enabled: Boolean, message: String,
     close: () -> Unit, remove: () -> Unit, save: (String, String, Int) -> Unit,
 ) {
     var role by remember(mode, original) { mutableStateOf(original?.string("role") ?: "lector") }
@@ -92,6 +103,7 @@ private fun AccessDialog(
         text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(scopeLabel, style = MaterialTheme.typography.titleMedium)
                 ErrorText(message)
                 if (mode == "invite") OutlinedTextField(address, { address = it.take(120) },
                     label = { Text("Correo electrónico") }, singleLine = true,
