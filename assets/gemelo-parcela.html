@@ -27,7 +27,12 @@
   html { color-scheme: light; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fondo); color: var(--texto); font: 14px/1.35 Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
   #app { position: fixed; inset: 0; background: var(--fondo); touch-action: none; }
-  #lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+  #lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none;
+    /* sin marco: el terreno se funde con la página hacia los bordes en vez de cortarse */
+    --borde-x: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
+    --borde-y: linear-gradient(to bottom, transparent, #000 14%, #000 84%, transparent);
+    -webkit-mask-image: var(--borde-x), var(--borde-y); -webkit-mask-composite: source-in;
+            mask-image: var(--borde-x), var(--borde-y); mask-composite: intersect; }
   #etiquetas { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .etq { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer; white-space: nowrap;
          background: var(--papel); border: 1px solid var(--linea); border-radius: 999px; padding: 3px 9px 3px 7px; font-weight: 600; font-size: 12px; box-shadow: var(--sombra);
@@ -46,6 +51,7 @@
   .grupo button.ico { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border-radius: 10px; position: relative; color: var(--texto); }
   .grupo button.ico svg { width: 19px; height: 19px; }
   .grupo button.ico.actual { background: var(--ok-fondo); color: var(--bosque); }
+  .grupo button.ico[aria-pressed=true] { background: var(--bosque); color: var(--sobre-bosque, #fff); }
   .grupo button.ico[aria-expanded=true] { background: var(--papel-2); }
   @media (hover: hover) and (pointer: fine) {
     .grupo button.ico[data-tip]::after { content: attr(data-tip); position: absolute; right: calc(100% + 10px); top: 50%; transform: translate(4px, -50%); opacity: 0; pointer-events: none;
@@ -267,6 +273,19 @@ function textoCapas(ortofoto) {
   textura.needsUpdate = true;
 }
 
+// Fundido: el terreno (y lo que hay encima) se vuelve transparente al alejarse del centro, sin corte ni pared
+const FUNDIDO = { r0: { value: 0 }, r1: { value: 1 } };
+function fundir(mat, instancias) {
+  mat.transparent = true;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uR0 = FUNDIDO.r0; sh.uniforms.uR1 = FUNDIDO.r1;
+    sh.vertexShader = "varying vec2 vXZ;\n" + sh.vertexShader.replace("#include <begin_vertex>",
+      "#include <begin_vertex>\n" + (instancias ? "vXZ = (instanceMatrix * vec4(transformed, 1.0)).xz;" : "vXZ = position.xz;"));
+    sh.fragmentShader = "uniform float uR0; uniform float uR1; varying vec2 vXZ;\n" + sh.fragmentShader.replace("#include <dithering_fragment>",
+      "#include <dithering_fragment>\n  gl_FragColor.a *= 1.0 - smoothstep(uR0, uR1, length(vXZ));");
+  };
+  return mat;
+}
 function texturaCapas() {
   const c = document.createElement("canvas"); c.width = 64; c.height = 256; const g = c.getContext("2d"), r = semilla(5);
   [["#7a5a3e", 0], ["#6a4b32", .18], ["#5a3f2a", .38], ["#4d3524", .58], ["#3f2b1e", .8], ["#33231a", 1]].forEach((b, i, a) => { if (i < a.length - 1) { g.fillStyle = b[0]; g.fillRect(0, b[1] * 256, 64, (a[i + 1][1] - b[1]) * 256 + 1); } });
@@ -286,7 +305,8 @@ function construirIsla() {
   }
   geo.setAttribute("position", new T.BufferAttribute(pos, 3)); geo.setAttribute("uv", new T.BufferAttribute(uv, 2)); geo.setIndex(idx);
   textura = new T.CanvasTexture(lienzoTex); textura.colorSpace = T.SRGBColorSpace; textura.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  malla = new T.Mesh(geo, new T.MeshLambertMaterial({ map: textura })); malla.receiveShadow = true; isla.add(malla);
+  malla = new T.Mesh(geo, fundir(new T.MeshLambertMaterial({ map: textura })));
+  FUNDIDO.r0.value = S.H * 0.42; FUNDIDO.r1.value = S.H * 0.98; malla.receiveShadow = true; isla.add(malla);
   // corte de tierra por los cuatro lados y fondo: es lo que hace que parezca una maqueta
   const pg = new T.BufferGeometry(), np = 4 * (N + 1) * 2;
   pg.setAttribute("position", new T.BufferAttribute(new Float32Array(np * 3), 3)); pg.setAttribute("uv", new T.BufferAttribute(new Float32Array(np * 2), 2));
@@ -296,6 +316,8 @@ function construirIsla() {
   pared = new T.Mesh(pg, new T.MeshStandardMaterial({ map: texturaCapas(), roughness: 1, side: T.DoubleSide })); pared.receiveShadow = true; pared.castShadow = false; isla.add(pared);
   pared.userData.fondo = new T.Mesh(new T.PlaneGeometry(2 * S.H, 2 * S.H), new T.MeshStandardMaterial({ color: "#2a1d14", roughness: 1 }));
   pared.userData.fondo.rotation.x = Math.PI / 2; isla.add(pared.userData.fondo);
+  // Sin paredes ni fondo: la finca no es un bloque recortado, el terreno se pierde en la página
+  pared.visible = false; pared.userData.fondo.visible = false;
   actualizarRelieve();
 }
 function actualizarRelieve() {
@@ -370,7 +392,7 @@ function sembrar() {
   if (!lista.length) return;
   const V = 3, grupos = Array.from({ length: V }, () => []);
   lista.slice(0, 3500).forEach((a, i) => grupos[i % V].push(a));
-  const E = ESPECIES[esp], mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), c = new T.Color(), r = semilla(31);
+  const E = ESPECIES[esp], mat = fundir(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), true), c = new T.Color(), r = semilla(31);
   grupos.forEach((g, vi) => {
     if (!g.length) return;
     const m = new T.InstancedMesh(modeloArbol(esp, vi + 1), mat, g.length);
@@ -514,6 +536,7 @@ async function montar(ortofoto) {
   gr.addColorStop(0, "rgba(38,59,44,.34)"); gr.addColorStop(0.55, "rgba(38,59,44,.12)"); gr.addColorStop(1, "rgba(0,0,0,0)"); sg.fillStyle = gr; sg.fillRect(0, 0, 128, 128);
   sombraSuelo = new T.Mesh(new T.PlaneGeometry(S.H * 3.4, S.H * 3.4), new T.MeshBasicMaterial({ map: new T.CanvasTexture(sc), transparent: true, depthWrite: false, fog: false }));
   sombraSuelo.rotation.x = -Math.PI / 2; sombraSuelo.position.y = S.base - S.H * 0.55; scene.add(sombraSuelo);
+  sombraSuelo.visible = false;   // ya no flota como un bloque: sin sombra debajo
 
   sembrar(); colocarSensores(); aplicarTiempo(); cartelRiego();
   if (!S.esc.arboles.length && S.esc.marco_m) aviso("No se han encontrado árboles en la foto dentro del contorno");
@@ -551,7 +574,7 @@ async function montar(ortofoto) {
   (function bucle(t) {
     requestAnimationFrame(bucle); const dt = Math.min(0.05, (t - t0) / 1000); t0 = t;
     // la maqueta flota: sube y baja despacio
-    const b = REDUCIDO ? 0 : Math.sin(t / 1900) * S.H * 0.004; isla.position.y = b; sombraSuelo.material.opacity = 0.9 - b / (S.H * 0.02) * 0.1;
+    const b = 0; isla.position.y = b; sombraSuelo.material.opacity = 0.9 - b / (S.H * 0.02) * 0.1;
     controles.update(); limitarObjetivo();
     pines.forEach((p, i) => {
       if (p.s.estado === "alerta" && !REDUCIDO) { const k = 1 + 0.25 * Math.sin(t / 260 + i); p.aro.scale.setScalar(k); p.aro.material.opacity = 0.75 - 0.35 * Math.abs(Math.sin(t / 260 + i)); }
