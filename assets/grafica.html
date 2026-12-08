@@ -7,26 +7,17 @@
 <style>
   :root { --noche:#13140e; --panel:#1b1c15; --panel2:#24251c; --linea:#33342b; --cal:#f4f3e8; --muted:#a3a297; --verde:#6cc24a; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--panel); color: var(--cal); font-family: Inter, system-ui, sans-serif; }
-  body { display: flex; flex-direction: column; }
-  .barra { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 6px; align-items: center; }
+  html, body { margin: 0; height: 100%; background: var(--noche); color: var(--cal); font-family: Inter, system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; overflow-y: auto; }
+  .barra { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; align-items: center; flex: none; }
   .barra .sep { flex: 1 1 8px; }
-  button, select { min-height: 34px; padding: 0 11px; background: transparent; color: var(--cal); border: 1px solid #f4f3e844; border-radius: 3px; font: 500 12px Inter, system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
-  select { text-transform: none; letter-spacing: 0; background: var(--panel2); }
-  button:hover, select:hover { border-color: var(--cal); }
+  button { min-height: 34px; padding: 0 11px; background: transparent; color: var(--cal); border: 1px solid #f4f3e844; border-radius: 3px; font: 500 12px Inter, system-ui, sans-serif; cursor: pointer; }
+  button:hover { border-color: var(--cal); }
   button[aria-pressed="true"] { background: var(--cal); color: var(--noche); border-color: var(--cal); }
-  button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 2px solid var(--cal); outline-offset: 2px; }
-  .leyenda { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 12px 8px; }
-  .leyenda button { text-transform: none; letter-spacing: 0; font-size: 13px; display: inline-flex; gap: 7px; align-items: center; }
-  .leyenda i { width: 12px; height: 4px; border-radius: 2px; display: inline-block; }
-  .leyenda button[aria-pressed="false"] { opacity: .45; }
-  .leyenda button[aria-pressed="true"] { background: transparent; color: var(--cal); border-color: #f4f3e888; }
-  #lienzo { position: relative; flex: 1 1 auto; min-height: 240px; touch-action: none; }
+  button:focus-visible, canvas:focus-visible { outline: 2px solid var(--cal); outline-offset: 2px; }
+  #lienzo { position: relative; flex: 1 1 auto; min-height: 240px; touch-action: pan-y; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
-  #tip { position: absolute; pointer-events: none; background: #0e0f0acc; border: 1px solid var(--linea); border-radius: 4px; padding: 8px 10px; font-size: 12px; line-height: 1.5; max-width: 260px; display: none; backdrop-filter: blur(2px); }
-  #tip b { font-weight: 600; }
-  #tip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
-  .pie { padding: 0 12px 8px; font-size: 12px; color: var(--muted); min-height: 8px; }
+  #tip { position: absolute; pointer-events: none; background: var(--noche); border: 1px solid var(--linea); border-radius: 8px; padding: 6px 9px; font-size: 12px; line-height: 1.45; max-width: 260px; display: none; box-shadow: 0 6px 20px #0000001f; }
   #aviso { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--muted); padding: 1rem; }
 </style>
 <link rel="stylesheet" href="campo-panel.css">
@@ -38,170 +29,150 @@
   <button data-rango="30d" aria-pressed="false">30 días</button>
   <button data-rango="prev" aria-pressed="false" title="Último día y los 3 siguientes con la previsión del tiempo">Previsión</button>
   <span class="sep"></span>
-  <!-- Solo aparece al acercar una zona (arrastrando o con la rueda) -->
-  <button id="reset" type="button" hidden>Ver todo</button>
+  <!-- Solo aparece al acercar una zona -->
+  <button id="todo" type="button" hidden>Ver todo</button>
 </div>
-<div class="leyenda" id="leyenda" role="group" aria-label="Datos que se muestran"></div>
 <div id="lienzo">
-  <canvas id="c" tabindex="0" aria-label="Gráfica de los sensores de la parcela. Arrastra para acercar una zona y haz doble clic para verla entera."></canvas>
+  <canvas id="c" tabindex="0" aria-label="Datos de la parcela, una franja por sensor. Arrastra para acercar una zona y haz doble clic para verla entera."></canvas>
   <div id="tip" role="tooltip"></div>
-  <div id="aviso"></div>
+  <div id="aviso" role="status"></div>
 </div>
-<div class="pie" id="pie" role="status"></div>
 <script>
 (function () {
   "use strict";
+  // Una franja por dato, todas con el mismo eje de tiempo. Cada franja tiene su escala y su tempero,
+  // y su cabecera dice el valor de ahora (o el del momento bajo el ratón).
   var params = new URLSearchParams(location.search);
   var PARCELA = params.get("parcel") || params.get("parcela") || "1";
   var API = params.get("api") || (location.port === "3000" ? location.protocol + "//" + location.hostname + ":8000/api" : location.origin + "/api");
   var ZONA = "Europe/Madrid";
   var H = 3600e3, D = 24 * H;
-  // Colores del lienzo: salen de las variables CSS (campo-panel.css los pone en claro)
   var CSSV = getComputedStyle(document.documentElement);
   function cv(n, d) { var v = CSSV.getPropertyValue(n).trim(); return v || d; }
   function alfa(hex, aa) { return /^#[0-9a-f]{6}$/i.test(hex) ? hex + aa : hex; }
-  var LZ = { fondo: cv("--noche", "#13140e"), texto: cv("--cal", "#f4f3e8"), tenue: cv("--muted", "#a3a297"), linea: cv("--linea", "#33342b") };
+  var LZ = { texto: cv("--cal", "#f4f3e8"), tenue: cv("--muted", "#a3a297"), linea: cv("--linea", "#33342b"), rojo: cv("--rojo", "#d2603a") };
   var COLORES = { humedad_suelo: "#2f87ad", temperatura: "#d2603a", luminosidad: "#b9850f", humedad_ambiente: "#4f9a35" };
-  var EXTRA = ["#b98ae0", "#e06fa0", "#8fd0c4", "#c9c26a"];
+  var EXTRA = ["#8a6fc0", "#c0578a", "#3f9c8c", "#8f8a3a"];
   var RANGOS = { "24h": [24 * H, 0], "7d": [7 * D, 0], "30d": [30 * D, 0], "prev": [24 * H, 3 * D] };
+  var FUENTE = "Inter, system-ui, sans-serif";
 
-  var cv = document.getElementById("c"), ctx = cv.getContext("2d");
-  var lienzo = document.getElementById("lienzo"), tip = document.getElementById("tip");
-  var pie = document.getElementById("pie"), aviso = document.getElementById("aviso");
-  var botonTodo = document.getElementById("reset");
+  var lienzoCv = document.getElementById("c"), ctx = lienzoCv.getContext("2d");
+  var lienzo = document.getElementById("lienzo"), tip = document.getElementById("tip"), aviso = document.getElementById("aviso");
+  var botonTodo = document.getElementById("todo");
 
-  var preset = "24h";
-  var vista = null;            // {a, b} en ms
-  var datos = null;            // respuesta de la API
-  var series = [];             // series dibujables (sensores + tiempo)
-  var visibles = {};           // id -> bool
-  var seleccionIzq = null, seleccionDer = null;   // ejes: los dos primeros datos visibles con unidades distintas
+  var preset = "24h", vista = null, datos = null, franjas = [];
   var W = 0, Hh = 0, dpr = 1;
-  var M = { l: 56, r: 56, t: 24, b: 46 };
-  var sinZoom = true;           // vista = el rango elegido (no se ha acercado ni movido)
-  var cursor = null, brush = null, pidFetch = 0, temporizador = null;
+  var M = { l: 54, r: 18, t: 6, b: 30 };   // margen; abajo va el eje del tiempo
+  var CAB = 30, ALTO_MIN = 96;              // cabecera y alto mínimo de cada franja
+  var sinZoom = true, cursor = null, brush = null, pidFetch = 0, temporizador = null;
+  // Entrada: las líneas se dibujan de izquierda a derecha al abrir la gráfica o cambiar de periodo
+  // (no al acercar, moverse ni al refrescarse sola). Cada franja sale un poco después que la de encima.
+  var REDUCIDO = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var DURACION = 650, RETRASO_FRANJA = 60, animarAlLlegar = true;
+  var entrada = REDUCIDO ? null : Infinity;   // Infinity = esperando los datos: las líneas aún no se ven
+  function salida(t) { return 1 - Math.pow(1 - t, 3); }
+  function avance(i) {
+    if (!entrada) return 1;
+    var k = (performance.now() - entrada - i * RETRASO_FRANJA) / DURACION;
+    return k <= 0 ? 0 : k >= 1 ? 1 : salida(k);
+  }
+  function empezarEntrada() {
+    if (REDUCIDO) return;
+    entrada = performance.now();
+    (function paso() {
+      dibujar();
+      if (performance.now() - entrada < DURACION + RETRASO_FRANJA * franjas.length) requestAnimationFrame(paso);
+      else { entrada = null; dibujar(); }
+    })();
+  }
 
   var fmtHora = new Intl.DateTimeFormat("es-ES", { timeZone: ZONA, hour: "2-digit", minute: "2-digit" });
   var fmtDia = new Intl.DateTimeFormat("es-ES", { timeZone: ZONA, day: "numeric", month: "short" });
   var fmtCompleto = new Intl.DateTimeFormat("es-ES", { timeZone: ZONA, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   var fmtClave = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit" });
 
-  function vis(s, v) { return s.unidad === "lux" ? v / 1000 : v; }
-  function uni(s) { return s.unidad === "lux" ? "klux" : s.unidad; }
+  function vis(u, v) { return u === "lux" ? v / 1000 : v; }
+  function uni(u) { return u === "lux" ? "klux" : u; }
   function num(v, d) { return v == null ? "—" : (+v).toLocaleString("es-ES", { maximumFractionDigits: d == null ? 1 : d }); }
   function ms(iso) { return Date.parse(iso); }
 
   // ---- Datos ------------------------------------------------------------------------
-  function rangoDePreset(p) {
-    var r = RANGOS[p], ahora = Date.now();
-    return { a: ahora - r[0], b: ahora + r[1] };
-  }
-
+  function rangoDePreset(p) { var r = RANGOS[p], ahora = Date.now(); return { a: ahora - r[0], b: ahora + r[1] }; }
   function cabeceras() {
     var h = {};
     try { var t = localStorage.getItem("tilth_token"); if (t) { var v = t; try { var j = JSON.parse(t); if (typeof j === "string") v = j; } catch (e2) {} h.Authorization = "Bearer " + v; } } catch (e) {}
     return h;
   }
-
   function cargar() {
     var mi = ++pidFetch;
     var url = API + "/parcels/" + encodeURIComponent(PARCELA) + "/series?from=" + encodeURIComponent(new Date(vista.a).toISOString()) +
       "&to=" + encodeURIComponent(new Date(vista.b).toISOString()) + "&points=" + Math.max(60, Math.round((W - M.l - M.r) / 3));
-    pie.textContent = "Cargando…";
     fetch(url, { headers: cabeceras() }).then(function (r) {
       if (r.status === 401) throw new Error("Entra con tu usuario para ver el histórico.");
       if (!r.ok) return r.json().then(function (e) { throw new Error(e.detail || ("Error " + r.status)); });
       return r.json();
     }).then(function (d) {
       if (mi !== pidFetch) return;
-      datos = d; prepararSeries(); aviso.style.display = "none"; dibujar(); describir();
+      datos = d; prepararFranjas(); aviso.style.display = franjas.length ? "none" : "flex";
+      if (!franjas.length) aviso.textContent = "Esta parcela todavía no tiene sensores.";
+      if (animarAlLlegar) { animarAlLlegar = false; empezarEntrada(); } else dibujar();
     }).catch(function (e) {
       if (mi !== pidFetch) return;
-      aviso.textContent = e.message || "No se pudo cargar la gráfica."; aviso.style.display = "flex"; pie.textContent = "";
+      aviso.textContent = e.message || "No se pudo cargar la gráfica."; aviso.style.display = "flex";
+      if (entrada === Infinity) entrada = null;
     });
   }
-
   function pedir(retraso) { clearTimeout(temporizador); temporizador = setTimeout(cargar, retraso == null ? 220 : retraso); }
 
-  function prepararSeries() {
-    var anteriores = visibles;
-    series = [];
-    var extras = 0;
+  function prepararFranjas() {
+    franjas = []; var extras = 0;
     datos.series.forEach(function (s) {
-      var pts = s.points.map(function (p) { return { t: ms(p.t), v: p.avg, lo: p.min, hi: p.max, n: p.n }; });
-      series.push({
-        id: s.sensor_id, nombre: s.label, unidad: s.unit, tipo: "sensor", pts: pts,
-        color: COLORES[s.type] || EXTRA[extras++ % EXTRA.length],
+      franjas.push({
+        id: s.sensor_id, nombre: s.label, unidad: s.unit, color: COLORES[s.type] || EXTRA[extras++ % EXTRA.length],
+        pts: s.points.map(function (p) { return { t: ms(p.t), v: p.avg, lo: p.min, hi: p.max }; }),
         tempero: s.range_low != null && s.range_high != null ? [s.range_low, s.range_high] : null,
         umbrales: [s.threshold_low, s.threshold_high],
       });
     });
-    if (datos.weather && datos.weather.length) {
-      series.push({ id: "w-temp", nombre: "Temperatura exterior", unidad: "ºC", tipo: "linea", dash: true, color: "#f0a58a",
-        pts: datos.weather.filter(function (h) { return h.temp != null; }).map(function (h) { return { t: ms(h.t), v: h.temp }; }) });
-      series.push({ id: "w-lluvia", nombre: "Lluvia", unidad: "mm", tipo: "barras", color: "#7fb8e0",
-        pts: datos.weather.map(function (h) { return { t: ms(h.t), v: h.lluvia_mm || 0 }; }) });
-    }
-    series.forEach(function (s) {
-      // Por defecto se ven los sensores; el tiempo exterior, solo con la previsión o si se activa.
-      visibles[s.id] = anteriores[s.id] != null ? anteriores[s.id] : (s.tipo === "sensor" || preset === "prev");
+    // Mismo nombre dos veces: se añade el código del sensor para distinguirlos
+    franjas.forEach(function (f) { if (franjas.filter(function (o) { return o.nombre === f.nombre; }).length > 1) f.nombre += " · " + f.id.toUpperCase(); });
+    // El tiempo exterior: temperatura (línea) y lluvia (barras) en una franja propia, si hay datos
+    var w = (datos.weather || []);
+    var temp = w.filter(function (h) { return h.temp != null; }).map(function (h) { return { t: ms(h.t), v: h.temp }; });
+    if (temp.length) franjas.push({
+      id: "tiempo", nombre: "Tiempo exterior", unidad: "ºC", color: "#c77a5a", tiempo: true, pts: temp,
+      lluvia: w.map(function (h) { return { t: ms(h.t), v: h.lluvia_mm || 0 }; }),
     });
-    armarControles();
-  }
-
-  // Eje izquierdo: el primer dato visible; derecho: el siguiente con otra unidad (las barras de lluvia no llevan eje)
-  function elegirEjes() {
-    var vs = series.filter(function (s) { return visibles[s.id] && s.tipo !== "barras"; });
-    seleccionIzq = vs[0] ? vs[0].id : null;
-    var otro = vs.filter(function (s) { return vs[0] && uni(s) !== uni(vs[0]); })[0];
-    seleccionDer = otro ? otro.id : null;
-  }
-
-  function armarControles() {
-    var ley = document.getElementById("leyenda");
-    ley.textContent = "";
-    series.forEach(function (s) {
-      var b = document.createElement("button");
-      b.type = "button"; b.setAttribute("aria-pressed", visibles[s.id] ? "true" : "false");
-      var i = document.createElement("i"); i.style.background = s.color;
-      // El código del sensor solo hace falta si hay dos con el mismo nombre
-      var repetido = series.filter(function (o) { return o.nombre === s.nombre; }).length > 1;
-      b.appendChild(i); b.appendChild(document.createTextNode(s.nombre + (repetido ? " · " + s.id.toUpperCase() : "")));
-      b.addEventListener("click", function () { visibles[s.id] = !visibles[s.id]; armarControles(); dibujar(); });
-      ley.appendChild(b);
-    });
+    lienzo.style.minHeight = (franjas.length * ALTO_MIN + M.t + M.b) + "px";
   }
 
   // ---- Escalas ----------------------------------------------------------------------
-  function ampliar(s) {
+  function escala(f) {
     var lo = Infinity, hi = -Infinity;
-    s.pts.forEach(function (p) {
+    f.pts.forEach(function (p) {
       if (p.t < vista.a || p.t > vista.b) return;
       var a = p.lo != null ? p.lo : p.v, b = p.hi != null ? p.hi : p.v;
       if (a < lo) lo = a; if (b > hi) hi = b;
     });
-    if (s.tipo === "barras") { lo = 0; hi = Math.max(hi, 5); }
     if (!isFinite(lo)) { lo = 0; hi = 1; }
-    if (s.tempero && (s.id === seleccionIzq || s.id === seleccionDer)) { lo = Math.min(lo, s.tempero[0]); hi = Math.max(hi, s.tempero[1]); }
+    if (f.tempero) { lo = Math.min(lo, f.tempero[0]); hi = Math.max(hi, f.tempero[1]); }
     if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
-    var pad = (hi - lo) * 0.1;
-    s.lo = s.tipo === "barras" ? 0 : lo - pad; s.hi = hi + pad * (s.tipo === "barras" ? 2.5 : 1);
-    // Lo que no puede ser negativo (ni pasar de 100 %) no se dibuja fuera de su rango.
-    if (s.unidad === "%" || s.unidad === "lux" || s.unidad === "mm") s.lo = Math.max(0, s.lo);
-    if (s.unidad === "%") s.hi = Math.min(100, s.hi);
+    var pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+    if (f.unidad === "%" || f.unidad === "lux") lo = Math.max(0, lo);
+    if (f.unidad === "%") hi = Math.min(100, hi);
+    f.lo = lo; f.hi = hi;
   }
-
   function xDe(t) { return M.l + (t - vista.a) / (vista.b - vista.a) * (W - M.l - M.r); }
   function tDe(x) { return vista.a + (x - M.l) / (W - M.l - M.r) * (vista.b - vista.a); }
-  function yDe(s, v) { return Hh - M.b - (v - s.lo) / (s.hi - s.lo) * (Hh - M.t - M.b); }
+  function yDe(f, v) { return f.y1 - (v - f.lo) / (f.hi - f.lo) * (f.y1 - f.y0); }
 
-  var PASOS = [60e3, 2 * 60e3, 5 * 60e3, 10 * 60e3, 15 * 60e3, 30 * 60e3, H, 2 * H, 3 * H, 6 * H, 12 * H, D, 2 * D, 7 * D, 14 * D, 30 * D];
+  var PASOS = [10 * 60e3, 15 * 60e3, 30 * 60e3, H, 2 * H, 3 * H, 6 * H, 12 * H, D, 2 * D, 7 * D, 14 * D, 30 * D];
   function paso() {
     var ideal = (vista.b - vista.a) / Math.max(3, Math.floor((W - M.l - M.r) / 90));
     for (var i = 0; i < PASOS.length; i++) if (PASOS[i] >= ideal) return PASOS[i];
     return PASOS[PASOS.length - 1];
   }
-  function offsetZona(t) {  // minutos de diferencia de Madrid respecto a UTC en ese instante
+  function offsetZona(t) {
     var p = new Intl.DateTimeFormat("en-US", { timeZone: ZONA, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(t)), o = {};
     p.forEach(function (x) { o[x.type] = +x.value; });
     return (Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute) - Math.floor(t / 60e3) * 60e3) / 60e3;
@@ -211,230 +182,211 @@
   function ajustar() {
     var r = lienzo.getBoundingClientRect();
     dpr = window.devicePixelRatio || 1;
-    W = Math.max(280, r.width); Hh = Math.max(220, r.height);
-    cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr);
+    W = Math.max(280, r.width); Hh = Math.max(200, r.height);
+    lienzoCv.width = Math.round(W * dpr); lienzoCv.height = Math.round(Hh * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    M.l = W < 520 ? 44 : 56; M.r = W < 520 ? 44 : 56;
+    M.l = W < 520 ? 44 : 54;
+  }
+
+  function cercano(f, t, pts) {
+    pts = pts || f.pts; if (!pts.length) return null;
+    var lo = 0, hi = pts.length - 1;
+    while (lo < hi) { var m = (lo + hi) >> 1; if (pts[m].t < t) lo = m + 1; else hi = m; }
+    var c = pts[lo]; if (lo > 0 && Math.abs(pts[lo - 1].t - t) < Math.abs(c.t - t)) c = pts[lo - 1];
+    var tol = Math.max((vista.b - vista.a) / 25, datos ? datos.bucket_seconds * 2000 : 0, f.tiempo ? 1.2 * H : 0);
+    return Math.abs(c.t - t) <= tol ? c : null;
+  }
+  function ultimo(f) {   // el dato más reciente que no es del futuro
+    for (var i = f.pts.length - 1; i >= 0; i--) if (f.pts[i].t <= Date.now()) return f.pts[i];
+    return null;
+  }
+  function espaciado(f) {
+    if (f._esp && f._espN === f.pts.length) return f._esp;
+    var d = []; for (var i = 1; i < f.pts.length; i++) d.push(f.pts[i].t - f.pts[i - 1].t);
+    d.sort(function (a, b) { return a - b; });
+    f._espN = f.pts.length; f._esp = d.length ? d[d.length >> 1] : 0;
+    return f._esp;
   }
 
   function dibujar() {
     if (!vista) return;
     ctx.clearRect(0, 0, W, Hh);
-    elegirEjes();
-    var act = series.filter(function (s) { return visibles[s.id]; });
-    act.forEach(ampliar);
-    var izq = series.filter(function (s) { return s.id === seleccionIzq; })[0];
-    var der = series.filter(function (s) { return s.id === seleccionDer; })[0];
-    if (izq) ampliar(izq); if (der) ampliar(der);
+    var n = franjas.length; if (!n) return;
+    var x0 = M.l, x1 = W - M.r, alto = (Hh - M.t - M.b) / n, ahora = Date.now();
+    var tCursor = cursor && !brush && cursor.x >= x0 && cursor.x <= x1 ? tDe(cursor.x) : null;
+    franjas.forEach(function (f, i) { f.y0 = M.t + i * alto + CAB; f.y1 = M.t + (i + 1) * alto - 10; escala(f); });
 
-    // Fondo de la zona de datos y previsión
-    var ahora = Date.now(), x0 = M.l, x1 = W - M.r;
+    // Zona de previsión, de arriba abajo
     if (ahora < vista.b) {
       var xa = Math.max(x0, xDe(ahora));
-      ctx.fillStyle = alfa(LZ.texto, "0d"); ctx.fillRect(xa, M.t, x1 - xa, Hh - M.t - M.b);
-      ctx.fillStyle = LZ.tenue; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "right";
-      ctx.fillText("Previsión", x1 - 6, M.t + 13);
+      ctx.fillStyle = alfa(LZ.texto, "0a"); ctx.fillRect(xa, M.t, x1 - xa, Hh - M.t - M.b);
     }
 
-    // Rejilla y eje del tiempo
-    var st = paso(), off = offsetZona(vista.a) * 60e3;
-    var t = Math.ceil((vista.a + off) / st) * st - off;
-    ctx.strokeStyle = LZ.linea; ctx.lineWidth = 1; ctx.fillStyle = LZ.tenue; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "center";
+    franjas.forEach(function (f, i) {
+      var top = M.t + i * alto;
+      // Separación entre franjas
+      if (i) { ctx.strokeStyle = LZ.linea; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, Math.round(top) + 0.5); ctx.lineTo(x1, Math.round(top) + 0.5); ctx.stroke(); }
+
+      // Cabecera: nombre y valor (de ahora, o del momento bajo el ratón)
+      var p = tCursor != null ? cercano(f, tCursor) : ultimo(f);
+      ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+      ctx.font = "500 13px " + FUENTE; ctx.fillStyle = LZ.texto;
+      ctx.fillText(f.nombre, x0, top + 20);
+      var xv = x0 + ctx.measureText(f.nombre).width + 10;
+      ctx.font = "600 15px " + FUENTE; ctx.fillStyle = f.color;
+      var txt = p ? num(vis(f.unidad, p.v), 1) + " " + uni(f.unidad) : tCursor != null ? "—" : "Sin datos";
+      ctx.fillText(txt, xv, top + 20);
+      if (f.tiempo && f.lluvia) {
+        var ll = tCursor != null ? cercano(f, tCursor, f.lluvia) : null;
+        var xm = xv + ctx.measureText(txt).width + 10;
+        if (ll && ll.v > 0) { ctx.font = "500 13px " + FUENTE; ctx.fillStyle = "#4f8fbf"; ctx.fillText("lluvia " + num(ll.v, 1) + " mm", xm, top + 20); }
+      }
+
+      // Escala: el máximo y el mínimo de la franja
+      ctx.font = "11px " + FUENTE; ctx.fillStyle = LZ.tenue; ctx.textAlign = "right";
+      ctx.fillText(num(vis(f.unidad, f.hi), vis(f.unidad, f.hi - f.lo) > 20 ? 0 : 1), x0 - 8, f.y0 + 8);
+      ctx.fillText(num(vis(f.unidad, f.lo), vis(f.unidad, f.hi - f.lo) > 20 ? 0 : 1), x0 - 8, f.y1);
+
+      // Tempero (la franja verde del rango ideal) y umbrales de aviso: fijos, no se animan
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, f.y0 - 2, x1 - x0, f.y1 - f.y0 + 4); ctx.clip();
+      if (f.tempero) { var ya = yDe(f, f.tempero[1]), yb = yDe(f, f.tempero[0]); ctx.fillStyle = "#6cc24a1f"; ctx.fillRect(x0, ya, x1 - x0, yb - ya); }
+      if (f.umbrales) { ctx.strokeStyle = alfa(LZ.rojo, "88"); ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+        f.umbrales.forEach(function (u) { if (u == null) return; var yy = Math.round(yDe(f, u)) + 0.5; ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); });
+        ctx.setLineDash([]); }
+      ctx.restore();
+      // Los datos se recortan hasta donde ha llegado la entrada de esta franja
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, f.y0 - 2, (x1 - x0) * avance(i), f.y1 - f.y0 + 4); ctx.clip();
+      // Lluvia en barras (escala propia, desde abajo)
+      if (f.lluvia) {
+        var maxL = Math.max(2, Math.max.apply(null, f.lluvia.map(function (q) { return q.v; }))), anchoB = Math.max(1, (x1 - x0) / ((vista.b - vista.a) / H) * 0.8);
+        ctx.fillStyle = "#7fb8e0aa";
+        f.lluvia.forEach(function (q) { if (!q.v || q.t < vista.a || q.t > vista.b) return; var hb = q.v / maxL * (f.y1 - f.y0) * 0.7; ctx.fillRect(xDe(q.t) - anchoB / 2, f.y1 - hb, anchoB, hb); });
+      }
+      var pts = f.pts.filter(function (q) { return q.t >= vista.a - (vista.b - vista.a) * 0.05 && q.t <= vista.b + (vista.b - vista.a) * 0.05; });
+      if (pts.length) {
+        // Del mínimo al máximo de cada tramo, suave
+        if (pts.some(function (q) { return q.hi > q.lo; })) {
+          ctx.fillStyle = alfa(f.color, "1f"); ctx.beginPath();
+          pts.forEach(function (q, k) { var xx = xDe(q.t), yy = yDe(f, q.hi != null ? q.hi : q.v); k ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); });
+          for (var k = pts.length - 1; k >= 0; k--) ctx.lineTo(xDe(pts[k].t), yDe(f, pts[k].lo != null ? pts[k].lo : pts[k].v));
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.strokeStyle = f.color; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.setLineDash(f.tiempo ? [6, 4] : []);
+        ctx.beginPath();
+        var abierto = false, ant = null, hueco = Math.max(espaciado(f) * 3.5, datos ? datos.bucket_seconds * 2000 : 0, f.tiempo ? 3 * H : 0);
+        pts.forEach(function (q) { var xx = xDe(q.t), yy = yDe(f, q.v); if (!abierto || (ant && q.t - ant > hueco)) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy); abierto = true; ant = q.t; });
+        ctx.stroke(); ctx.setLineDash([]);
+        if (pts.length < 40) { ctx.fillStyle = f.color; pts.forEach(function (q) { ctx.beginPath(); ctx.arc(xDe(q.t), yDe(f, q.v), 2.2, 0, 6.3); ctx.fill(); }); }
+        if (p && tCursor != null) { ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(xDe(p.t), yDe(f, p.v), 4, 0, 6.3); ctx.fill(); }
+      }
+      ctx.restore();
+
+      // Avisos de este sensor: un triángulo abajo
+      if (datos) datos.alerts.forEach(function (a) {
+        if (a.sensor_id !== f.id) return;
+        var ta = ms(a.t); if (ta < vista.a || ta > vista.b) return;
+        var xx = xDe(ta), yy = f.y1 + 4;
+        ctx.fillStyle = a.type === "CAIDO" ? LZ.tenue : LZ.rojo;
+        ctx.beginPath(); ctx.moveTo(xx, yy - 8); ctx.lineTo(xx - 5, yy + 1); ctx.lineTo(xx + 5, yy + 1); ctx.closePath(); ctx.fill();
+      });
+    });
+
+    // Eje del tiempo, abajo
+    var st = paso(), off = offsetZona(vista.a) * 60e3, t = Math.ceil((vista.a + off) / st) * st - off, yb2 = Hh - M.b;
+    ctx.strokeStyle = LZ.linea; ctx.beginPath(); ctx.moveTo(x0, yb2 + 0.5); ctx.lineTo(x1, yb2 + 0.5); ctx.stroke();
+    ctx.font = "11px " + FUENTE; ctx.textAlign = "center"; ctx.fillStyle = LZ.tenue;
     var ultimoDia = "";
     for (; t <= vista.b; t += st) {
-      var x = Math.round(xDe(t)) + 0.5;
-      var clave = fmtClave.format(new Date(t));
-      var etiqueta = st >= D ? fmtDia.format(new Date(t)) : fmtHora.format(new Date(t));
-      ctx.fillText(etiqueta, x, Hh - M.b + 16);
-      if (st < D && clave !== ultimoDia) { ctx.fillStyle = LZ.texto; ctx.fillText(fmtDia.format(new Date(t)), x, Hh - M.b + 30); ctx.fillStyle = LZ.tenue; ultimoDia = clave; }
+      var x = Math.round(xDe(t)) + 0.5, clave = fmtClave.format(new Date(t));
+      if (st >= D) ctx.fillText(fmtDia.format(new Date(t)), x, yb2 + 16);
+      else { ctx.fillText(clave !== ultimoDia ? fmtDia.format(new Date(t)) + " " + fmtHora.format(new Date(t)) : fmtHora.format(new Date(t)), x, yb2 + 16); ultimoDia = clave; }
     }
-    // Rejilla horizontal con la escala del eje izquierdo (o la primera visible)
-    var ref = izq || act[0];
-    for (var i = 0; i <= 4; i++) {
-      var y = Math.round(M.t + (Hh - M.t - M.b) * i / 4) + 0.5;
-      ctx.strokeStyle = LZ.linea; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
-      if (izq) { ctx.fillStyle = izq.color; ctx.textAlign = "right"; ctx.fillText(num(vis(izq, izq.hi - (izq.hi - izq.lo) * i / 4), vis(izq, izq.hi - izq.lo) > 20 ? 0 : 1), x0 - 6, y + 4); }
-      if (der) { ctx.fillStyle = der.color; ctx.textAlign = "left"; ctx.fillText(num(vis(der, der.hi - (der.hi - der.lo) * i / 4), vis(der, der.hi - der.lo) > 20 ? 0 : 1), x1 + 6, y + 4); }
-    }
-    ctx.font = "11px Inter, sans-serif";
-    if (izq) { ctx.fillStyle = izq.color; ctx.textAlign = "right"; ctx.fillText(uni(izq), M.l - 6, M.t - 8); }
-    if (der) { ctx.fillStyle = der.color; ctx.textAlign = "left"; ctx.fillText(uni(der), W - M.r + 6, M.t - 8); }
+    if (ahora < vista.b) { ctx.textAlign = "right"; ctx.fillStyle = LZ.tenue; ctx.fillText("Previsión", x1 - 4, M.t + 14); }
 
-    ctx.save();
-    ctx.beginPath(); ctx.rect(x0, M.t, x1 - x0, Hh - M.t - M.b); ctx.clip();
-
-    // Tempero y umbrales del eje izquierdo
-    if (izq && visibles[izq.id] && izq.tempero) {
-      var ya = yDe(izq, izq.tempero[1]), yb = yDe(izq, izq.tempero[0]);
-      ctx.fillStyle = "#6cc24a1c"; ctx.fillRect(x0, ya, x1 - x0, yb - ya);
-      ctx.strokeStyle = "#6cc24a66"; ctx.setLineDash([4, 4]);
-      [ya, yb].forEach(function (yy) { ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); });
-      ctx.setLineDash([]);
-    }
-    if (izq && visibles[izq.id]) {
-      ctx.strokeStyle = "#e5734a88"; ctx.setLineDash([2, 5]);
-      izq.umbrales.forEach(function (u) { if (u == null) return; var yy = yDe(izq, u); ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); });
-      ctx.setLineDash([]);
-    }
-
-    // Series
-    act.forEach(function (s) {
-      if (s.tipo === "barras") {
-        var ancho = Math.max(1, (x1 - x0) / ((vista.b - vista.a) / H) * 0.8);
-        ctx.fillStyle = s.color + "aa";
-        s.pts.forEach(function (p) { if (!p.v) return; var xx = xDe(p.t); ctx.fillRect(xx - ancho / 2, yDe(s, p.v), ancho, yDe(s, 0) - yDe(s, p.v)); });
-        return;
-      }
-      var pts = s.pts.filter(function (p) { return p.t >= vista.a - (vista.b - vista.a) * 0.05 && p.t <= vista.b + (vista.b - vista.a) * 0.05; });
-      if (!pts.length) return;
-      // Franja de mínimo a máximo: solo la del dato del eje izquierdo, que con varias a la vez no se lee nada
-      if (s.tipo === "sensor" && s.id === seleccionIzq && pts.some(function (p) { return p.hi > p.lo; })) {
-        ctx.fillStyle = s.color + "1a"; ctx.beginPath();
-        pts.forEach(function (p, k) { var xx = xDe(p.t), yy = yDe(s, p.hi); k ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); });
-        for (var k = pts.length - 1; k >= 0; k--) ctx.lineTo(xDe(pts[k].t), yDe(s, pts[k].lo));
-        ctx.closePath(); ctx.fill();
-      }
-      ctx.strokeStyle = s.color; ctx.lineWidth = s.id === seleccionIzq || s.id === seleccionDer ? 2.2 : 1.6; ctx.lineJoin = "round";
-      ctx.setLineDash(s.dash ? [6, 4] : []);
-      ctx.beginPath();
-      var abierto = false, ultimo = null, hueco = Math.max(espaciado(s) * 3.5, datos ? datos.bucket_seconds * 2000 : 0);
-      pts.forEach(function (p) {
-        var xx = xDe(p.t), yy = yDe(s, p.v);
-        if (!abierto || (ultimo && p.t - ultimo > Math.max(hueco, s.dash ? 3 * H : 0))) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
-        abierto = true; ultimo = p.t;
-      });
-      ctx.stroke(); ctx.setLineDash([]);
-      if (pts.length < 40) { ctx.fillStyle = s.color; pts.forEach(function (p) { ctx.beginPath(); ctx.arc(xDe(p.t), yDe(s, p.v), 2.4, 0, 6.3); ctx.fill(); }); }
-    });
-
-    // Ahora
+    // Ahora (línea discontinua) y el cursor
     if (ahora >= vista.a && ahora <= vista.b) {
       var xn = Math.round(xDe(ahora)) + 0.5;
-      ctx.strokeStyle = alfa(LZ.texto, "aa"); ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.moveTo(xn, M.t); ctx.lineTo(xn, Hh - M.b); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = alfa(LZ.texto, "66"); ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(xn, M.t); ctx.lineTo(xn, yb2); ctx.stroke(); ctx.setLineDash([]);
     }
-    ctx.restore();
-
-    // Avisos (triángulos abajo)
-    if (datos) datos.alerts.forEach(function (a) {
-      var ta = ms(a.t); if (ta < vista.a || ta > vista.b) return;
-      var xx = xDe(ta), yy = Hh - M.b - 2;
-      ctx.fillStyle = a.type === "CAIDO" ? LZ.tenue : "#d2603a";
-      ctx.beginPath(); ctx.moveTo(xx, yy - 9); ctx.lineTo(xx - 6, yy + 1); ctx.lineTo(xx + 6, yy + 1); ctx.closePath(); ctx.fill();
-    });
-
-    // Selección al arrastrar
-    ctx.lineWidth = 1;
     if (brush) {
       var a = Math.min(brush.x0, brush.x1), b = Math.max(brush.x0, brush.x1);
-      ctx.fillStyle = alfa(LZ.texto, "1f"); ctx.fillRect(a, M.t, b - a, Hh - M.t - M.b);
-      ctx.strokeStyle = LZ.texto; ctx.strokeRect(a + 0.5, M.t + 0.5, b - a, Hh - M.t - M.b);
-    } else if (cursor && cursor.x >= x0 && cursor.x <= x1) {
-      ctx.strokeStyle = alfa(LZ.texto, "aa"); ctx.beginPath(); ctx.moveTo(cursor.x + 0.5, M.t); ctx.lineTo(cursor.x + 0.5, Hh - M.b); ctx.stroke();
-      act.forEach(function (s) { var p = cercano(s, tDe(cursor.x)); if (p) { ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(xDe(p.t), yDe(s, p.v), 4, 0, 6.3); ctx.fill(); } });
+      ctx.fillStyle = alfa(LZ.texto, "14"); ctx.fillRect(a, M.t, b - a, yb2 - M.t);
+    } else if (tCursor != null) {
+      ctx.strokeStyle = alfa(LZ.texto, "99"); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cursor.x + 0.5, M.t); ctx.lineTo(cursor.x + 0.5, yb2); ctx.stroke();
+      // La hora del cursor, sobre el eje
+      var et = fmtCompleto.format(new Date(tCursor)); ctx.font = "500 11px " + FUENTE;
+      var wt = ctx.measureText(et).width + 12, xt = Math.max(x0, Math.min(x1 - wt, cursor.x - wt / 2));
+      ctx.fillStyle = LZ.texto; roundRect(xt, yb2 + 3, wt, 18, 9); ctx.fill();
+      ctx.fillStyle = cv("--noche", "#13140e"); ctx.textAlign = "left"; ctx.fillText(et, xt + 6, yb2 + 16);
     }
   }
+  function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
-  // Separación típica entre puntos de una serie (mediana): un salto mucho mayor es un hueco sin datos.
-  function espaciado(s) {
-    if (s._esp && s._espN === s.pts.length) return s._esp;
-    var d = []; for (var i = 1; i < s.pts.length; i++) d.push(s.pts[i].t - s.pts[i - 1].t);
-    d.sort(function (a, b) { return a - b; });
-    s._espN = s.pts.length; s._esp = d.length ? d[d.length >> 1] : 0;
-    return s._esp;
-  }
-
-  function cercano(s, t) {
-    var pts = s.pts; if (!pts.length) return null;
-    var lo = 0, hi = pts.length - 1;
-    while (lo < hi) { var m = (lo + hi) >> 1; if (pts[m].t < t) lo = m + 1; else hi = m; }
-    var c = pts[lo]; if (lo > 0 && Math.abs(pts[lo - 1].t - t) < Math.abs(c.t - t)) c = pts[lo - 1];
-    var tol = Math.max((vista.b - vista.a) / 25, datos ? datos.bucket_seconds * 1000 * 2 : 0, s.tipo === "sensor" ? 0 : 1.2 * H);
-    return Math.abs(c.t - t) <= tol ? c : null;
-  }
-
+  // Solo los avisos llevan cartel: el resto de valores ya se lee en la cabecera de cada franja
   function mostrarTip() {
-    if (!cursor || brush || cursor.x < M.l || cursor.x > W - M.r) { tip.style.display = "none"; return; }
-    var t = tDe(cursor.x), html = "<b>" + fmtCompleto.format(new Date(t)) + (t > Date.now() ? " · previsión" : "") + "</b>", hay = false;
-    series.forEach(function (s) {
-      if (!visibles[s.id]) return;
-      var p = cercano(s, t); if (!p) return; hay = true;
-      html += "<br><i style='background:" + s.color + "'></i>" + s.nombre + ": <b>" + num(vis(s, p.v), 1) + " " + uni(s) + "</b>" +
-        (p.hi != null && p.hi > p.lo ? " <span style='color:" + LZ.tenue + "'>(" + num(vis(s, p.lo)) + "–" + num(vis(s, p.hi)) + ")</span>" : "");
+    tip.style.display = "none";
+    if (!cursor || brush || !datos) return;
+    var html = "";
+    franjas.forEach(function (f) {
+      if (cursor.y < f.y1 - 14 || cursor.y > f.y1 + 10) return;
+      datos.alerts.forEach(function (a) { if (a.sensor_id === f.id && Math.abs(xDe(ms(a.t)) - cursor.x) < 7) html += (html ? "<br>" : "") + "▲ " + a.title; });
     });
-    if (datos) datos.alerts.forEach(function (a) { if (Math.abs(xDe(ms(a.t)) - cursor.x) < 8) { hay = true; html += "<br><span style='color:#e5734a'>▲ " + a.title + "</span> · " + a.sensor_id.toUpperCase(); } });
-    if (!hay) { tip.style.display = "none"; return; }
+    if (!html) return;
     tip.innerHTML = html; tip.style.display = "block";
-    var w = tip.offsetWidth, x = cursor.x + 14; if (x + w > W - 4) x = cursor.x - w - 14;
-    tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.max(4, Math.min(cursor.y + 10, Hh - tip.offsetHeight - 4)) + "px";
+    var w = tip.offsetWidth, x = cursor.x + 12; if (x + w > W - 4) x = cursor.x - w - 12;
+    tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.max(4, cursor.y - tip.offsetHeight - 8) + "px";
   }
-
-  function describir() { pie.textContent = ""; }
 
   // ---- Zoom y desplazamiento ---------------------------------------------------------
   var MIN_VENTANA = 10 * 60e3, MAX_VENTANA = 400 * D, MAX_FUTURO = 16 * D;
   function fijar(a, b, retraso) {
-    var v = b - a;
-    v = Math.min(MAX_VENTANA, Math.max(MIN_VENTANA, v));
-    var c = (a + b) / 2; a = c - v / 2; b = c + v / 2;
+    var v = Math.min(MAX_VENTANA, Math.max(MIN_VENTANA, b - a)), c = (a + b) / 2; a = c - v / 2; b = c + v / 2;
     if (b > Date.now() + MAX_FUTURO) { b = Date.now() + MAX_FUTURO; a = b - v; }
     vista = { a: a, b: b }; sinZoom = false; botonTodo.hidden = false;
     marcarPreset(null); dibujar(); pedir(retraso);
   }
-  function marcarPreset(p) {
-    document.querySelectorAll("[data-rango]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-rango") === p ? "true" : "false"); });
-  }
+  function marcarPreset(p) { document.querySelectorAll("[data-rango]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-rango") === p ? "true" : "false"); }); }
   // Acerca o aleja dejando quieto el instante "centro" (el que está bajo el ratón)
   function zoom(factor, centro, retraso) {
     var c = centro == null ? (vista.a + vista.b) / 2 : centro;
-    var v = Math.min(MAX_VENTANA, Math.max(MIN_VENTANA, (vista.b - vista.a) * factor));
-    var f = (c - vista.a) / (vista.b - vista.a);
+    var v = Math.min(MAX_VENTANA, Math.max(MIN_VENTANA, (vista.b - vista.a) * factor)), f = (c - vista.a) / (vista.b - vista.a);
     fijar(c - v * f, c + v * (1 - f), retraso);
   }
   function mover(frac, retraso) { var v = vista.b - vista.a; fijar(vista.a + v * frac, vista.b + v * frac, retraso); }
-  function elegir(p) { preset = p; vista = rangoDePreset(p); sinZoom = true; botonTodo.hidden = true; marcarPreset(p);
-    if (p === "prev") { visibles["w-temp"] = true; visibles["w-lluvia"] = true; armarControles(); } dibujar(); pedir(0); }
+  function elegir(p) { preset = p; vista = rangoDePreset(p); sinZoom = true; botonTodo.hidden = true; marcarPreset(p); animarAlLlegar = true; if (!REDUCIDO) entrada = Infinity; dibujar(); pedir(0); }
 
   document.querySelectorAll("[data-rango]").forEach(function (b) { b.addEventListener("click", function () { elegir(b.getAttribute("data-rango")); }); });
   botonTodo.addEventListener("click", function () { elegir(preset); });
 
-  function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
-  cv.addEventListener("pointerdown", function (e) {
-    var p = pos(e); if (p.x < M.l || p.x > W - M.r) return;
-    cv.setPointerCapture(e.pointerId); brush = { x0: p.x, x1: p.x }; tip.style.display = "none";
+  function pos(e) { var r = lienzoCv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  lienzoCv.addEventListener("pointerdown", function (e) {
+    var p = pos(e); if (p.x < M.l || p.x > W - M.r || e.pointerType === "touch") return;
+    lienzoCv.setPointerCapture(e.pointerId); brush = { x0: p.x, x1: p.x }; tip.style.display = "none";
   });
-  cv.addEventListener("pointermove", function (e) {
-    var p = pos(e); cursor = p;
-    if (brush) brush.x1 = Math.max(M.l, Math.min(W - M.r, p.x));
+  lienzoCv.addEventListener("pointermove", function (e) {
+    cursor = pos(e);
+    if (brush) brush.x1 = Math.max(M.l, Math.min(W - M.r, cursor.x));
     dibujar(); mostrarTip();
   });
-  cv.addEventListener("pointerup", function () {
+  lienzoCv.addEventListener("pointerup", function () {
     if (!brush) return;
     var a = Math.min(brush.x0, brush.x1), b = Math.max(brush.x0, brush.x1); brush = null;
     if (b - a > 8) fijar(tDe(a), tDe(b), 80); else dibujar();
   });
-  cv.addEventListener("pointerleave", function () { cursor = null; tip.style.display = "none"; if (!brush) dibujar(); });
-  cv.addEventListener("dblclick", function () { elegir(preset); });
-  // Rueda y trackpad:
-  //  - pellizco del trackpad (llega como rueda con Ctrl) y rueda del ratón: zoom hacia donde está el puntero,
-  //    proporcional a lo que se mueve el dedo, así que se puede afinar;
-  //  - dos dedos de lado (o Mayús + rueda): moverse en el tiempo, siguiendo al dedo;
-  //  - dos dedos arriba o abajo en el trackpad: se deja pasar, para que la página siga bajando.
-  cv.addEventListener("wheel", function (e) {
-    var p = pos(e), escala = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? Hh : 1;
-    var dx = e.deltaX * escala, dy = e.deltaY * escala, ancho = Math.max(1, W - M.l - M.r);
+  lienzoCv.addEventListener("pointerleave", function () { cursor = null; tip.style.display = "none"; if (!brush) dibujar(); });
+  lienzoCv.addEventListener("dblclick", function () { elegir(preset); });
+  // Rueda y trackpad: pellizco o rueda = zoom hacia el puntero; dos dedos de lado = moverse en el tiempo;
+  // dos dedos arriba o abajo = la página baja.
+  lienzoCv.addEventListener("wheel", function (e) {
+    var p = pos(e), escalaD = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? Hh : 1;
+    var dx = e.deltaX * escalaD, dy = e.deltaY * escalaD, ancho = Math.max(1, W - M.l - M.r);
     var ancla = tDe(Math.max(M.l, Math.min(W - M.r, p.x)));
-    // Rueda de ratón: pasos grandes y enteros, sin componente lateral
     var esRueda = e.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 40 && Number.isInteger(e.deltaY));
-    if (e.ctrlKey) {
-      e.preventDefault(); zoom(Math.exp(Math.max(-1, Math.min(1, dy * 0.012))), ancla, 160);
-    } else if (e.shiftKey || Math.abs(dx) > Math.abs(dy)) {
-      e.preventDefault(); mover((e.shiftKey && !dx ? dy : dx) / ancho, 160);
-    } else if (esRueda) {
-      e.preventDefault(); zoom(Math.exp(Math.max(-0.5, Math.min(0.5, dy * 0.0025))), ancla, 160);
-    }
+    if (e.ctrlKey) { e.preventDefault(); zoom(Math.exp(Math.max(-1, Math.min(1, dy * 0.012))), ancla, 160); }
+    else if (e.shiftKey || Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); mover((e.shiftKey && !dx ? dy : dx) / ancho, 160); }
+    else if (esRueda) { e.preventDefault(); zoom(Math.exp(Math.max(-0.5, Math.min(0.5, dy * 0.0025))), ancla, 160); }
   }, { passive: false });
-  cv.addEventListener("keydown", function (e) {
+  lienzoCv.addEventListener("keydown", function (e) {
     var k = e.key;
     if (k === "+" || k === "=") zoom(0.5); else if (k === "-") zoom(2);
     else if (k === "ArrowLeft") mover(-0.25); else if (k === "ArrowRight") mover(0.25);
